@@ -182,3 +182,15 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent2); te
 .back { margin-top: 14px; }
 @media (max-width: 760px) { .tabs { margin-left: 0; } .thread header { flex-wrap: wrap; } }
 .catalog-item .chip { align-self: flex-start; }
+
+/* Connectors sub-menu */
+.connectors { position: relative; border-top: 1px solid var(--line); padding-top: 10px; }
+.conn-toggle { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; }
+.conn-toggle .muted { margin-left: auto; }
+.conn-toggle .caret { color: var(--muted); }
+.conn-menu { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 30; background: var(--panel2); border: 1px solid var(--edge); border-radius: 12px; padding: 12px; box-shadow: 0 12px 32px #000a; display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow-y: auto; }
+.conn-menu ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.conn-menu .conn { display: flex; align-items: center; gap: 4px; font-size: 13px; }
+.conn-menu .conn-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conn-menu .conn > :last-child { margin-left: auto; }
+.conn-menu .label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }

@@ -135,28 +135,56 @@ function AuthNeeded() {
   );
 }
 
+// Sidebar shows one compact button; the connected list lives in a pop-up menu above it.
 function Connectors({ config }) {
+  const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [err, setErr] = useState('');
+  const box = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e) => { if (!box.current?.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
+  }, [open]);
   if (!config) return null;
   const list = Array.isArray(config.connectors) ? config.connectors : [];
+  const unlocked = list.filter((c) => config.unlocked?.includes(c.provider));
   const lock = async (id) => { setErr(''); try { await api.lockConnector(id); } catch (x) { setErr(x.message); } };
+  const summary = config.connectors?.error ? 'unavailable' : `${list.length} connected`;
   return (
-    <section className="connectors" aria-label="Connectors">
-      <div className="label">Connectors</div>
-      {config.connectors?.error && <div className="err">{config.connectors.error}</div>}
-      {list.map((c) => {
-        const unlocked = config.unlocked?.includes(c.provider);
-        return (
-          <div key={c.id} className="conn">
-            <span className={`dot ${unlocked ? 'warn-dot' : 'ok'}`} aria-hidden />{providerName(c.provider)}
-            {unlocked && <button className="linkish small lock-btn" onClick={() => lock(c.id)} title="Let only the approval desk use this connector">Lock to desk</button>}
-          </div>
-        );
-      })}
-      {!list.length && !config.connectors?.error && <div className="muted small">None yet.</div>}
-      {err && <div className="err">{err}</div>}
-      <button className="side-btn add-conn" onClick={() => setAdding(true)}>+ Add connector</button>
+    <section className="connectors" ref={box}>
+      {open && (
+        <div className="conn-menu" role="dialog" aria-label="Connectors">
+          <div className="label">Connected</div>
+          {config.connectors?.error && <div className="err">{config.connectors.error}</div>}
+          <ul>
+            {list.map((c) => {
+              const isUnlocked = config.unlocked?.includes(c.provider);
+              return (
+                <li key={c.id} className="conn">
+                  <span className={`dot ${isUnlocked ? 'warn-dot' : 'ok'}`} aria-hidden />
+                  <span className="conn-name">{c.name && c.name !== c.provider ? c.name : providerName(c.provider)}</span>
+                  {isUnlocked
+                    ? <button className="linkish small lock-btn" onClick={() => lock(c.id)} title="Let only the approval desk use this connector">Lock to desk</button>
+                    : <span className="muted small">locked</span>}
+                </li>
+              );
+            })}
+          </ul>
+          {!list.length && !config.connectors?.error && <div className="muted small">None yet.</div>}
+          {err && <div className="err">{err}</div>}
+          <button className="primary add-conn" onClick={() => { setOpen(false); setAdding(true); }}>+ Add connector</button>
+        </div>
+      )}
+      <button className={`side-btn conn-toggle ${open ? 'active' : ''}`} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>
+        <span>Connectors</span>
+        <span className="muted small">{summary}</span>
+        {unlocked.length > 0 && <span className="dot warn-dot" aria-label={`${unlocked.length} not locked to the desk`} />}
+        <span aria-hidden className="caret">{open ? '▾' : '▸'}</span>
+      </button>
       {adding && <AddConnector config={config} onClose={() => setAdding(false)} />}
     </section>
   );
