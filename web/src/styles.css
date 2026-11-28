@@ -194,3 +194,6 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent2); te
 .conn-menu .conn-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conn-menu .conn > :last-child { margin-left: auto; }
 .conn-menu .label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.conn-search { margin-top: 10px; }
+.modal .catalog { max-height: 52vh; overflow-y: auto; padding-right: 4px; }
+.catalog-item .row { gap: 6px; flex-wrap: wrap; }

@@ -62,24 +62,48 @@ export function spritesBackend(token) {
 
     refreshConnectors() { connCache = null; },
 
-    // Returns { authorize_url } for OAuth providers (finish in the browser, then refresh),
-    // or { created: true } once a key-based connector exists and is locked to the desk.
+    // The live provider catalog. Undocumented but stable: GET /v1/oauth/providers -> { providers: [...] }.
+    async providerCatalog() {
+      const r = await api('/v1/oauth/providers');
+      return Array.isArray(r) ? r : r?.providers || [];
+    },
+
+    // Returns { authorize_url } for OAuth providers (finish in the browser, then refresh with lock),
+    // or { created: true } once the connector exists and is locked to the desk.
     async addConnector(req) {
       connCache = null;
       const { item } = req;
-      if (item.kind === 'oauth') {
+      if (req.mode === 'oauth') {
         const r = await api(`/v1/oauth/${item.provider}/authorize?scopes=${encodeURIComponent(item.scopes || '')}`);
         if (!r?.authorize_url) throw new Error('Sprites did not return an authorization link.');
         return { authorize_url: r.authorize_url };
       }
-      if (item.kind === 'api_key') {
-        await api('/v1/oauth/connections/api_key', { method: 'POST', body: JSON.stringify({ provider: item.provider, api_key: req.api_key, access_policy: DESK_POLICY }) });
+      if (req.mode === 'managed') {
+        const r = await api('/v1/oauth/connections/provision', { method: 'POST', body: JSON.stringify({ provider: item.provider }) });
+        const id = r?.connection?.id || r?.id;
+        if (id) await backend.lockConnector(id);
+        return { created: true };
+      }
+      if (req.mode === 'api_key') {
+        await api('/v1/oauth/connections/api_key', { method: 'POST', body: JSON.stringify({
+          provider: item.provider, api_key: req.api_key, ...(req.base_api_url ? { base_api_url: req.base_api_url } : {}), access_policy: DESK_POLICY,
+        }) });
         return { created: true };
       }
       await api('/v1/oauth/connections/custom_api', { method: 'POST', body: JSON.stringify({
         name: req.name, base_api_url: req.base_api_url, access_token: req.access_token, auth_method: 'header', auth_header_prefix: 'Bearer', access_policy: DESK_POLICY,
       }) });
       return { created: true };
+    },
+    // After an OAuth sign-in finishes, lock that provider's new connections (they start with no policy).
+    async lockNew(provider) {
+      connCache = null;
+      for (const c of await backend.connectors()) {
+        const p = c.policy || {};
+        const open = !p.allow_all && !(p.sprite_labels || []).length && !p.name_prefix;
+        if (c.provider === provider && open) await backend.lockConnector(c.id);
+      }
+      connCache = null;
     },
     async lockConnector(id) {
       if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) throw new Error('bad connector id');

@@ -8,7 +8,7 @@ import { Crew } from './crew.js';
 import { AGENTS } from './agents.js';
 import { secrets } from './secrets.js';
 import { listTemplates } from './marketplace.js';
-import { CATALOG, parseAddRequest } from './connectors.js';
+import { buildCatalog, parseAddRequest, FALLBACK_PROVIDERS, DASHBOARD_URL } from './connectors.js';
 import { attachTerminals } from './terminal.js';
 import { localBackend } from './backends/local.js';
 import { spritesBackend } from './backends/sprites.js';
@@ -67,13 +67,37 @@ app.get('/api/config', wrap(async (_req, res) => {
     connectors,
   });
 }));
-app.get('/api/connectors/catalog', (_req, res) => res.json(CATALOG));
+// Live provider list from Sprites, cached for 10 minutes; falls back to a built-in list if Sprites can't be reached.
+let catalogCache = { at: 0, list: null, live: false };
+async function catalog() {
+  if (catalogCache.list && Date.now() - catalogCache.at < 600_000) return catalogCache;
+  try {
+    const list = buildCatalog(await backend.providerCatalog());
+    if (!list.length) throw new Error('empty catalog');
+    catalogCache = { at: Date.now(), list, live: backend.mode === 'sprites' };
+  } catch (e) {
+    console.warn(`connector catalog: ${e.message}; using the built-in list`);
+    catalogCache = { at: Date.now() - 540_000, list: buildCatalog(FALLBACK_PROVIDERS), live: false };
+  }
+  return catalogCache;
+}
+app.get('/api/connectors/catalog', wrap(async (_req, res) => {
+  const c = await catalog();
+  res.json({ providers: c.list, live: c.live, dashboardUrl: DASHBOARD_URL });
+}));
 app.post('/api/connectors', wrap(async (req, res) => {
-  const r = await backend.addConnector(parseAddRequest(req.body));
+  const r = await backend.addConnector(parseAddRequest(req.body, (await catalog()).list));
   crew.emit('event', { type: 'connectors' });
   res.json(r);
 }));
-app.post('/api/connectors/refresh', wrap(async (_req, res) => { backend.refreshConnectors(); crew.emit('event', { type: 'connectors' }); res.json({ ok: true }); }));
+// Called after an OAuth sign-in: re-read connections and lock the new one to the desk.
+app.post('/api/connectors/refresh', wrap(async (req, res) => {
+  backend.refreshConnectors();
+  const provider = String(req.body?.provider || '');
+  if (provider && (await catalog()).list.some((c) => c.provider === provider)) await backend.lockNew(provider);
+  crew.emit('event', { type: 'connectors' });
+  res.json({ ok: true });
+}));
 app.post('/api/connectors/:id/lock', wrap(async (req, res) => { await backend.lockConnector(req.params.id); crew.emit('event', { type: 'connectors' }); res.json({ ok: true }); }));
 app.get('/api/settings', (_req, res) => res.json({ keys: secrets.status() }));
 app.put('/api/settings', wrap(async (req, res) => { secrets.update(req.body?.keys); res.json({ keys: secrets.status() }); }));

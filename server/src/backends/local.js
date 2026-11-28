@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, existsSync
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { DATA_DIR } from '../store.js';
+import { FALLBACK_PROVIDERS } from '../connectors.js';
 import { fileURLToPath } from 'node:url';
 
 const PTY = fileURLToPath(new URL('./pty-helper.py', import.meta.url));
@@ -23,11 +24,14 @@ export function localBackend() {
     async init() {},
     refreshConnectors() {},
     async addConnector(req) {
-      const provider = req.item.kind === 'custom' ? req.name : req.item.provider;
-      if (!extraConnectors.some((c) => c.provider === provider)) extraConnectors.push({ provider, id: `conn_mock_${provider}`, name: `${req.item.kind === 'custom' ? req.name : req.item.name} (mock)` });
+      if (req.mode === 'oauth') return { authorize_url: `https://example.com/mock-oauth/${req.item.provider}` };
+      const provider = req.mode === 'custom' ? req.name : req.item.provider;
+      if (!extraConnectors.some((c) => c.provider === provider)) extraConnectors.push({ provider, id: `conn_mock_${provider}`, name: `${req.mode === 'custom' ? req.name : req.item.name} (mock)` });
       return { created: true };
     },
     async lockConnector() {},
+    async lockNew() {},
+    async providerCatalog() { return FALLBACK_PROVIDERS; },
     openTerminal(bot, { cols, rows }) {
       const home = homeOf(bot);
       return ptyTerminal(['bash', '-l'], { cwd: join(home, 'work'), env: { ...safeEnv(), HOME: home, CREW_DIR: join(home, '.crew'), PATH: `${join(home, '.crew', 'bin')}:${process.env.PATH}`, TERM: 'xterm-256color' } }, cols, rows);

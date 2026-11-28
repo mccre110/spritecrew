@@ -192,6 +192,7 @@ function Connectors({ config }) {
 
 function AddConnector({ config, onClose }) {
   const [catalog, setCatalog] = useState(null);
+  const [q, setQ] = useState('');
   const [pick, setPick] = useState(null);
   const [form, setForm] = useState({});
   const [busy, setBusy] = useState(false);
@@ -200,23 +201,32 @@ function AddConnector({ config, onClose }) {
   const [done, setDone] = useState(false);
   const dlg = useRef(null);
   useEffect(() => { dlg.current?.showModal(); api.connectorCatalog().then(setCatalog).catch((e) => setErr(e.message)); }, []);
-  const have = new Set((Array.isArray(config.connectors) ? config.connectors : []).map((c) => c.provider.replace(/_bot$/, '')));
+  const have = new Set((Array.isArray(config.connectors) ? config.connectors : []).map((c) => c.provider));
+  const providers = catalog?.providers || [];
+  const needle = q.trim().toLowerCase();
+  const shown = needle ? providers.filter((c) => `${c.name} ${c.provider} ${c.blurb} ${c.categories.join(' ')}`.toLowerCase().includes(needle)) : providers;
 
-  const submit = async (e) => {
+  const submit = async (e, extra = {}) => {
     e?.preventDefault();
     if (busy) return;
     setBusy(true); setErr('');
     try {
-      const r = await api.addConnector({ provider: pick.provider, ...form });
+      const r = await api.addConnector({ provider: pick.provider, ...form, ...extra });
       if (r.authorize_url) { window.open(r.authorize_url, '_blank', 'noopener'); setWaitingOAuth(true); }
       else setDone(true);
     } catch (x) { setErr(x.message); }
     finally { setBusy(false); }
   };
-  const checkAgain = async () => { setBusy(true); try { await api.refreshConnectors(); setDone(true); setWaitingOAuth(false); } catch (x) { setErr(x.message); } finally { setBusy(false); } };
+  const checkAgain = async () => {
+    setBusy(true); setErr('');
+    try { await api.refreshConnectors(pick.provider); setDone(true); setWaitingOAuth(false); }
+    catch (x) { setErr(x.message); }
+    finally { setBusy(false); }
+  };
   const field = (k, label, props = {}) => (
     <label>{label}<input value={form[k] || ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} autoComplete="off" {...props} /></label>
   );
+  const choose = (c) => { setPick(c); setForm({}); setErr(''); setDone(false); setWaitingOAuth(false); };
 
   return (
     <dialog ref={dlg} className="modal" onClose={onClose} aria-labelledby="add-conn-title">
@@ -225,17 +235,26 @@ function AddConnector({ config, onClose }) {
       {!pick && (
         <>
           <p className="muted">Connectors hold the credentials, so your bots never do. New connectors are locked to the approval desk, so every write still needs your OK.</p>
+          <input className="conn-search" type="search" aria-label="Search connectors" placeholder={`Search ${providers.length || ''} connectors`} value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+          {catalog && !catalog.live && config.mode === 'sprites' && <p className="warn small">Couldn't load the live list from Sprites. Showing the built-in ones.</p>}
+          {!catalog && !err && <p className="muted">Loading…</p>}
           <div className="catalog">
-            {(catalog || []).map((c) => (
-              <button key={c.provider} className="catalog-item" onClick={() => { setPick(c); setForm({}); setErr(''); }}>
+            {shown.map((c) => (
+              <button key={c.provider} className="catalog-item" onClick={() => choose(c)}>
                 <strong>{c.name}</strong>
                 <span className="muted small">{c.blurb}</span>
-                {have.has(c.provider) && <span className="chip ok small">✓ connected</span>}
+                <span className="row small">
+                  {have.has(c.provider) && <span className="chip ok">✓ connected</span>}
+                  {c.kind === 'oauth' && <span className="chip">sign in</span>}
+                  {c.kind === 'dashboard' && <span className="chip">dashboard</span>}
+                </span>
               </button>
             ))}
+            {catalog && !shown.length && <p className="muted">Nothing matches "{q}".</p>}
           </div>
         </>
       )}
+      {pick && pick.detail && !done && <p className="muted small">{pick.detail}</p>}
       {pick && done && (
         <div className="stack">
           <p>✓ {pick.kind === 'custom' ? form.name?.trim() : pick.name} is connected{config.mode === 'sprites' ? ' and locked to the approval desk' : ' (mock)'}.</p>
@@ -250,16 +269,17 @@ function AddConnector({ config, onClose }) {
             : <>
                 <p>Finished on {pick.name}?</p>
                 <button className="primary" disabled={busy} onClick={checkAgain}>{busy ? 'Checking…' : 'Yes, check again'}</button>
-                {config.mode === 'sprites' && <p className="muted small">Then click "Lock to desk" next to it in the sidebar, so only approved requests can use it.</p>}
               </>}
         </div>
       )}
       {pick && !done && pick.kind === 'api_key' && (
         <form className="stack" onSubmit={submit}>
-          {field('api_key', pick.keyLabel || 'API key', { type: 'password', required: true })}
+          {pick.needsBaseUrl && field('base_api_url', 'REST URL', { placeholder: 'https://…', required: true })}
+          {field('api_key', pick.keyLabel, { type: 'password', required: true })}
           {pick.keyUrl && <a className="small" href={pick.keyUrl} target="_blank" rel="noreferrer">Get a key ↗</a>}
           <p className="muted small">The key goes straight to Fly's connector store. Spritecrew doesn't keep it.</p>
           <button className="primary" type="submit" disabled={busy}>{busy ? 'Adding…' : `Add ${pick.name}`}</button>
+          {pick.canProvision && <button type="button" className="ghost" disabled={busy} onClick={(e) => submit(e, { mode: 'managed' })}>No key? Let Fly manage it (prepaid credits)</button>}
         </form>
       )}
       {pick && !done && pick.kind === 'custom' && (
@@ -270,8 +290,15 @@ function AddConnector({ config, onClose }) {
           <button className="primary" type="submit" disabled={busy}>{busy ? 'Adding…' : 'Add API'}</button>
         </form>
       )}
+      {pick && !done && pick.kind === 'dashboard' && (
+        <div className="stack">
+          <p>{pick.name} needs credentials the Sprites API doesn't accept from apps yet, so add it in the Sprites dashboard. It shows up here right after.</p>
+          <a className="chip-link" href={catalog?.dashboardUrl} target="_blank" rel="noreferrer">Open the Sprites dashboard ↗</a>
+          <button className="ghost" disabled={busy} onClick={checkAgain}>I've added it, check again</button>
+        </div>
+      )}
       {err && <div className="err" role="alert">{err}</div>}
-      {pick && !done && <button className="ghost back" onClick={() => { setPick(null); setWaitingOAuth(false); setErr(''); }}>← All connectors</button>}
+      {pick && !done && <button className="ghost back" onClick={() => { setPick(null); setErr(''); }}>← All connectors</button>}
     </dialog>
   );
 }
