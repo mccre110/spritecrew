@@ -144,8 +144,8 @@ export class Crew extends EventEmitter {
     const bot = store.bot(id);
     if (!bot) throw new Error('No such bot');
     if (!String(text).trim()) throw new Error('Message is empty');
-    this.say(id, { role: 'user', text, ...(meta.routine ? { routine: meta.routine } : {}) });
-    (this.queue.get(id) || this.queue.set(id, []).get(id)).push(text);
+    this.say(id, { role: 'user', text, ...(meta.routine ? { routine: meta.routine } : {}), ...(meta.handoff ? { handoff: meta.handoff } : {}) });
+    (this.queue.get(id) || this.queue.set(id, []).get(id)).push({ text, meta });
     this.drain(id);
   }
 
@@ -165,8 +165,13 @@ export class Crew extends EventEmitter {
     const bot = store.bot(id);
     const q = this.queue.get(id);
     if (!bot || bot.status !== 'idle' || this.running.has(id) || !q?.length) return;
-    const text = q.splice(0).join('\n\n');
-    this.runTurn(bot, text).catch((e) => this.say(id, { role: 'system', text: `Turn failed: ${e.message}` }))
+    const batch = q.splice(0);
+    const text = batch.map((x) => x.text).join('\n\n');
+    // Teammates that handed work to this bot get its reply back when the turn ends.
+    const replyTo = [...new Set(batch.map((x) => x.meta?.handoff).filter((h) => h && !h.reply).map((h) => h.from))];
+    this.runTurn(bot, text)
+      .then((said) => this.replyToHandoffs(bot, replyTo, said))
+      .catch((e) => this.say(id, { role: 'system', text: `Turn failed: ${e.message}` }))
       .finally(() => { this.running.delete(id); this.setStatus(id, 'idle'); this.drain(id); });
   }
 
@@ -190,12 +195,13 @@ export class Crew extends EventEmitter {
     this.running.set(bot.id, { proc, poll });
 
     let raw = [];
+    const said = [];
     let replied = false;
     let authFail = false;
     proc.onLine((line, stream) => {
       if (AUTH_FAIL.test(line)) authFail = true;
       for (const ev of parseLine(line)) {
-        if (ev.kind === 'text') { replied = true; this.say(bot.id, { role: 'bot', text: ev.text }); }
+        if (ev.kind === 'text') { replied = true; said.push(ev.text); this.say(bot.id, { role: 'bot', text: ev.text }); }
         else if (ev.kind === 'tool') this.say(bot.id, { role: 'tool', text: ev.text });
         else if (ev.kind === 'done' && ev.error) this.say(bot.id, { role: 'system', text: `Agent error: ${ev.text}` });
         else if (ev.kind === 'raw' && stream !== 'stderr') raw.push(ev.text);
@@ -212,6 +218,35 @@ export class Crew extends EventEmitter {
       ? `${AGENTS[bot.agent].label} rejected the key in Settings. Paste a fresh one under Settings → Agent keys.`
       : `${AGENTS[bot.agent].label} isn't signed in on this Sprite. Open Settings → Agent keys and paste ${bot.agent === 'claude' ? 'a token from `claude setup-token`' : 'an API key'} once; every teammate uses it from the next message.` });
     store.updateBot(bot.id, { turns: (bot.turns || 0) + 1 });
+    return said.join('\n\n');
+  }
+
+  replyToHandoffs(bot, sources, said) {
+    for (const from of sources) {
+      if (!store.bot(from)) continue;
+      const text = `${bot.name} replied:\n\n${(said || '(no reply)').slice(-4000)}`;
+      // Replies go back without another approval (you approved the ask), and never trigger a reply of their own.
+      this.send(from, text, { handoff: { from: bot.id, fromName: bot.name, reply: true } });
+    }
+  }
+
+  // Requests to the crew itself (provider "crew"): list teammates, or hand work to one.
+  crewRequest(bot, req) {
+    if (req.method === 'GET' && req.path.split('?')[0] === '/bots') {
+      const list = store.bots().filter((b) => b.id !== bot.id).map((b) => ({ id: b.id, name: b.name, role: (b.role || '').slice(0, 300), status: b.status }));
+      return { http_status: 200, response: JSON.stringify(list) };
+    }
+    const m = /^\/handoff\/([a-z0-9-]{1,64})$/.exec(req.path);
+    if (req.method === 'POST' && m) {
+      const target = store.bot(m[1]);
+      if (!target || target.id === bot.id) return { http_status: 404, response: JSON.stringify({ error: `No teammate "${m[1]}". List them with: sbot crew GET /bots` }) };
+      if (target.status === 'error') return { http_status: 409, response: JSON.stringify({ error: `${target.name} is broken right now.` }) };
+      const message = String(JSON.parse(req.body || '{}').message || '').trim().slice(0, 8000);
+      if (!message) return { http_status: 400, response: JSON.stringify({ error: 'Body needs {"message": "..."}' }) };
+      this.send(target.id, message, { handoff: { from: bot.id, fromName: bot.name } });
+      return { http_status: 202, response: JSON.stringify({ ok: true, delivered_to: target.name, note: `${target.name}'s reply will arrive as a new message to you after this turn.` }) };
+    }
+    return { http_status: 404, response: JSON.stringify({ error: 'crew supports GET /bots and POST /handoff/<id>' }) };
   }
 
   // sbot drops requests into ~/.crew/outbox. Safe reads run immediately; everything else waits for a human.
@@ -262,7 +297,7 @@ export class Crew extends EventEmitter {
 
   async execute(bot, req, mid) {
     try {
-      const res = await this.backend.runOnDesk(req);
+      const res = req.provider === 'crew' ? this.crewRequest(bot, req) : await this.backend.runOnDesk(req);
       this.patch(bot.id, mid, { result: { http_status: res.http_status, preview: res.response.slice(0, 600) } });
       await this.answer(bot, req, { status: 'done', ...res });
     } catch (e) {

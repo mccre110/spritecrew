@@ -86,7 +86,7 @@ export default function App() {
   else if (view === 'market') main = <Marketplace config={config} bots={bots || []} onAdded={(b) => go('thread', b.id)} />;
   else if (view === 'new') main = <NewBot config={config} onCreated={(b) => go('thread', b.id)} onCancel={bots?.length ? () => go('thread') : null} />;
   else if (bots && !bots.length) main = <Welcome config={config} bots={bots} onAdded={(b) => go('thread', b.id)} onBuild={() => go('new')} />;
-  else if (bot) main = <Thread key={bot.id} bot={bot} config={config} messages={threads[bot.id] || []} onDeleted={afterDelete} onSettings={() => go('settings')} />;
+  else if (bot) main = <Thread key={bot.id} bot={bot} bots={bots || []} onOpenBot={(id) => go('thread', id)} config={config} messages={threads[bot.id] || []} onDeleted={afterDelete} onSettings={() => go('settings')} />;
   else main = <div className="empty muted">Loading…</div>;
 
   return (
@@ -396,7 +396,7 @@ function Settings({ onDone }) {
   );
 }
 
-function Thread({ bot, config, messages, onDeleted, onSettings }) {
+function Thread({ bot, bots = [], onOpenBot, config, messages, onDeleted, onSettings }) {
   const [tab, setTab] = useState('chat');
   const [termOpened, setTermOpened] = useState(false);
   const [text, setText] = useState('');
@@ -471,7 +471,7 @@ function Thread({ bot, config, messages, onDeleted, onSettings }) {
       <div className="chat-pane" hidden={tab !== 'chat'}>
       <div className="messages" role="log" aria-live="polite" aria-label={`Conversation with ${bot.name}`}>
         <div className="column">
-          {visible.map((m) => <Message key={m.id} bot={bot} m={m} onSettings={onSettings} />)}
+          {visible.map((m) => <Message key={m.id} bot={bot} bots={bots} onOpenBot={onOpenBot} m={m} onSettings={onSettings} />)}
           {bot.status === 'working' && <div className="typing" role="status">{bot.name} is working…</div>}
           <div ref={end} />
         </div>
@@ -503,17 +503,23 @@ function Thread({ bot, config, messages, onDeleted, onSettings }) {
   );
 }
 
-function Message({ bot, m, onSettings }) {
+function Message({ bot, bots = [], onOpenBot, m, onSettings }) {
   if (m.role === 'tool') return <div className="tool">{m.text}</div>;
   if (m.role === 'system' && m.kind === 'needs-key') return (
     <div className="system needs-key">{m.text} {onSettings && <button className="link" onClick={onSettings}>Open Settings</button>}</div>
   );
   if (m.role === 'system') return <div className="system">{m.text}</div>;
-  if (m.role === 'approval') return m.state === 'auto' ? <AutoRead m={m} /> : <Approval bot={bot} m={m} />;
+  if (m.role === 'approval') return m.state === 'auto' ? <AutoRead m={m} /> : <Approval bot={bot} bots={bots} onOpenBot={onOpenBot} m={m} />;
   return (
     <div className={`bubble ${m.role}`}>
       {m.role === 'bot' && <div className="who">{bot.name}</div>}
       {m.routine && <div className="who routine-tag">⏰ Routine: {m.routine.name}</div>}
+      {m.handoff && (
+        <div className="who handoff-tag">
+          {m.handoff.reply ? '↩ Reply from ' : '↪ Handed off by '}
+          <button className="linkish" onClick={() => onOpenBot?.(m.handoff.from)}>{m.handoff.fromName}</button>
+        </div>
+      )}
       <div className="text"><Linkify text={m.text} /></div>
     </div>
   );
@@ -532,8 +538,12 @@ function AutoRead({ m }) {
 const HEAD = { pending: 'wants to', approved: 'did', denied: 'was blocked from', expired: 'asked to' };
 const VERB = { GET: 'Read', POST: 'Create', PUT: 'Update', PATCH: 'Update', DELETE: 'Delete' };
 
-function Approval({ bot, m }) {
+function Approval({ bot, bots = [], onOpenBot, m }) {
   const r = m.request;
+  const handoffTo = r.provider === 'crew' && r.method === 'POST' && r.path.startsWith('/handoff/') ? r.path.slice(9) : null;
+  const target = handoffTo && bots.find((b) => b.id === handoffTo);
+  let handoffMsg = '';
+  if (handoffTo) { try { handoffMsg = String(JSON.parse(r.body).message || ''); } catch { /* shown raw below */ } }
   const [open, setOpen] = useState(m.state === 'pending');
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
@@ -549,22 +559,33 @@ function Approval({ bot, m }) {
   };
   const pending = m.state === 'pending';
   return (
-    <section className={`approval ${m.state}`} role={pending ? 'alert' : undefined} aria-label={`${bot.name} ${HEAD[m.state]} ${VERB[r.method] || r.method} on ${providerName(r.provider)}`}>
-      {pending && <div className="strip">Needs your approval · {VERB[r.method] || r.method} on {providerName(r.provider)}</div>}
+    <section className={`approval ${m.state}${handoffTo ? ' handoff' : ''}`} role={pending ? 'alert' : undefined}
+      aria-label={handoffTo ? `${bot.name} ${HEAD[m.state]} hand off to ${target?.name || handoffTo}` : `${bot.name} ${HEAD[m.state]} ${VERB[r.method] || r.method} on ${providerName(r.provider)}`}>
+      {pending && <div className="strip">Needs your approval · {handoffTo ? `Hand off to ${target?.name || handoffTo}` : `${VERB[r.method] || r.method} on ${providerName(r.provider)}`}</div>}
       <div className="head">
-        <div className="what">
-          <span className="method">{r.method}</span>
-          <code className="target">{providerName(r.provider)} {r.path}</code>
-        </div>
+        {handoffTo ? (
+          <div className="what">
+            <span className="method">HANDOFF</span>
+            <span className="target">{bot.name} → {target ? <button className="linkish" onClick={() => onOpenBot?.(target.id)}>{target.name}</button> : <code>{handoffTo}</code>}</span>
+          </div>
+        ) : (
+          <div className="what">
+            <span className="method">{r.method}</span>
+            <code className="target">{providerName(r.provider)} {r.path}</code>
+          </div>
+        )}
         {r.why && <div className="why"><span className="muted small">{bot.name} says:</span> {r.why}</div>}
       </div>
-      {body && (
+      {handoffMsg && <blockquote className="handoff-msg">{handoffMsg}</blockquote>}
+      {body && !handoffMsg && (
         <>
           <button className="linkish small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'} request body</button>
           {open && <pre>{body}</pre>}
         </>
       )}
-      {pending && <div className="lock small">🔒 Runs through your {providerName(r.provider)} Connector. {bot.name} never sees the token.</div>}
+      {pending && (handoffTo
+        ? <div className="lock small">{target?.name || handoffTo} gets this as a message and works on it in its own thread. Its reply comes back to {bot.name}.</div>
+        : <div className="lock small">🔒 Runs through your {providerName(r.provider)} Connector. {bot.name} never sees the token.</div>)}
       {pending && (
         <div className="buttons">
           <button className="primary big" disabled={sending} onClick={() => decide('approve')}>Approve</button>
@@ -573,17 +594,22 @@ function Approval({ bot, m }) {
         </div>
       )}
       {err && <div className="err" role="alert">{err}</div>}
-      {m.state === 'approved' && <Outcome m={m} />}
+      {m.state === 'approved' && <Outcome m={m} handoff={handoffTo ? (target?.name || handoffTo) : null} />}
       {m.state === 'denied' && <div className="outcome muted">🚫 You denied this{m.note ? `: ${m.note}` : '.'}</div>}
       {m.state === 'expired' && <div className="outcome muted">⌛ Expired. {m.note || 'Nobody was waiting for the answer any more.'}</div>}
     </section>
   );
 }
 
-function Outcome({ m }) {
+function Outcome({ m, handoff }) {
   if (!m.result) return <div className="outcome muted">Running…</div>;
   if (m.result.error) return <div className="outcome err">Failed: {m.result.error}</div>;
   const ok = m.result.http_status >= 200 && m.result.http_status < 300;
+  if (handoff) {
+    let why = '';
+    try { why = JSON.parse(m.result.preview).error || ''; } catch { /* none */ }
+    return <div className={`outcome ${ok ? 'good' : 'err'}`}>{ok ? `✓ Handed to ${handoff}` : `✗ Couldn't hand off${why ? `: ${why}` : ''}`}</div>;
+  }
   const url = safeUrl((m.result.preview || '').match(/"html_url"\s*:\s*"([^"]+)"/)?.[1]);
   return (
     <div className={`outcome ${ok ? 'good' : 'err'}`}>

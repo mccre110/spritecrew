@@ -2,12 +2,13 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { freshDataDir, until } from './helpers.js';
 
-let Crew, localBackend, store;
+let Crew, localBackend, store, isSafeRead;
 before(async () => {
   freshDataDir();
   ({ Crew } = await import('../src/crew.js'));
   ({ localBackend } = await import('../src/backends/local.js'));
   ({ store } = await import('../src/store.js'));
+  ({ isSafeRead } = await import('../src/requests.js'));
 });
 
 async function readyBot(crew, name) {
@@ -212,4 +213,41 @@ test('agent keys from Settings reach the turn via a file that is deleted, and a 
   } finally {
     AGENTS.claude.cmd = orig;
   }
+});
+
+test('handoff: needs approval, delivers to the teammate, and the reply comes back', async () => {
+  const crew = new Crew(localBackend());
+  const octo = await readyBot(crew, 'Octo Hand');
+  const patch = await readyBot(crew, 'Patch Hand');
+  crew.send(octo.id, `hand off to ${patch.id}: fix the flaky test in ci.yml`);
+  await until(() => pending(octo.id));
+  const p = pending(octo.id);
+  assert.equal(p.request.provider, 'crew');
+  assert.equal(p.request.path, `/handoff/${patch.id}`);
+  assert.equal(JSON.parse(p.request.body).message, 'fix the flaky test in ci.yml');
+  assert.ok(!msgs(patch.id).some((m) => m.role === 'user'), 'nothing reaches the teammate before approval');
+  await crew.decide(octo.id, p.id, 'approve');
+  await until(() => msgs(patch.id).some((m) => m.role === 'user'));
+  const got = msgs(patch.id).find((m) => m.role === 'user');
+  assert.deepEqual(got.handoff, { from: octo.id, fromName: 'Octo Hand' });
+  // Patch's reply goes back to Octo, tagged as a reply, and Octo's answer to it does not bounce back.
+  await until(() => msgs(octo.id).some((m) => m.role === 'user' && m.handoff?.reply));
+  const back = msgs(octo.id).find((m) => m.handoff?.reply);
+  assert.match(back.text, /^Patch Hand replied:/);
+  assert.match(back.text, /fix the flaky test/);
+  await until(() => store.bot(octo.id).status === 'idle' && store.bot(patch.id).status === 'idle' && msgs(octo.id).at(-1).role === 'bot');
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(msgs(patch.id).filter((m) => m.role === 'user').length, 1);
+});
+
+test('handoff to an unknown teammate or to yourself fails cleanly; listing teammates is a read', async () => {
+  const crew = new Crew(localBackend());
+  const a = await readyBot(crew, 'Lonely');
+  const req = (path, body = '') => ({ id: 'x', provider: 'crew', method: path === '/bots' ? 'GET' : 'POST', path, body, why: '' });
+  assert.equal(crew.crewRequest(store.bot(a.id), req('/handoff/nobody', '{"message":"hi"}')).http_status, 404);
+  assert.equal(crew.crewRequest(store.bot(a.id), req(`/handoff/${a.id}`, '{"message":"hi"}')).http_status, 404);
+  const list = JSON.parse(crew.crewRequest(store.bot(a.id), req('/bots')).response);
+  assert.ok(list.length > 0 && !list.some((b) => b.id === a.id));
+  assert.ok(isSafeRead({ provider: 'crew', method: 'GET', path: '/bots' }));
+  assert.ok(!isSafeRead({ provider: 'crew', method: 'POST', path: '/handoff/x' }));
 });
