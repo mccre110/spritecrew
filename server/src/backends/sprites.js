@@ -5,6 +5,7 @@ import { SpritesClient } from '@fly/sprites';
 import { createInterface } from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { gatewayUrl } from '../requests.js';
+import { DESK_POLICY } from '../connectors.js';
 
 const API = process.env.SPRITES_API || 'https://api.sprites.dev';
 export const BOT_LABEL = 'crew-bot';
@@ -57,6 +58,46 @@ export function spritesBackend(token) {
         if (id && !connCache.some((c) => c.id === id)) connCache.push({ provider, id, name: provider });
       }
       return connCache;
+    },
+
+    refreshConnectors() { connCache = null; },
+
+    // Returns { authorize_url } for OAuth providers (finish in the browser, then refresh),
+    // or { created: true } once a key-based connector exists and is locked to the desk.
+    async addConnector(req) {
+      connCache = null;
+      const { item } = req;
+      if (item.kind === 'oauth') {
+        const r = await api(`/v1/oauth/${item.provider}/authorize?scopes=${encodeURIComponent(item.scopes || '')}`);
+        if (!r?.authorize_url) throw new Error('Sprites did not return an authorization link.');
+        return { authorize_url: r.authorize_url };
+      }
+      if (item.kind === 'api_key') {
+        await api('/v1/oauth/connections/api_key', { method: 'POST', body: JSON.stringify({ provider: item.provider, api_key: req.api_key, access_policy: DESK_POLICY }) });
+        return { created: true };
+      }
+      await api('/v1/oauth/connections/custom_api', { method: 'POST', body: JSON.stringify({
+        name: req.name, base_api_url: req.base_api_url, access_token: req.access_token, auth_method: 'header', auth_header_prefix: 'Bearer', access_policy: DESK_POLICY,
+      }) });
+      return { created: true };
+    },
+    async lockConnector(id) {
+      if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) throw new Error('bad connector id');
+      await api(`/v1/oauth/connections/${id}`, { method: 'PUT', body: JSON.stringify({ access_policy: DESK_POLICY }) });
+      connCache = null;
+    },
+
+    // An interactive shell on the bot's Sprite, through the Sprites TTY exec API.
+    openTerminal(bot, { cols, rows }) {
+      const c = sprite(bot).spawn('bash', ['-l'], { tty: true, cols, rows, cwd: `${bot.home}/work`, env: { TERM: 'xterm-256color' } });
+      let exited = false;
+      return {
+        onData: (cb) => c.stdout.on('data', cb),
+        onExit: (cb) => { c.on('exit', (code) => { exited = true; cb(code); }); c.on('error', () => { if (!exited) { exited = true; cb(1); } }); },
+        write: (d) => c.stdin.write(d),
+        resize: (cols2, rows2) => c.resize(cols2, rows2),
+        kill: () => { if (!exited) { try { c.kill('SIGHUP'); } catch { /* already gone */ } } },
+      };
     },
 
     async createBot(bot) {

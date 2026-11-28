@@ -24,6 +24,16 @@ export const api = {
   settings: () => call('/api/settings'),
   saveSettings: (keys) => call('/api/settings', { method: 'PUT', body: JSON.stringify({ keys }) }),
   marketplace: () => call('/api/marketplace'),
+  connectorCatalog: () => call('/api/connectors/catalog'),
+  addConnector: (body) => post('/api/connectors', body),
+  refreshConnectors: () => post('/api/connectors/refresh'),
+  lockConnector: (id) => post(`/api/connectors/${encodeURIComponent(id)}/lock`),
+  terminalUrl: (id, cols, rows) => {
+    const u = new URL(`/api/bots/${id}/terminal`, location.href);
+    u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    u.search = new URLSearchParams({ token: token(), cols, rows });
+    return u.href;
+  },
   bots: () => call('/api/bots'),
   createBot: (b) => post('/api/bots', b),
   deleteBot: (id) => call(`/api/bots/${id}`, { method: 'DELETE' }),

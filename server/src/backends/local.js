@@ -5,6 +5,11 @@ import { mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, existsSync
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { DATA_DIR } from '../store.js';
+import { fileURLToPath } from 'node:url';
+
+const PTY = fileURLToPath(new URL('./pty-helper.py', import.meta.url));
+// Mock connectors added from the app in local/Docker mode (nothing leaves your machine).
+const extraConnectors = [];
 
 const homeOf = (bot) => join(DATA_DIR, 'local', bot.id);
 // Bots run as plain host processes in local mode: never hand them the server's secrets.
@@ -16,12 +21,24 @@ export function localBackend() {
   return {
     mode: 'local',
     async init() {},
+    refreshConnectors() {},
+    async addConnector(req) {
+      const provider = req.item.kind === 'custom' ? req.name : req.item.provider;
+      if (!extraConnectors.some((c) => c.provider === provider)) extraConnectors.push({ provider, id: `conn_mock_${provider}`, name: `${req.item.kind === 'custom' ? req.name : req.item.name} (mock)` });
+      return { created: true };
+    },
+    async lockConnector() {},
+    openTerminal(bot, { cols, rows }) {
+      const home = homeOf(bot);
+      return ptyTerminal(['bash', '-l'], { cwd: join(home, 'work'), env: { ...safeEnv(), HOME: home, CREW_DIR: join(home, '.crew'), PATH: `${join(home, '.crew', 'bin')}:${process.env.PATH}`, TERM: 'xterm-256color' } }, cols, rows);
+    },
     async connectors() {
       return [
         { provider: 'github', id: 'conn_mock_github', name: 'GitHub (mock)' },
         { provider: 'kagi', id: 'conn_mock_kagi', name: 'Kagi (mock)' },
         { provider: 'slack_bot', id: 'conn_mock_slack', name: 'Slack (mock)' },
-      ];
+        ...extraConnectors,
+      ].filter((c, i, all) => all.findIndex((x) => x.provider === c.provider) === i);
     },
     async createBot(bot) {
       const home = homeOf(bot);
@@ -68,5 +85,18 @@ export function wrapChild(child) {
     },
     wait: () => new Promise((res) => child.on('close', (code) => res(code ?? 1))),
     kill: () => child.kill('SIGTERM'),
+  };
+}
+
+// Runs argv inside a real pseudo-terminal (via pty-helper.py) and exposes the same shape as the Sprites terminal.
+export function ptyTerminal(argv, opts, cols, rows) {
+  const child = spawn('python3', [PTY, String(cols), String(rows), ...argv], { ...opts, stdio: ['pipe', 'pipe', 'pipe', 'pipe'] });
+  let exited = false;
+  return {
+    onData: (cb) => { child.stdout.on('data', cb); child.stderr.on('data', cb); },
+    onExit: (cb) => child.on('close', (code) => { exited = true; cb(code); }),
+    write: (d) => { if (!exited) child.stdin.write(d); },
+    resize: (c, r) => { if (!exited) child.stdio[3].write(`${c} ${r}\n`); },
+    kill: () => { if (!exited) child.kill('SIGHUP'); },
   };
 }
