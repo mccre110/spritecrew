@@ -12,6 +12,8 @@ const MAX_BODY = 1024 * 1024;
 const SAFE_READS = {
   github: (p) => true,
   slack_bot: (p) => /^\/[a-z]+(\.[a-z]+)*\.(list|history|info|replies|members)$/i.test(p),
+  // Kagi: search, summarize and enrichment are reads. FastGPT (POST) still asks, since every call is billed.
+  kagi: (p) => /^(\/api)?\/v0\/(search|summarize|enrich\/(web|news))$/.test(p),
 };
 
 export function validateRequest(raw, filename) {

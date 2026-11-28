@@ -19,6 +19,7 @@ export function localBackend() {
     async connectors() {
       return [
         { provider: 'github', id: 'conn_mock_github', name: 'GitHub (mock)' },
+        { provider: 'kagi', id: 'conn_mock_kagi', name: 'Kagi (mock)' },
         { provider: 'slack_bot', id: 'conn_mock_slack', name: 'Slack (mock)' },
       ];
     },

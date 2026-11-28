@@ -29,6 +29,10 @@ if (p.includes('issue')) {
   say('Drafted an issue. Asking you before I file it.');
   const r = sbot(['github', 'POST', `/repos/${repo}/issues`, JSON.stringify({ title: 'Flaky test in CI', body: 'Filed by a Spritecrew bot.' }), '--why', `Open a new issue on ${repo}`]);
   say(r.code === 0 ? `Filed it: ${r.json?.html_url || 'done'}` : `Didn't file it. ${r.out}`);
+} else if (p.includes('research') || p.includes('search')) {
+  const q = prompt.replace(/^.*?(research|search)( for)?/i, '').trim() || 'fly.io sprites';
+  const r = sbot(['kagi', 'GET', `/v0/search?q=${encodeURIComponent(q)}&limit=3`]);
+  say(r.code === 0 ? `Here's what Kagi found for "${q}". (mock results)` : `Search failed. ${r.out}`);
 } else if (p.includes('slack')) {
   const r = sbot(['slack_bot', 'POST', '/chat.postMessage', JSON.stringify({ channel: '#general', text: 'Hello from a Spritecrew bot' }), '--why', 'Post a hello in #general']);
   say(r.code === 0 ? 'Posted to #general.' : `Didn't post. ${r.out}`);

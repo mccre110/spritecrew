@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 
 const STATUS = { provisioning: 'Setting up Sprite…', idle: 'Idle', working: 'Working…', waiting: 'Needs your OK', error: 'Error' };
-const PROVIDER = { github: 'GitHub', slack_bot: 'Slack', slack: 'Slack', openrouter: 'OpenRouter' };
+const PROVIDER = { github: 'GitHub', kagi: 'Kagi', slack_bot: 'Slack', slack: 'Slack', openrouter: 'OpenRouter' };
 const providerName = (p) => PROVIDER[p] || p;
 const AGENT_LABEL = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', mock: 'Mock agent' };
 const initial = (name) => (name || '?').trim().charAt(0).toUpperCase() || '?';
@@ -138,7 +138,7 @@ function Welcome({ config, bots, onAdded, onBuild }) {
   return (
     <div className="welcome">
       <h1>Hire AI teammates that live on their own Fly Sprite.</h1>
-      <p className="lead">Each teammate is a real Linux computer running the coding agent you already use. Message it like a coworker. It can work all day, but it can't touch GitHub or Slack until you say yes.</p>
+      <p className="lead">Each teammate is a real Linux computer running the coding agent you already use. Message it like a coworker. It can research and code all day, but it can't change anything on GitHub until you say yes.</p>
       <ol className="steps">
         <li><strong>Hire</strong><span>Pick a teammate. Spritecrew creates its Sprite.</span></li>
         <li><strong>Chat</strong><span>Give it work in its own thread.</span></li>

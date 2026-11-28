@@ -32,6 +32,9 @@ test('only allow-listed GETs skip approval', () => {
   assert.equal(isSafeRead({ provider: 'slack_bot', method: 'GET', path: '/chat.postMessage?channel=C1&text=hi' }), false);
   assert.equal(isSafeRead({ provider: 'slack_bot', method: 'GET', path: '/conversations.invite?users=U1' }), false);
   assert.equal(isSafeRead({ provider: 'slack_bot', method: 'GET', path: '/conversations.history?channel=C1' }), true);
+  assert.equal(isSafeRead({ provider: 'kagi', method: 'GET', path: '/v0/search?q=fly.io+sprites' }), true);
+  assert.equal(isSafeRead({ provider: 'kagi', method: 'GET', path: '/api/v0/summarize?url=https://fly.io' }), true);
+  assert.equal(isSafeRead({ provider: 'kagi', method: 'POST', path: '/v0/fastgpt' }), false);
   assert.equal(isSafeRead({ provider: 'openrouter', method: 'GET', path: '/models' }), false);
 });
 

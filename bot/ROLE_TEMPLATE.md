@@ -23,11 +23,11 @@ Examples:
 ```
 sbot github GET /repos/OWNER/REPO/issues?state=open
 sbot github POST /repos/OWNER/REPO/issues '{"title":"...","body":"..."}' --why "File the bug from your report"
-sbot slack_bot POST /chat.postMessage '{"channel":"#team","text":"..."}' --why "Post the standup summary"
+sbot kagi GET '/v0/search?q=fly.io+sprites+connectors&limit=5'
 ```
 
 - `GET` requests run right away.
 - Anything else (creating, posting, editing, deleting) **pauses until the human approves it** in the app. That is expected; just call sbot and wait.
 - If sbot prints `DENIED`, do not retry. Tell the human what you would do differently.
-- Paths are the provider's normal REST API paths (GitHub REST API, Slack Web API).
+- Paths are the provider's normal REST API paths (GitHub REST API, Kagi API `/v0/search`, `/v0/summarize?url=`, Slack Web API).
 - Always pass `--why` on writes, written for the human, in one sentence.
