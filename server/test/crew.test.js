@@ -286,3 +286,29 @@ test('crew room: mentioned bots get the message with context, replies land in th
   const last = msgs(a.id).filter((m) => m.role === 'user').at(-1);
   assert.equal(last.text, '@all second round');
 });
+
+test('always-allow rules: matching writes run without a card, others still ask; a new rule clears matching pendings', async () => {
+  const crew = new Crew(localBackend());
+  const bot = await readyBot(crew, 'Herald Rules');
+  crew.send(bot.id, 'post to slack');
+  await until(() => pending(bot.id));
+  // Mock posts to #general. A rule for #standup doesn't cover it...
+  await crew.addRule(bot.id, { provider: 'slack_bot', method: 'POST', path: '/chat.postMessage', pins: { channel: '#standup' } });
+  assert.ok(pending(bot.id), 'still waiting');
+  // ...a rule for #general does, and approves the waiting one right away.
+  const rule = await crew.addRule(bot.id, { provider: 'slack_bot', method: 'POST', path: '/chat.postMessage', pins: { channel: '#general' } });
+  await until(() => !pending(bot.id) && store.bot(bot.id).status === 'idle');
+  const first = msgs(bot.id).filter((m) => m.role === 'approval').at(-1);
+  assert.equal(first.state, 'approved');
+  assert.equal(first.rule.id, rule.id);
+  crew.send(bot.id, 'post to slack');
+  await until(() => msgs(bot.id).filter((m) => m.role === 'approval').length === 2 && store.bot(bot.id).status === 'idle');
+  const second = msgs(bot.id).filter((m) => m.role === 'approval').at(-1);
+  assert.equal(second.state, 'approved');
+  assert.equal(second.rule.label, 'POST slack_bot /chat.postMessage where channel=#general');
+  assert.equal(store.bot(bot.id).rules.find((r) => r.id === rule.id).uses, 1);
+  crew.removeRule(bot.id, rule.id);
+  crew.send(bot.id, 'post to slack');
+  await until(() => pending(bot.id));
+  await crew.decide(bot.id, pending(bot.id).id, 'deny');
+});

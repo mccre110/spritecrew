@@ -1,0 +1,84 @@
+import { useState } from 'react';
+import { api } from './api.js';
+
+const DEFAULT_PINS = ['channel', 'channel_id', 'repo', 'owner', 'project', 'to', 'chat_id', 'base', 'head'];
+const when = (t) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+// The list of always-allow rules for one bot.
+export function Rules({ bot }) {
+  const rules = bot.rules || [];
+  const [err, setErr] = useState('');
+  return (
+    <div className="routines-pane">
+      <div className="column">
+        <p className="muted">
+          Rules let {bot.name} do specific things without asking each time, like posting to one channel. Make one from an approval card with <strong>Always allow…</strong>. Everything else still waits for you.
+        </p>
+        {rules.length === 0 ? <p className="muted small">No rules yet. {bot.name} asks before every write.</p> : (
+          <ul className="routine-list" aria-label="Rules">
+            {rules.map((r) => (
+              <li key={r.id} className="routine">
+                <div className="routine-main">
+                  <strong>{r.label}</strong>
+                  <span className="muted small"><code>{r.method} {r.provider} {r.path}</code>{Object.keys(r.pins || {}).length ? <> where {Object.entries(r.pins).map(([k, v]) => <code key={k}> {k}={String(v)}</code>)}</> : ' (any body)'}</span>
+                  <span className="muted small">Used {r.uses || 0} time{r.uses === 1 ? '' : 's'}{r.lastUsed ? `, last ${when(r.lastUsed)}` : ''} · added {when(r.created)}</span>
+                </div>
+                <div className="routine-actions">
+                  <button className="ghost danger" onClick={() => api.deleteRule(bot.id, r.id).catch((x) => setErr(x.message))}>Remove</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {err && <div className="err" role="alert">{err}</div>}
+      </div>
+    </div>
+  );
+}
+
+// "Always allow…" form inside a pending approval card.
+export function AllowForm({ bot, m, onCancel }) {
+  const r = m.request;
+  let body = {};
+  try { body = JSON.parse(r.body || '{}') || {}; } catch { /* not an object */ }
+  const fields = typeof body === 'object' && !Array.isArray(body)
+    ? Object.entries(body).filter(([k, v]) => ['string', 'number', 'boolean'].includes(typeof v) && /^[A-Za-z_][A-Za-z0-9_]{0,40}$/.test(k)) : [];
+  const [path, setPath] = useState(r.path.split('?')[0]);
+  const [pins, setPins] = useState(() => Object.fromEntries(fields.map(([k]) => [k, DEFAULT_PINS.includes(k)])));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const chosen = Object.fromEntries(fields.filter(([k]) => pins[k]));
+  const summary = `${r.method} ${r.provider} ${path}${Object.keys(chosen).length ? ` where ${Object.entries(chosen).map(([k, v]) => `${k}=${v}`).join(', ')}` : ' with any body'}`;
+
+  const go = async () => {
+    setBusy(true); setErr('');
+    try {
+      await api.decide(bot.id, m.id, 'approve');
+      await api.addRule(bot.id, { provider: r.provider, method: r.method, path, pins: chosen });
+    } catch (x) { setErr(x.message); setBusy(false); }
+  };
+  return (
+    <div className="allow-form" role="group" aria-label="Always allow">
+      <label className="small">Path <span className="muted">(use * for any one part, e.g. /repos/acme/*/issues)</span>
+        <input value={path} onChange={(e) => setPath(e.target.value)} aria-label="Rule path" />
+      </label>
+      {fields.length > 0 && (
+        <fieldset>
+          <legend className="small">Only when these fields match</legend>
+          {fields.map(([k, v]) => (
+            <label key={k} className="toggle">
+              <input type="checkbox" checked={!!pins[k]} onChange={(e) => setPins({ ...pins, [k]: e.target.checked })} />
+              <code>{k}</code> = <code className="pin-val">{String(v).slice(0, 60)}</code>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <div className="small">{bot.name} may always: <code>{summary}</code></div>
+      {err && <div className="err" role="alert">{err}</div>}
+      <div className="buttons">
+        <button className="primary" disabled={busy} onClick={go}>Approve and always allow</button>
+        <button className="ghost" disabled={busy} onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  );
+}

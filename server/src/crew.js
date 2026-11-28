@@ -6,6 +6,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { store, ROOM } from './store.js';
+import { newRule, ruleMatches, MAX_RULES } from './rules.js';
 import { AGENTS, parseLine } from './agents.js';
 import { validateRequest, isSafeRead } from './requests.js';
 import { secrets } from './secrets.js';
@@ -102,6 +103,31 @@ export class Crew extends EventEmitter {
     text = String(text ?? '');
     if (text.length > MEMORY_MAX) throw new Error(`Memory is limited to ${MEMORY_MAX / 1000}k characters.`);
     await this.backend.writeFile(bot, 'work/MEMORY.md', text);
+  }
+
+  async addRule(id, input) {
+    const bot = store.bot(id);
+    if (!bot) throw new Error('No such bot');
+    const rules = bot.rules || [];
+    if (rules.length >= MAX_RULES) throw new Error(`A bot can have up to ${MAX_RULES} rules.`);
+    const rule = newRule(input, now());
+    if (rules.some((r) => r.label === rule.label)) return rules.find((r) => r.label === rule.label);
+    this.emitBot(store.updateBot(id, { rules: [...rules, rule] }));
+    this.say(id, { role: 'system', text: `New rule: ${bot.name} may always ${rule.label} without asking.` });
+    // Anything already waiting that the new rule covers goes ahead too.
+    for (const m of store.messages(id).filter((x) => x.role === 'approval' && x.state === 'pending' && ruleMatches(rule, x.request))) {
+      this.patch(id, m.id, { rule: { id: rule.id, label: rule.label } });
+      await this.decide(id, m.id, 'approve').catch(() => {});
+    }
+    return rule;
+  }
+  removeRule(id, rid) {
+    const bot = store.bot(id);
+    if (!bot) throw new Error('No such bot');
+    const rule = (bot.rules || []).find((r) => r.id === rid);
+    if (!rule) throw new Error('No such rule');
+    this.emitBot(store.updateBot(id, { rules: bot.rules.filter((r) => r.id !== rid) }));
+    this.say(id, { role: 'system', text: `Removed rule: ${rule.label}. ${bot.name} asks again next time.` });
   }
 
   async preview(id) { return this.backend.preview(this.ready(id)); }
@@ -317,8 +343,14 @@ export class Crew extends EventEmitter {
           if (/^[A-Za-z0-9-]{1,64}$/.test(id)) await this.answer(bot, { id }, { status: 'error', error: `rejected: ${e.message}` }).catch(() => {});
           continue;
         }
+        const rule = !isSafeRead(req) && (store.bot(bot.id).rules || []).find((r) => ruleMatches(r, req));
         if (isSafeRead(req)) {
           const msg = this.say(bot.id, { role: 'approval', request: req, state: 'auto', text: `Read ${req.provider} ${req.path}` });
+          await this.execute(bot, req, msg.id);
+        } else if (rule) {
+          // You said yes to this kind of request ahead of time.
+          store.updateBot(bot.id, { rules: store.bot(bot.id).rules.map((r) => (r.id === rule.id ? { ...r, uses: (r.uses || 0) + 1, lastUsed: now() } : r)) });
+          const msg = this.say(bot.id, { role: 'approval', request: req, state: 'approved', rule: { id: rule.id, label: rule.label }, text: req.why, decidedAt: now() });
           await this.execute(bot, req, msg.id);
         } else {
           this.say(bot.id, { role: 'approval', request: req, state: 'pending', text: req.why });

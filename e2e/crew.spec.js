@@ -352,3 +352,29 @@ test('preview: a page the bot serves shows up live', async ({ page }) => {
   await expect(page.getByRole('status').filter({ hasText: /port/ })).toContainText('Serving on port');
   await expect(page.frameLocator(`iframe[title="${name}'s app"]`).getByRole('heading')).toHaveText('Hello from the mock agent');
 });
+
+test('always-allow: approve once with a rule, the next one runs on its own, remove it from Rules', async ({ page }) => {
+  const name = uniq('Herald');
+  await hire(page, name);
+  await send(page, 'post to slack');
+  const card = page.getByRole('alert').filter({ hasText: 'Needs your approval' });
+  await card.getByRole('button', { name: 'Always allow…' }).click();
+  const form = card.getByRole('group', { name: 'Always allow' });
+  await expect(form.getByRole('checkbox', { name: /channel/ })).toBeChecked();
+  await expect(form.getByRole('checkbox', { name: /text/ })).not.toBeChecked();
+  await expect(form).toContainText('POST slack_bot /chat.postMessage where channel=#general');
+  await form.getByRole('button', { name: 'Approve and always allow' }).click();
+  await expect(page.locator('.system').filter({ hasText: 'New rule' })).toBeVisible();
+  await expect(page.locator('.bubble.bot').last()).toContainText('Posted to #general');
+
+  await send(page, 'post to slack again');
+  await expect(page.locator('.rule-note').last()).toContainText('Allowed by your rule');
+  await expect(page.locator('.bubble.bot').last()).toContainText('Posted to #general');
+  await expect(page.getByRole('alert').filter({ hasText: 'Needs your approval' })).toHaveCount(0);
+
+  await page.getByRole('tab', { name: 'Rules · 1' }).click();
+  const rules = page.getByRole('list', { name: 'Rules' });
+  await expect(rules).toContainText('Used 1 time');
+  await rules.getByRole('button', { name: 'Remove' }).click();
+  await expect(page.getByText(`No rules yet. ${name} asks before every write.`)).toBeVisible();
+});
