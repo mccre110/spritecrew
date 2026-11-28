@@ -8,6 +8,19 @@ const AGENT_LABEL = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI
 const initial = (name) => (name || '?').trim().charAt(0).toUpperCase() || '?';
 const isPending = (m) => m.role === 'approval' && m.state === 'pending';
 
+// A desktop notification when a teammate needs your OK and you're looking elsewhere.
+const notified = new Set();
+function notifyApproval(botId, m) {
+  if (notified.has(m.id) || !('Notification' in window) || Notification.permission !== 'granted') return;
+  if (document.visibilityState === 'visible' && document.hasFocus()) return;
+  notified.add(m.id);
+  const n = new Notification(`${botId} needs your OK`, { body: m.text || `${m.request.method} ${m.request.path}`, tag: m.id });
+  n.onclick = () => { window.focus(); n.close(); };
+}
+const askForNotifications = () => {
+  if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+};
+
 export default function App() {
   const [config, setConfig] = useState(null);
   const [bots, setBots] = useState(null);
@@ -41,6 +54,7 @@ export default function App() {
   useEffect(() => api.events((e) => {
     if (e.type === 'bot') setBots((bs) => (bs || []).some((b) => b.id === e.bot.id) ? bs.map((b) => (b.id === e.bot.id ? e.bot : b)) : [...(bs || []), e.bot]);
     if (e.type === 'bot_removed') setBots((bs) => (bs || []).filter((b) => b.id !== e.botId));
+    if (e.type === 'message' && isPending(e.message)) notifyApproval(e.botId, e.message);
     if (e.type === 'message') setThreads((t) => {
       const list = t[e.botId] || [];
       const i = list.findIndex((m) => m.id === e.message.id);
@@ -200,6 +214,7 @@ function Thread({ bot, config, messages, onDeleted }) {
     const t = text.trim();
     if (!t || sending || !ready) return;
     setSending(true); setErr('');
+    askForNotifications();
     try { await api.send(bot.id, t); setText(''); }
     catch (x) { setErr(`Not sent: ${x.message}`); }
     finally { setSending(false); input.current?.focus(); }

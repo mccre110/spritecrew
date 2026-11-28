@@ -1,0 +1,14 @@
+{
+  "name": "spritecrew-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Spritecrew desktop app: a thin Electron window onto your crew, local or on your home Sprite.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --mac --dir"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0"
+  }
+}
