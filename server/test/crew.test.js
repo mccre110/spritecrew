@@ -2,12 +2,12 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { freshDataDir, until } from './helpers.js';
 
-let Crew, localBackend, store, isSafeRead;
+let Crew, localBackend, store, isSafeRead, mentioned, ROOM;
 before(async () => {
   freshDataDir();
-  ({ Crew } = await import('../src/crew.js'));
+  ({ Crew, mentioned } = await import('../src/crew.js'));
   ({ localBackend } = await import('../src/backends/local.js'));
-  ({ store } = await import('../src/store.js'));
+  ({ store, ROOM } = await import('../src/store.js'));
   ({ isSafeRead } = await import('../src/requests.js'));
 });
 
@@ -250,4 +250,39 @@ test('handoff to an unknown teammate or to yourself fails cleanly; listing teamm
   assert.ok(list.length > 0 && !list.some((b) => b.id === a.id));
   assert.ok(isSafeRead({ provider: 'crew', method: 'GET', path: '/bots' }));
   assert.ok(!isSafeRead({ provider: 'crew', method: 'POST', path: '/handoff/x' }));
+});
+
+test('mentions match ids and names, @all means everyone, emails do not count', () => {
+  const bots = [{ id: 'octo', name: 'Octo', status: 'idle' }, { id: 'pr-fixer', name: 'Patch Bot', status: 'idle' }, { id: 'gone', name: 'Gone', status: 'error' }];
+  const ids = (t) => mentioned(t, bots).map((b) => b.id);
+  assert.deepEqual(ids('@octo look'), ['octo']);
+  assert.deepEqual(ids('hey @PatchBot and @OCTO'), ['octo', 'pr-fixer']);
+  assert.deepEqual(ids('@pr-fixer.'), ['pr-fixer']);
+  assert.deepEqual(ids('mail me@octo.dev'), []);
+  assert.deepEqual(ids('@all standup'), ['octo', 'pr-fixer']);
+  assert.deepEqual(ids('no one'), []);
+});
+
+test('crew room: mentioned bots get the message with context, replies land in the room', async () => {
+  const crew = new Crew(localBackend());
+  const a = await readyBot(crew, 'Roomie A');
+  const b = await readyBot(crew, 'Roomie B');
+  crew.postToRoom('nobody here');
+  assert.match(msgs(ROOM).at(-1).text, /Nobody was mentioned/);
+  assert.deepEqual(crew.postToRoom(`@${a.id} hello room`), [a.id]);
+  await until(() => msgs(ROOM).some((m) => m.role === 'bot' && m.botId === a.id));
+  const reply = msgs(ROOM).find((m) => m.role === 'bot' && m.botId === a.id);
+  assert.equal(reply.botName, 'Roomie A');
+  assert.match(reply.text, /crew room\) I got: "@roomie-a hello room"/); // the agent got the room framing
+  const own = msgs(a.id).find((m) => m.role === 'user');
+  assert.equal(own.text, `@${a.id} hello room`);
+  assert.equal(own.room, true);
+  assert.ok(!msgs(b.id).some((m) => m.role === 'user'), 'B was not mentioned');
+  // A bot reply mentioning another bot does not trigger it.
+  assert.ok(!msgs(b.id).some((m) => m.room));
+  await until(() => store.bot(a.id).status === 'idle');
+  crew.postToRoom('@all second round');
+  await until(() => msgs(ROOM).filter((m) => m.role === 'bot').length >= 3);
+  const last = msgs(a.id).filter((m) => m.role === 'user').at(-1);
+  assert.equal(last.text, '@all second round');
 });

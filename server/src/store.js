@@ -13,6 +13,8 @@ const save = (f, v) => { writeFileSync(f + '.tmp', JSON.stringify(v, null, 2)); 
 
 let crew = load(crewFile, { bots: [] });
 const msgCache = new Map();
+// The crew room: one shared thread with every bot. Its messages live beside the bots' threads.
+export const ROOM = '_room';
 
 export const store = {
   bots: () => crew.bots,
@@ -30,7 +32,7 @@ export const store = {
     rmSync(join(DATA_DIR, 'messages', id + '.json'), { force: true });
   },
   messages(id) {
-    if (!this.bot(id)) return [];
+    if (id !== ROOM && !this.bot(id)) return [];
     if (!msgCache.has(id)) msgCache.set(id, load(join(DATA_DIR, 'messages', id + '.json'), []));
     return msgCache.get(id);
   },

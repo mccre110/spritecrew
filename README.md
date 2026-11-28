@@ -77,6 +77,10 @@ Each bot keeps long-term notes in `~/work/MEMORY.md`: its role doc tells it to r
 
 A bot can hand work to another bot: `sbot handoff <teammate-id> "message" --why "..."` (or `sbot crew GET /bots` to see who's on the crew). You get an approval card showing exactly what will be sent and to whom. Once approved, the teammate gets it as a message tagged with who sent it, works in its own thread, and its reply goes back to the first bot when the turn ends. Replies never trigger another reply, and every new handoff needs your OK, so bots can't ping-pong on their own.
 
+### Crew room
+
+**# Crew room** in the sidebar is one shared conversation with the whole crew. `@mention` who should answer (`@Octo`, `@all`), with autocomplete. Each mentioned bot gets your message plus the recent room conversation, works on its own Sprite, and its reply is posted back to the room. Approvals still show up in that bot's own thread. Only your messages wake bots: a bot mentioning another bot in a reply does nothing, which keeps the room from looping. Use a handoff for bot-to-bot work.
+
 ## Security model
 
 - Bots hold no GitHub/Slack credentials. In real mode, `npm run setup -- --lock` restricts the Connectors to the desk Sprite, so a bot Sprite can't call the gateway even if it tries.
