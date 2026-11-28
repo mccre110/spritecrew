@@ -14,7 +14,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sbot = (args) => {
   tool('sbot ' + args.map((a) => (/\s|"/.test(a) ? `'${a}'` : a)).join(' '));
   const r = spawnSync('sbot', args, { encoding: 'utf8' });
-  return { code: r.status, out: (r.stdout || '') + (r.stderr || '') };
+  let json = null;
+  try { json = JSON.parse(r.stdout); } catch { /* not JSON */ }
+  return { code: r.status, out: (r.stdout || '').trim(), json };
 };
 
 await sleep(400);
@@ -26,10 +28,10 @@ if (p.includes('issue')) {
   await sleep(300);
   say('Drafted an issue. Asking you before I file it.');
   const r = sbot(['github', 'POST', `/repos/${repo}/issues`, JSON.stringify({ title: 'Flaky test in CI', body: 'Filed by a Spritecrew bot.' }), '--why', `Open a new issue on ${repo}`]);
-  say(r.code === 0 ? `Filed it.\n\n${r.out.slice(0, 300)}` : `Didn't file it: ${r.out.trim()}`);
+  say(r.code === 0 ? `Filed it: ${r.json?.html_url || 'done'}` : `Didn't file it. ${r.out}`);
 } else if (p.includes('slack')) {
   const r = sbot(['slack_bot', 'POST', '/chat.postMessage', JSON.stringify({ channel: '#general', text: 'Hello from a Spritecrew bot' }), '--why', 'Post a hello in #general']);
-  say(r.code === 0 ? 'Posted to #general.' : `Didn't post: ${r.out.trim()}`);
+  say(r.code === 0 ? 'Posted to #general.' : `Didn't post. ${r.out}`);
 } else {
   say(`(mock agent) I got: "${prompt.trim().slice(0, 200)}". Ask me to "file an issue on owner/repo" or "post to slack" to see an approval.`);
 }

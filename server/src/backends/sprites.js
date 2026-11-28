@@ -3,6 +3,8 @@
 // themselves can never reach GitHub or Slack without the human saying yes.
 import { SpritesClient } from '@fly/sprites';
 import { createInterface } from 'node:readline';
+import { randomUUID } from 'node:crypto';
+import { gatewayUrl } from '../requests.js';
 
 const API = process.env.SPRITES_API || 'https://api.sprites.dev';
 export const BOT_LABEL = 'crew-bot';
@@ -81,14 +83,19 @@ export function spritesBackend(token) {
       const conn = conns.find((c) => c.provider === req.provider);
       if (!conn) throw new Error(`No "${req.provider}" connector in this Fly org. Add one under Sprites > Connectors.`);
       const desk = client.sprite(deskName);
-      const url = `${API}/v1/gateway/${req.provider}/${conn.id}${req.path}`;
-      const args = ['-sS', '-X', req.method, '-H', 'Content-Type: application/json', '-H', 'Accept: application/json', '-w', '\n__HTTP__%{http_code}', url];
+      const url = gatewayUrl(API, req.provider, conn.id, req.path);
+      // -g: no URL globbing, so one approval is exactly one request.
+      const args = ['-sS', '-g', '--max-time', '60', '-X', req.method, '-H', 'Content-Type: application/json', '-H', 'Accept: application/json', '-w', '\n__HTTP__%{http_code}', url];
       if (req.body) {
-        const tmp = `/tmp/crew-req-${req.id}.json`;
+        const tmp = `/tmp/crew-req-${randomUUID()}.json`;
         await desk.filesystem().writeFile(tmp, req.body);
         args.push('--data-binary', '@' + tmp);
       }
-      const { stdout, stderr } = await desk.execFile('curl', args, { maxBuffer: 10 * 1024 * 1024 }).catch((e) => e);
+      // curl exits non-zero on network errors: ExecError carries its output. Anything else is a real failure.
+      const { stdout, stderr } = await desk.execFile('curl', args, { maxBuffer: 10 * 1024 * 1024 }).catch((e) => {
+        if (e && 'exitCode' in e && 'stdout' in e) return e;
+        throw e;
+      });
       const out = String(stdout || '');
       const m = out.match(/\n?__HTTP__(\d+)\s*$/);
       return { http_status: m ? Number(m[1]) : 0, response: m ? out.slice(0, m.index) : out + String(stderr || '') };

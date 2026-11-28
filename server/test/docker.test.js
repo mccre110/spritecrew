@@ -28,5 +28,5 @@ test('docker: bot container runs the agent and pauses for approval', { skip: !ha
   const p = await until(() => store.messages(bot.id).find((m) => m.role === 'approval' && m.state === 'pending'), { timeout: 30_000 });
   await crew.decide(bot.id, p.id, 'approve');
   await until(() => store.bot(bot.id).status === 'idle', { timeout: 30_000 });
-  assert.ok(store.messages(bot.id).some((m) => m.role === 'bot' && m.text.startsWith('Filed it')));
+  assert.ok(store.messages(bot.id).some((m) => m.role === 'bot' && m.text.startsWith('Filed it:')));
 });

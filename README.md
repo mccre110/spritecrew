@@ -38,7 +38,7 @@ npm run dev:docker   # each bot is a Docker container that mimics a Sprite
 npm run dev          # real mode: set SPRITES_TOKEN in .env
 ```
 
-Open http://localhost:5173.
+The server prints a link like `http://localhost:5173/?token=...`. Open it once; the browser remembers the token. Every API call needs it, so a bot (or anyone else on your network) can't approve its own requests. The server listens on 127.0.0.1 unless you set `HOST`.
 
 ### Real mode setup
 
@@ -47,11 +47,20 @@ Open http://localhost:5173.
 3. `npm run setup -w server -- --lock` creates the `crew-desk` Sprite and limits both Connectors to it.
 4. For Claude Code bots, either `sprite console crew-<name>` once and run `claude` to log in, or list `ANTHROPIC_API_KEY` in `AGENT_ENV_PASSTHROUGH`.
 
+## Security model
+
+- Bots hold no GitHub/Slack credentials. In real mode, `npm run setup -- --lock` restricts the Connectors to the desk Sprite, so a bot Sprite can't call the gateway even if it tries.
+- Everything a bot asks for goes through `sbot` and is validated server-side: request ids come from filenames, paths can't contain traversal, globs, `@` or encoded slashes, and the gateway URL must stay under `/v1/gateway/<provider>/<connection>/`. One approval is exactly one request.
+- Only allow-listed reads skip approval (GitHub `GET`s, Slack `*.list/history/info/replies`). Slack accepts writes over `GET`, so `GET /chat.postMessage` still asks you.
+- Requests are consumed on pickup (no replay after restart), and pending approvals expire when the bot stops waiting.
+- The bot's LLM credentials do live on its Sprite if you pass them via `AGENT_ENV_PASSTHROUGH`. Logging in to the CLI on the Sprite keeps them off your laptop, but they are still on the bot's machine.
+- Local mock mode runs bots as plain processes on your machine (with a scrubbed environment). Use Docker mode for isolation.
+
 ## Tests
 
 ```bash
-npm test                                         # server unit + integration tests (Docker test skips without a daemon)
-npx playwright install chromium && npm run test:e2e   # browser e2e against local mode
+npm test                                             # 35 server tests: validation, approvals, auth API, Docker integration (skips without a daemon)
+npx playwright install chromium && npm run test:e2e  # 11 browser e2e tests against local mode, incl. phone layout
 ```
 
 ## Next steps (not built yet)

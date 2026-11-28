@@ -1,9 +1,14 @@
 import { test, expect } from '@playwright/test';
+import { TOKEN } from '../playwright.config.js';
 
 const uniq = (p) => `${p}${Date.now().toString(36).slice(-4)}`;
 
+test.beforeEach(async ({ page }) => {
+  await page.goto(`/?token=${TOKEN}`);
+  await expect(page.locator('.brand')).toBeVisible();
+});
+
 async function hire(page, name, role = 'Test teammate') {
-  await page.goto('/');
   await page.getByRole('button', { name: '+ New teammate' }).click();
   await page.getByLabel('Name').fill(name);
   await page.getByLabel('Role').fill(role);
@@ -13,9 +18,22 @@ async function hire(page, name, role = 'Test teammate') {
 }
 
 async function send(page, text) {
-  await page.getByPlaceholder(/^Message /).fill(text);
+  await page.getByRole('textbox', { name: /^Message / }).fill(text);
   await page.getByRole('button', { name: 'Send' }).click();
 }
+
+test('first run: welcome hero with ready-made teammates', async ({ page }) => {
+  // Runs first, before any bot exists.
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Hire AI teammates');
+  await expect(page.locator('.card', { hasText: 'Octo' })).toBeVisible();
+  await expect(page).not.toHaveURL(/token=/); // token is moved out of the address bar
+});
+
+test('without the token the app explains how to get in', async ({ page }) => {
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Open Spritecrew from your link' })).toBeVisible();
+});
 
 test('hire a teammate and chat with it', async ({ page }) => {
   const name = uniq('Ada');
@@ -24,6 +42,7 @@ test('hire a teammate and chat with it', async ({ page }) => {
   await send(page, 'hello there');
   await expect(page.locator('.bubble.user').last()).toHaveText('hello there');
   await expect(page.locator('.bubble.bot').last()).toContainText('I got: "hello there"');
+  await expect(page.getByRole('textbox', { name: /^Message / })).toHaveValue('');
 });
 
 test('write actions wait for approval, then run', async ({ page }) => {
@@ -33,61 +52,110 @@ test('write actions wait for approval, then run', async ({ page }) => {
 
   const card = page.locator('.approval.pending');
   await expect(card).toBeVisible();
+  await expect(card).toHaveAttribute('role', 'alert');
+  await expect(card).toContainText('Needs your approval');
+  await expect(card.locator('.method')).toHaveText('POST');
+  await expect(card.locator('.target')).toHaveText('GitHub /repos/acme/web/issues');
   await expect(card).toContainText('Open a new issue on acme/web');
-  await expect(card).toContainText('POST github/repos/acme/web/issues');
+  await expect(card).toContainText('never sees the token');
   await expect(card.locator('pre')).toContainText('"title": "Flaky test in CI"');
-  await expect(page.locator('.botrow', { hasText: name })).toContainText('Needs your OK');
-  // The read before it ran without asking.
-  await expect(page.locator('.tool.read')).toContainText('read github /repos/acme/web/issues');
+  await expect(page.locator('.botrow', { hasText: name }).locator('.badge')).toHaveText('1');
+  // The read before it ran without asking, and the raw sbot command line is not repeated.
+  await expect(page.locator('.tool.read')).toContainText('read GitHub /repos/acme/web/issues');
+  await expect(page.locator('.tool', { hasText: '$ sbot' })).toHaveCount(0);
 
-  await card.getByRole('button', { name: 'Approve' }).click();
+  await card.getByRole('button', { name: 'Approve' }).dblclick();
   const done = page.locator('.approval.approved');
   await expect(done).toContainText('HTTP 201');
+  await expect(done.locator('pre')).toHaveCount(0); // body collapses after the decision
   await expect(done.getByRole('link')).toHaveAttribute('href', 'https://github.com/acme/web/issues/42');
-  await expect(page.locator('.bubble.bot').last()).toContainText('Filed it.');
-  await expect(page.locator('.botrow', { hasText: name })).toContainText('Idle');
+  await expect(page.locator('.bubble.bot').last()).toContainText('Filed it: https://github.com/acme/web/issues/42');
+  await expect(page.locator('.botrow', { hasText: name })).not.toContainText('Needs your OK');
+  await expect(page.locator('.approval .err')).toHaveCount(0); // double-click did not surface an error
 });
 
 test('denying tells the bot why and nothing runs', async ({ page }) => {
   await hire(page, uniq('Herald'));
   await send(page, 'post to slack');
   const card = page.locator('.approval.pending');
-  await card.getByPlaceholder(/Reason/).fill('wrong channel');
+  await card.getByRole('textbox', { name: /Reason for denying/ }).fill('wrong channel');
   await card.getByRole('button', { name: 'Deny' }).click();
-  await expect(page.locator('.approval.denied')).toContainText('Denied: wrong channel');
+  await expect(page.locator('.approval.denied')).toContainText('You denied this: wrong channel');
   await expect(page.locator('.approval.denied')).not.toContainText('HTTP');
   await expect(page.locator('.bubble.bot').last()).toContainText('DENIED by the human: wrong channel');
 });
 
-test('threads are separate per bot and survive reload', async ({ page }) => {
+test('threads are separate per bot, drafts do not leak, state survives reload', async ({ page }) => {
   const a = uniq('One'), b = uniq('Two');
   await hire(page, a);
   await send(page, 'message for one');
   await expect(page.locator('.bubble.bot').last()).toContainText('message for one');
+  await page.getByRole('textbox', { name: /^Message / }).fill('half-typed draft');
   await hire(page, b);
   await expect(page.locator('.messages')).not.toContainText('message for one');
+  await expect(page.getByRole('textbox', { name: /^Message / })).toHaveValue('');
   await page.reload();
   await page.locator('.botrow', { hasText: a }).click();
   await expect(page.locator('.messages')).toContainText('message for one');
 });
 
+test('Create Sprite cannot be double-submitted', async ({ page }) => {
+  const name = uniq('Once');
+  await page.route('**/api/bots', async (route) => {
+    if (route.request().method() === 'POST') await new Promise((r) => setTimeout(r, 600));
+    await route.continue();
+  });
+  await page.getByRole('button', { name: '+ New teammate' }).click();
+  await page.getByLabel('Name').fill(name);
+  const btn = page.getByRole('button', { name: 'Create Sprite' });
+  await btn.click();
+  await expect(page.getByRole('button', { name: 'Creating Sprite…' })).toBeDisabled();
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+  await expect(page.locator('.botrow', { hasText: name })).toHaveCount(1);
+});
+
 test('marketplace: add a template to the crew', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: /Marketplace/ }).click();
+  await page.getByRole('button', { name: 'Marketplace' }).click();
   const card = page.locator('.card', { hasText: 'Herald' });
   await expect(card).toContainText('standup');
-  await expect(card.locator('.chip.ok', { hasText: 'slack_bot' })).toBeVisible();
-  await card.getByRole('button', { name: 'Add to crew' }).click();
+  await expect(card.locator('.chip.ok', { hasText: 'Slack' })).toBeVisible();
+  await card.getByRole('button', { name: /Add/ }).click();
   await expect(page.getByRole('heading', { name: 'Herald' })).toBeVisible();
   await expect(page.getByText('Herald is ready')).toBeVisible();
   await page.locator('.starters button').first().click();
-  await expect(page.getByPlaceholder('Message Herald')).toHaveValue(/standup/);
+  await expect(page.getByRole('textbox', { name: 'Message Herald' })).toHaveValue(/standup/);
+  await page.getByRole('button', { name: 'Marketplace' }).click();
+  await expect(page.locator('.card', { hasText: 'Herald' })).toContainText('Already in your crew');
 });
 
-test('delete a teammate', async ({ page }) => {
+test('long names and paths do not break the layout', async ({ page }) => {
+  const long = 'L' + 'o'.repeat(36) + 'ng' + Date.now().toString(36).slice(-1); // 40 chars, the max
+  await hire(page, long);
+  await send(page, `file an issue on acme/${'x'.repeat(300)}`);
+  await expect(page.locator('.approval.pending')).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  await expect(page.getByRole('button', { name: 'Delete' })).toBeInViewport();
+  await page.locator('.approval.pending').getByRole('button', { name: 'Deny' }).click();
+});
+
+test('phone layout: drawer navigation, no sideways scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(page.locator('.sidebar')).not.toBeInViewport();
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  await expect(page.locator('.sidebar')).toBeInViewport();
+  await page.locator('.botrow').first().click();
+  await expect(page.locator('.sidebar')).not.toBeInViewport();
+  await expect(page.getByRole('textbox', { name: /^Message / })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test('delete a teammate selects another one', async ({ page }) => {
   const name = uniq('Temp');
   await hire(page, name);
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Delete' }).click();
   await expect(page.locator('.sidebar')).not.toContainText(name);
+  await expect(page.locator('.thread h2')).toBeVisible();
 });

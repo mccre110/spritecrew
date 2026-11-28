@@ -6,12 +6,12 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "node --env-file-if-exists=../.env --watch src/index.js",
-    "dev:mock": "CREW_MODE=local node --env-file-if-exists=../.env --watch src/index.js",
+    "dev": "VITE_PORT=5173 node --env-file-if-exists=../.env --watch src/index.js",
+    "dev:mock": "CREW_MODE=local VITE_PORT=5173 node --env-file-if-exists=../.env --watch src/index.js",
     "start": "node --env-file-if-exists=../.env src/index.js",
     "setup": "node --env-file-if-exists=../.env src/setup.js",
     "test": "node --test test/*.test.js",
-    "dev:docker": "CREW_MODE=docker node --env-file-if-exists=../.env --watch src/index.js"
+    "dev:docker": "CREW_MODE=docker VITE_PORT=5173 node --env-file-if-exists=../.env --watch src/index.js"
   },
   "dependencies": {
     "@fly/sprites": "^0.2.5",

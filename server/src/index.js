@@ -1,8 +1,9 @@
 import express from 'express';
-import { existsSync } from 'node:fs';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { store } from './store.js';
+import { store, DATA_DIR } from './store.js';
 import { Crew } from './crew.js';
 import { AGENTS } from './agents.js';
 import { listTemplates } from './marketplace.js';
@@ -25,13 +26,35 @@ for (const b of store.bots()) {
 }
 
 const app = express();
-app.use(express.json());
+app.disable('x-powered-by');
+app.use(express.json({ limit: '256kb' }));
+
+// Every /api call needs the crew token: as a Bearer header, or ?token= for EventSource.
+// Bots must never be able to approve their own requests, and on a public URL nobody else should either.
+// Persisted so `--watch` restarts keep your open tab working. Local mode is not a sandbox (use docker mode for that).
+const tokenFile = join(DATA_DIR, '.token');
+const TOKEN = process.env.CREW_AUTH_TOKEN || (existsSync(tokenFile) ? readFileSync(tokenFile, 'utf8').trim()
+  : (() => { const t = randomBytes(18).toString('base64url'); writeFileSync(tokenFile, t, { mode: 0o600 }); return t; })());
+const sameToken = (t) => typeof t === 'string' && t.length === TOKEN.length && timingSafeEqual(Buffer.from(t), Buffer.from(TOKEN));
+app.use('/api', (req, res, next) => {
+  const header = (req.get('authorization') || '').replace(/^Bearer /, '');
+  if (!sameToken(header) && !sameToken(req.query.token)) return res.status(401).json({ error: 'Missing or wrong crew token. Open the link the server printed.' });
+  const origin = req.get('origin');
+  if (origin && req.method !== 'GET' && new URL(origin).host !== req.get('host') && !/^https?:\/\/localhost:5173$/.test(origin)) {
+    return res.status(403).json({ error: 'Cross-origin request refused' });
+  }
+  next();
+});
 const wrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((e) => res.status(400).json({ error: e.message }));
 
 app.get('/api/config', wrap(async (_req, res) => {
   const connectors = await backend.connectors().catch((e) => ({ error: e.message }));
+  const unlocked = backend.mode === 'sprites' && Array.isArray(connectors)
+    ? connectors.filter((c) => !(c.policy?.sprite_labels || []).includes('crew-desk') || c.policy?.allow_all).map((c) => c.provider)
+    : [];
   res.json({
     mode: backend.mode,
+    unlocked,
     agents: Object.entries(AGENTS).filter(([k]) => backend.mode !== 'sprites' || k !== 'mock').map(([id, a]) => ({ id, label: a.label })),
     connectors,
   });
@@ -45,7 +68,7 @@ app.get('/api/bots/:id/export', (req, res) => {
 app.get('/api/bots', (_req, res) => res.json(store.bots()));
 app.post('/api/bots', wrap(async (req, res) => res.json(await crew.createBot(req.body))));
 app.delete('/api/bots/:id', wrap(async (req, res) => { await crew.deleteBot(req.params.id); res.json({ ok: true }); }));
-app.get('/api/bots/:id/messages', (req, res) => res.json(store.messages(req.params.id)));
+app.get('/api/bots/:id/messages', (req, res) => (store.bot(req.params.id) ? res.json(store.messages(req.params.id)) : res.status(404).json({ error: 'No such bot' })));
 app.post('/api/bots/:id/messages', wrap(async (req, res) => { crew.send(req.params.id, String(req.body.text || '')); res.json({ ok: true }); }));
 app.post('/api/bots/:id/stop', wrap(async (req, res) => { crew.stop(req.params.id); res.json({ ok: true }); }));
 app.post('/api/bots/:id/approvals/:mid', wrap(async (req, res) => {
@@ -55,6 +78,8 @@ app.post('/api/bots/:id/approvals/:mid', wrap(async (req, res) => {
 
 app.get('/api/events', (req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+  res.flushHeaders();
+  res.write(': connected\n\n'); // lets EventSource fire onopen right away
   const send = (e) => res.write(`data: ${JSON.stringify(e)}\n\n`);
   const ping = setInterval(() => res.write(': ping\n\n'), 20000);
   crew.on('event', send);
@@ -68,4 +93,8 @@ if (existsSync(web)) {
 }
 
 const port = Number(process.env.PORT || 8787);
-app.listen(port, () => console.log(`Spritecrew (${backend.mode} mode) on http://localhost:${port}`));
+const host = process.env.HOST || '127.0.0.1';
+app.listen(port, host, () => {
+  console.log(`Spritecrew (${backend.mode} mode) listening on ${host}:${port}`);
+  console.log(`Open: http://localhost:${process.env.VITE_PORT || port}/?token=${TOKEN}`);
+});

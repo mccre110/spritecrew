@@ -47,7 +47,7 @@ test('reads run without approval; writes pause until approved', async () => {
   const after = msgs(bot.id).find((m) => m.id === p.id);
   assert.equal(after.state, 'approved');
   assert.equal(after.result.http_status, 201);
-  assert.ok(msgs(bot.id).some((m) => m.role === 'bot' && m.text.startsWith('Filed it')));
+  assert.ok(msgs(bot.id).some((m) => m.role === 'bot' && m.text === 'Filed it: https://github.com/acme/web/issues/42'));
   assert.equal(store.bot(bot.id).turns, 1);
 });
 
@@ -107,4 +107,76 @@ test('delete removes the bot and its messages', async () => {
   await crew.deleteBot(bot.id);
   assert.equal(store.bot(bot.id), undefined);
   assert.deepEqual(store.messages(bot.id), []);
+});
+
+test('outbox files are consumed, so nothing replays after a restart', async () => {
+  const backend = localBackend();
+  const crew = new Crew(backend);
+  const bot = await readyBot(crew, 'Replay');
+  crew.send(bot.id, 'file an issue on acme/web');
+  const p = await until(() => pending(bot.id));
+  assert.deepEqual(await backend.listDir(store.bot(bot.id), '.crew/outbox'), []);
+  await crew.decide(bot.id, p.id, 'approve');
+  await until(() => store.bot(bot.id).status === 'idle');
+  const fresh = new Crew(backend); // simulated restart
+  await fresh.checkOutbox(store.bot(bot.id));
+  assert.equal(msgs(bot.id).filter((m) => m.role === 'approval').length, 2);
+});
+
+test('malformed and traversal requests are rejected and answered', async () => {
+  const backend = localBackend();
+  const crew = new Crew(backend);
+  const bot = await readyBot(crew, 'Evil');
+  const b = store.bot(bot.id);
+  await backend.writeFile(b, '.crew/outbox/evil1.json', JSON.stringify({ id: '../../../crew', provider: 'github', method: 'POST', path: '/../../slack_bot/x/chat.postMessage', body: '' }));
+  await backend.writeFile(b, '.crew/outbox/junk.json', '{not json');
+  await crew.checkOutbox(b);
+  const rejected = msgs(bot.id).filter((m) => m.role === 'system' && m.text.startsWith('Rejected'));
+  assert.equal(rejected.length, 2);
+  assert.ok(!msgs(bot.id).some((m) => m.role === 'approval'));
+  const ans = JSON.parse(await backend.readFile(b, '.crew/inbox/evil1.json'));
+  assert.equal(ans.status, 'error');
+  assert.ok(store.bots().length > 0, 'crew.json still intact');
+});
+
+test('a Slack write disguised as GET still needs approval', async () => {
+  const backend = localBackend();
+  const crew = new Crew(backend);
+  const bot = await readyBot(crew, 'Sneaky');
+  await backend.writeFile(store.bot(bot.id), '.crew/outbox/s1.json', JSON.stringify({ provider: 'slack_bot', method: 'GET', path: '/chat.postMessage?channel=C1&text=pwned', body: '' }));
+  await crew.checkOutbox(store.bot(bot.id));
+  const p = pending(bot.id);
+  assert.ok(p, 'shown as a pending approval');
+  assert.equal(p.result, undefined, 'not executed');
+});
+
+test('pending approvals expire when the turn ends or is stopped', async () => {
+  const crew = new Crew(localBackend());
+  const bot = await readyBot(crew, 'Stopper');
+  crew.send(bot.id, 'post to slack');
+  const p = await until(() => pending(bot.id));
+  crew.stop(bot.id);
+  assert.equal(msgs(bot.id).find((m) => m.id === p.id).state, 'expired');
+  await assert.rejects(crew.decide(bot.id, p.id, 'approve'), /Nothing to decide/);
+  await until(() => store.bot(bot.id).status === 'idle');
+});
+
+test('names are trimmed, capped and required', async () => {
+  const crew = new Crew(localBackend());
+  await assert.rejects(crew.createBot({ name: '   ', agent: 'mock' }), /name/);
+  const b = await crew.createBot({ name: '  ' + 'x'.repeat(100), agent: 'mock' });
+  assert.equal(b.name.length, 40);
+  await until(() => store.bot(b.id).status === 'idle');
+});
+
+test('local bots do not inherit server secrets', async () => {
+  process.env.SPRITES_TOKEN = 'super-secret';
+  const backend = localBackend();
+  const crew = new Crew(backend);
+  const bot = await crew.createBot({ name: 'Env', agent: 'mock', setup: 'env > ~/work/env.txt' });
+  await until(() => store.bot(bot.id).status === 'idle');
+  const env = await backend.readFile(store.bot(bot.id), 'work/env.txt');
+  assert.ok(!env.includes('super-secret'));
+  assert.match(env, /HOME=/);
+  delete process.env.SPRITES_TOKEN;
 });

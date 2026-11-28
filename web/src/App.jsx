@@ -1,79 +1,116 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 
-const STATUS = { provisioning: 'Setting up Sprite', idle: 'Idle', working: 'Working', waiting: 'Needs your OK', error: 'Error' };
-const PRESETS = [
-  { name: 'Octo', role: 'You are the team\'s GitHub triager. You read issues and PRs, reproduce bugs in ~/work, and file clear, well-labeled issues.' },
-  { name: 'Herald', role: 'You keep the team informed on Slack. You write short, friendly status updates and summaries.' },
-  { name: 'Patch', role: 'You are a careful engineer. You clone the repo, fix the bug, run the tests, and open a pull request.' },
-];
+const STATUS = { provisioning: 'Setting up Sprite…', idle: 'Idle', working: 'Working…', waiting: 'Needs your OK', error: 'Error' };
+const PROVIDER = { github: 'GitHub', slack_bot: 'Slack', slack: 'Slack', openrouter: 'OpenRouter' };
+const providerName = (p) => PROVIDER[p] || p;
+const AGENT_LABEL = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', mock: 'Mock agent' };
+const initial = (name) => (name || '?').trim().charAt(0).toUpperCase() || '?';
+const isPending = (m) => m.role === 'approval' && m.state === 'pending';
 
 export default function App() {
   const [config, setConfig] = useState(null);
-  const [bots, setBots] = useState([]);
+  const [bots, setBots] = useState(null);
   const [active, setActive] = useState(null);
   const [threads, setThreads] = useState({});
-  const [creating, setCreating] = useState(false);
-  const [view, setView] = useState('thread'); // thread | market
+  const [view, setView] = useState('thread'); // thread | new | market
+  const [drawer, setDrawer] = useState(false);
+  const [online, setOnline] = useState(true);
+  const [authError, setAuthError] = useState(false);
+  const loaded = useRef(new Set());
 
-  useEffect(() => {
-    api.config().then(setConfig);
-    api.bots().then((b) => { setBots(b); if (b[0]) setActive((a) => a || b[0].id); if (!b.length) setCreating(true); });
-    return api.events((e) => {
-      if (e.type === 'bot') setBots((bs) => (bs.some((b) => b.id === e.bot.id) ? bs.map((b) => (b.id === e.bot.id ? e.bot : b)) : [...bs, e.bot]));
-      if (e.type === 'bot_removed') setBots((bs) => bs.filter((b) => b.id !== e.botId));
-      if (e.type === 'message') setThreads((t) => {
-        const list = t[e.botId] || [];
-        const i = list.findIndex((m) => m.id === e.message.id);
-        return { ...t, [e.botId]: i < 0 ? [...list, e.message] : list.map((m, k) => (k === i ? e.message : m)) };
-      });
+  const loadThread = useCallback((id) => api.messages(id).then((list) => {
+    loaded.current.add(id);
+    setThreads((t) => ({ ...t, [id]: list }));
+  }).catch(() => {}), []);
+
+  // Full resync: on first load and after every event-stream reconnect (e.g. server restart).
+  const resync = useCallback(async () => {
+    try {
+      const [cfg, list] = await Promise.all([api.config(), api.bots()]);
+      setConfig(cfg);
+      setBots(list);
+      setActive((a) => (a && list.some((b) => b.id === a) ? a : list[0]?.id || null));
+      await Promise.all([...loaded.current].filter((id) => list.some((b) => b.id === id)).map(loadThread));
+    } catch (e) {
+      if (e.status === 401) setAuthError(true);
+    }
+  }, [loadThread]);
+
+  useEffect(() => { resync(); }, [resync]);
+  useEffect(() => api.events((e) => {
+    if (e.type === 'bot') setBots((bs) => (bs || []).some((b) => b.id === e.bot.id) ? bs.map((b) => (b.id === e.bot.id ? e.bot : b)) : [...(bs || []), e.bot]);
+    if (e.type === 'bot_removed') setBots((bs) => (bs || []).filter((b) => b.id !== e.botId));
+    if (e.type === 'message') setThreads((t) => {
+      const list = t[e.botId] || [];
+      const i = list.findIndex((m) => m.id === e.message.id);
+      return { ...t, [e.botId]: i < 0 ? [...list, e.message] : list.map((m, k) => (k === i ? e.message : m)) };
     });
-  }, []);
+  }, () => { setOnline(true); resync(); }, () => setOnline(false)), [resync]);
 
-  useEffect(() => {
-    if (!active) return;
-    api.messages(active).then((loaded) => setThreads((t) => {
-      // Merge: keep any live events that arrived while loading.
-      const byId = new Map(loaded.map((m) => [m.id, m]));
-      for (const m of t[active] || []) byId.set(m.id, m);
-      return { ...t, [active]: [...byId.values()].sort((a, b) => a.ts.localeCompare(b.ts)) };
-    }));
-  }, [active]);
+  useEffect(() => { if (active && !loaded.current.has(active)) loadThread(active); }, [active, loadThread]);
+  // Every bot's last message feeds the sidebar preview and badges.
+  useEffect(() => { for (const b of bots || []) if (!loaded.current.has(b.id)) loadThread(b.id); }, [bots, loadThread]);
 
-  const bot = bots.find((b) => b.id === active);
-  const pendingFor = (id) => (threads[id] || []).filter((m) => m.role === 'approval' && m.state === 'pending').length;
+  if (authError) return <AuthNeeded />;
+
+  const bot = (bots || []).find((b) => b.id === active);
+  const go = (v, id) => { setView(v); if (id) setActive(id); setDrawer(false); };
+  const afterDelete = (id) => {
+    const rest = (bots || []).filter((b) => b.id !== id);
+    setActive(rest[0]?.id || null);
+  };
+
+  let main;
+  if (view === 'market') main = <Marketplace config={config} bots={bots || []} onAdded={(b) => go('thread', b.id)} />;
+  else if (view === 'new') main = <NewBot config={config} onCreated={(b) => go('thread', b.id)} onCancel={bots?.length ? () => go('thread') : null} />;
+  else if (bots && !bots.length) main = <Welcome config={config} bots={bots} onAdded={(b) => go('thread', b.id)} onBuild={() => go('new')} />;
+  else if (bot) main = <Thread key={bot.id} bot={bot} config={config} messages={threads[bot.id] || []} onDeleted={afterDelete} />;
+  else main = <div className="empty muted">Loading…</div>;
 
   return (
-    <div className="app">
-      <aside className="sidebar">
+    <div className={`app ${drawer ? 'drawer-open' : ''}`}>
+      <button className="hamburger" aria-label="Open menu" aria-expanded={drawer} onClick={() => setDrawer(!drawer)}>☰</button>
+      {drawer && <div className="scrim" onClick={() => setDrawer(false)} />}
+      <aside className="sidebar" aria-label="Your crew">
         <div className="brand">
-          <span className="logo">✦</span> Spritecrew
-          {config && <span className={`mode ${config.mode}`}>{{ sprites: 'Fly Sprites', docker: 'Docker', local: 'local mock' }[config.mode]}</span>}
+          <span className="logo" aria-hidden>✦</span> Spritecrew
+          {config && <span className={`mode ${config.mode}`}>{{ sprites: 'Fly Sprites', docker: 'Docker', local: 'Local mock' }[config.mode]}</span>}
         </div>
-        <div className="tagline">Your crew of always-on agents. Each one lives on its own Sprite.</div>
-        <div className="bots">
-          {bots.map((b) => (
-            <button key={b.id} className={`botrow ${b.id === active && !creating && view === 'thread' ? 'active' : ''}`} onClick={() => { setActive(b.id); setCreating(false); setView('thread'); }}>
-              <span className="avatar">{b.name[0]}</span>
-              <span className="meta">
-                <span className="name">{b.name}</span>
-                <span className={`status s-${b.status}`}>{STATUS[b.status] || b.status}</span>
-              </span>
-              {(b.status === 'waiting' || pendingFor(b.id) > 0) && <span className="badge">!</span>}
-            </button>
-          ))}
-        </div>
-        <button className="new" onClick={() => { setCreating(true); setView('thread'); }}>+ New teammate</button>
-        <button className={`market-btn ${view === 'market' ? 'active' : ''}`} onClick={() => setView('market')}>🛍 Marketplace</button>
+        <div className="tagline">AI teammates on their own Fly Sprites. They can't act without your OK.</div>
+        {!online && <div className="offline" role="status">Reconnecting to the server…</div>}
+        <nav className="bots">
+          {(bots || []).map((b) => {
+            const list = threads[b.id] || [];
+            const pending = list.filter(isPending).length;
+            const last = [...list].reverse().find((m) => m.role === 'bot' || m.role === 'user');
+            const current = b.id === active && view === 'thread';
+            return (
+              <button key={b.id} className={`botrow ${current ? 'active' : ''}`} aria-current={current ? 'page' : undefined} onClick={() => go('thread', b.id)}>
+                <span className={`avatar ${b.status === 'working' ? 'busy' : ''}`} aria-hidden>{initial(b.name)}</span>
+                <span className="meta">
+                  <span className="name">{b.name}</span>
+                  <span className={`status s-${b.status}`}>{STATUS[b.status] || b.status}{last && b.status === 'idle' ? ` · ${last.text}` : ''}</span>
+                </span>
+                {pending > 0 && <span className="badge" aria-label={`${pending} waiting for approval`}>{pending}</span>}
+              </button>
+            );
+          })}
+        </nav>
+        <button className={`side-btn new ${view === 'new' ? 'active' : ''}`} onClick={() => go('new')}>+ New teammate</button>
+        <button className={`side-btn ${view === 'market' ? 'active' : ''}`} onClick={() => go('market')}>Marketplace</button>
         <Connectors config={config} />
       </aside>
-      <main className="main">
-        {view === 'market'
-          ? <Marketplace config={config} onAdded={(b) => { setActive(b.id); setCreating(false); setView('thread'); }} />
-          : creating || !bot
-          ? <NewBot config={config} onCreated={(b) => { setActive(b.id); setCreating(false); }} />
-          : <Thread bot={bot} messages={threads[bot.id] || []} />}
-      </main>
+      <main className="main">{main}</main>
+    </div>
+  );
+}
+
+function AuthNeeded() {
+  return (
+    <div className="center-card">
+      <h2>Open Spritecrew from your link</h2>
+      <p className="muted">The server printed a link with a <code>?token=</code> when it started. Open that link once and this browser will remember it.</p>
     </div>
   );
 }
@@ -82,89 +119,153 @@ function Connectors({ config }) {
   if (!config) return null;
   const list = Array.isArray(config.connectors) ? config.connectors : [];
   return (
-    <div className="connectors">
+    <section className="connectors" aria-label="Connectors">
       <div className="label">Connectors</div>
       {config.connectors?.error && <div className="err">{config.connectors.error}</div>}
-      {list.map((c) => <div key={c.id} className="conn">🔌 {c.name} <code>{c.provider}</code></div>)}
-      {!list.length && !config.connectors?.error && <div className="muted">None yet. Add GitHub or Slack in the Sprites dashboard.</div>}
-      <div className="muted small">Bots never hold these keys. The Connector adds them on the way out.</div>
+      {list.map((c) => (
+        <div key={c.id} className="conn">
+          <span className="dot ok" aria-hidden />{providerName(c.provider)}
+          {config.unlocked?.includes(c.provider) && <span className="warn small" title="Run npm run setup -- --lock"> · not locked to the desk</span>}
+        </div>
+      ))}
+      {!list.length && !config.connectors?.error && <div className="muted small">None yet. Add GitHub or Slack in the Sprites dashboard.</div>}
+      <div className="muted small">🔒 Bots never hold these keys. The Connector adds them on the way out.</div>
+    </section>
+  );
+}
+
+function Welcome({ config, bots, onAdded, onBuild }) {
+  return (
+    <div className="welcome">
+      <h1>Hire AI teammates that live on their own Fly Sprite.</h1>
+      <p className="lead">Each teammate is a real Linux computer running the coding agent you already use. Message it like a coworker. It can work all day, but it can't touch GitHub or Slack until you say yes.</p>
+      <ol className="steps">
+        <li><strong>Hire</strong><span>Pick a teammate. Spritecrew creates its Sprite.</span></li>
+        <li><strong>Chat</strong><span>Give it work in its own thread.</span></li>
+        <li><strong>Approve</strong><span>Every write waits for your OK. Your keys stay in the Connector.</span></li>
+      </ol>
+      <h2 className="section">Start with a ready-made teammate</h2>
+      <Marketplace config={config} bots={bots} onAdded={onAdded} embedded />
+      <button className="ghost" onClick={onBuild}>Or build your own from scratch →</button>
     </div>
   );
 }
 
-function NewBot({ config, onCreated }) {
+function NewBot({ config, onCreated, onCancel }) {
   const agents = config?.agents || [];
   const [form, setForm] = useState({ name: '', role: '', agent: '' });
   const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
   const agent = form.agent || (config?.mode === 'sprites' ? 'claude' : 'mock');
   const submit = async (e) => {
     e.preventDefault();
-    try { onCreated(await api.createBot({ ...form, agent })); } catch (x) { setErr(x.message); }
+    if (busy) return;
+    if (!form.name.trim()) return setErr('Give your teammate a name.');
+    setBusy(true); setErr('');
+    try { onCreated(await api.createBot({ ...form, name: form.name.trim(), agent })); }
+    catch (x) { setErr(x.message); setBusy(false); }
   };
   return (
     <form className="newbot" onSubmit={submit}>
-      <h2>Hire a teammate</h2>
-      <p className="muted">This creates a new Fly.io Sprite with its own disk, a role, and a coding agent that runs every time you message it.</p>
-      <div className="presets">
-        {PRESETS.map((p) => <button type="button" key={p.name} onClick={() => setForm({ ...form, ...p })}>{p.name}</button>)}
-      </div>
-      <label>Name<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Octo" required /></label>
-      <label>Role<textarea rows={5} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} placeholder="What is this teammate responsible for?" /></label>
+      <h2>Build a teammate</h2>
+      <p className="muted">This creates a new Fly Sprite with its own disk, your role prompt, and a coding agent that runs each time you message it.</p>
+      <label>Name<input value={form.name} maxLength={40} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Octo" /></label>
+      <label>Role<textarea rows={6} value={form.role} maxLength={8000} onChange={(e) => setForm({ ...form, role: e.target.value })} placeholder="What is this teammate responsible for? How should it work?" /></label>
       <label>Brain
         <select value={agent} onChange={(e) => setForm({ ...form, agent: e.target.value })}>
           {agents.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
         </select>
       </label>
-      {err && <div className="err">{err}</div>}
-      <button className="primary" type="submit">Create Sprite</button>
+      {err && <div className="err" role="alert">{err}</div>}
+      <div className="row">
+        <button className="primary" type="submit" disabled={busy}>{busy ? 'Creating Sprite…' : 'Create Sprite'}</button>
+        {onCancel && <button type="button" className="ghost" onClick={onCancel}>Cancel</button>}
+      </div>
     </form>
   );
 }
 
-function Thread({ bot, messages }) {
+function Thread({ bot, config, messages, onDeleted }) {
   const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [err, setErr] = useState('');
   const end = useRef(null);
-  useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages.length]);
+  const input = useRef(null);
+  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [messages.length, messages.at(-1)?.state]);
   const busy = bot.status === 'working' || bot.status === 'waiting';
-  const send = (e) => {
-    e.preventDefault();
-    if (!text.trim()) return;
-    api.send(bot.id, text.trim());
-    setText('');
+  const ready = bot.status !== 'provisioning';
+
+  const send = async (e) => {
+    e?.preventDefault();
+    const t = text.trim();
+    if (!t || sending || !ready) return;
+    setSending(true); setErr('');
+    try { await api.send(bot.id, t); setText(''); }
+    catch (x) { setErr(`Not sent: ${x.message}`); }
+    finally { setSending(false); input.current?.focus(); }
   };
-  const grouped = useMemo(() => messages, [messages]);
+  const del = async () => {
+    if (!confirm(`Delete ${bot.name}? This destroys its Sprite and everything on it.`)) return;
+    try { await api.deleteBot(bot.id); onDeleted(bot.id); } catch (x) { setErr(x.message); }
+  };
+  const exportIt = async () => {
+    const t = await api.exportBot(bot.id);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(t, null, 2) + '\n'], { type: 'application/json' }));
+    a.download = `${bot.id}.json`;
+    a.click();
+  };
+
+  // sbot commands are shown as approval cards; hide the raw command line to avoid saying it twice.
+  const visible = messages.filter((m) => !(m.role === 'tool' && m.text.startsWith('$ sbot ')));
+  const showStarters = ready && !messages.some((m) => m.role === 'user') && bot.starters?.length > 0;
+
   return (
     <div className="thread">
       <header>
-        <div>
+        <div className="title">
           <h2>{bot.name}</h2>
-          <div className="muted small">{bot.spriteName || 'no Sprite yet'} · {bot.agent}</div>
+          <div className="pill">
+            <span className={`dot ${bot.status === 'error' ? 'bad' : bot.status === 'provisioning' ? 'idle' : 'ok'}`} aria-hidden />
+            {config?.mode === 'sprites' ? 'Sprite' : config?.mode === 'docker' ? 'Container' : 'Local'} <code>{bot.spriteName?.replace(/^(local|docker):/, '') || '…'}</code>
+            <span className="muted"> · {AGENT_LABEL[bot.agent] || bot.agent}</span>
+          </div>
         </div>
         <div className="actions">
-          {busy && <button onClick={() => api.stop(bot.id)}>Stop</button>}
-          <button onClick={() => download(bot)}>Share</button>
-          <button className="danger" onClick={() => confirm(`Delete ${bot.name} and its Sprite?`) && api.deleteBot(bot.id)}>Delete</button>
+          {busy && <button className="warn-btn" onClick={() => api.stop(bot.id).catch((x) => setErr(x.message))}>Stop</button>}
+          <button className="ghost" onClick={exportIt} title="Download this teammate as a marketplace template">Export</button>
+          <button className="ghost danger" onClick={del}>Delete</button>
         </div>
       </header>
-      <div className="messages">
-        {grouped.map((m) => <Message key={m.id} bot={bot} m={m} />)}
-        {!grouped.some((m) => m.role === 'user') && bot.starters?.length > 0 && (
-          <div className="starters">{bot.starters.map((t) => <button key={t} onClick={() => setText(t)}>{t}</button>)}</div>
-        )}
-        {busy && <div className="typing">{bot.name} is {bot.status === 'waiting' ? 'waiting for your OK' : 'working'}…</div>}
-        <div ref={end} />
+      <div className="messages" role="log" aria-live="polite" aria-label={`Conversation with ${bot.name}`}>
+        <div className="column">
+          {visible.map((m) => <Message key={m.id} bot={bot} m={m} />)}
+          {bot.status === 'working' && <div className="typing" role="status">{bot.name} is working…</div>}
+          <div ref={end} />
+        </div>
       </div>
+      {showStarters && (
+        <div className="starters" aria-label="Suggestions">
+          {bot.starters.map((t) => <button key={t} className="ghost" onClick={() => { setText(t); input.current?.focus(); }}>{t}</button>)}
+        </div>
+      )}
       <form className="composer" onSubmit={send}>
         <textarea
+          ref={input}
+          aria-label={`Message ${bot.name}`}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) send(e); }}
-          placeholder={`Message ${bot.name}`}
-          rows={2}
-          disabled={bot.status === 'provisioning'}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+            if (e.key === 'Enter' && !e.shiftKey) send(e);
+          }}
+          placeholder={ready ? `Message ${bot.name}` : `${bot.name} is still setting up…`}
+          rows={1}
+          disabled={!ready}
         />
-        <button className="primary" type="submit">Send</button>
+        <button className="primary" type="submit" disabled={!ready || sending || !text.trim()}>Send</button>
       </form>
+      {err && <div className="err composer-err" role="alert">{err}</div>}
     </div>
   );
 }
@@ -172,97 +273,150 @@ function Thread({ bot, messages }) {
 function Message({ bot, m }) {
   if (m.role === 'tool') return <div className="tool">{m.text}</div>;
   if (m.role === 'system') return <div className="system">{m.text}</div>;
-  if (m.role === 'approval') return <Approval bot={bot} m={m} />;
+  if (m.role === 'approval') return m.state === 'auto' ? <AutoRead m={m} /> : <Approval bot={bot} m={m} />;
   return (
     <div className={`bubble ${m.role}`}>
       {m.role === 'bot' && <div className="who">{bot.name}</div>}
-      <div className="text">{m.text}</div>
+      <div className="text"><Linkify text={m.text} /></div>
     </div>
   );
 }
+
+function AutoRead({ m }) {
+  const r = m.request;
+  return (
+    <div className="tool read">
+      ↳ read {providerName(r.provider)} <code>{r.path}</code>
+      {m.result && <span className="muted"> · {m.result.error ? 'failed' : `HTTP ${m.result.http_status}`}</span>}
+    </div>
+  );
+}
+
+const HEAD = { pending: 'wants to', approved: 'did', denied: 'was blocked from', expired: 'asked to' };
+const VERB = { GET: 'Read', POST: 'Create', PUT: 'Update', PATCH: 'Update', DELETE: 'Delete' };
 
 function Approval({ bot, m }) {
   const r = m.request;
   const [open, setOpen] = useState(m.state === 'pending');
   const [note, setNote] = useState('');
+  const [sending, setSending] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => { if (m.state !== 'pending') setOpen(false); }, [m.state]);
   let body = r.body;
   try { body = body && JSON.stringify(JSON.parse(body), null, 2); } catch { /* keep raw */ }
-  if (m.state === 'auto') {
-    return <div className="tool read">↳ read {r.provider} {r.path} {m.result && <span className="muted">· HTTP {m.result.http_status ?? 'err'}</span>}</div>;
-  }
+  const decide = async (decision) => {
+    if (sending) return;
+    setSending(true); setErr('');
+    try { await api.decide(bot.id, m.id, decision, note); }
+    catch (x) { setErr(x.message === 'Nothing to decide' ? 'Already decided elsewhere.' : x.message); setSending(false); }
+  };
+  const pending = m.state === 'pending';
   return (
-    <div className={`approval ${m.state}`}>
-      <div className="head" onClick={() => setOpen(!open)}>
-        <span className="icon">{{ pending: '✋', approved: '✅', denied: '🚫', expired: '⌛' }[m.state]}</span>
-        <span>
-          <strong>{bot.name} wants to:</strong> {m.text}
-          <div className="muted small"><code>{r.method} {r.provider}{r.path}</code></div>
-        </span>
+    <section className={`approval ${m.state}`} role={pending ? 'alert' : undefined} aria-label={`${bot.name} ${HEAD[m.state]} ${VERB[r.method] || r.method} on ${providerName(r.provider)}`}>
+      {pending && <div className="strip">Needs your approval · {VERB[r.method] || r.method} on {providerName(r.provider)}</div>}
+      <div className="head">
+        <div className="what">
+          <span className="method">{r.method}</span>
+          <code className="target">{providerName(r.provider)} {r.path}</code>
+        </div>
+        {r.why && <div className="why"><span className="muted small">{bot.name} says:</span> {r.why}</div>}
       </div>
-      {open && body && <pre>{body}</pre>}
-      {m.state === 'pending' && (
+      {body && (
+        <>
+          <button className="linkish small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'} request body</button>
+          {open && <pre>{body}</pre>}
+        </>
+      )}
+      {pending && <div className="lock small">🔒 Runs through your {providerName(r.provider)} Connector. {bot.name} never sees the token.</div>}
+      {pending && (
         <div className="buttons">
-          <button className="primary" onClick={() => api.decide(bot.id, m.id, 'approve')}>Approve</button>
-          <button onClick={() => api.decide(bot.id, m.id, 'deny', note)}>Deny</button>
-          <input className="note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Reason, if you deny (optional)" />
+          <button className="primary big" disabled={sending} onClick={() => decide('approve')}>Approve</button>
+          <button className="ghost" disabled={sending} onClick={() => decide('deny')}>Deny</button>
+          <input className="note" aria-label="Reason for denying (optional)" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Reason, if you deny (optional)" />
         </div>
       )}
-      {m.state === 'expired' && <div className="muted small">Expired: the app restarted before you answered. Ask the bot again.</div>}
-      {m.state === 'denied' && <div className="muted small">Denied{m.note ? `: ${m.note}` : ''}</div>}
-      {m.result && (
-        <div className="result small">
-          {m.result.error ? <span className="err">{m.result.error}</span> : <>HTTP {m.result.http_status} <Link preview={m.result.preview} /></>}
-        </div>
-      )}
+      {err && <div className="err" role="alert">{err}</div>}
+      {m.state === 'approved' && <Outcome m={m} />}
+      {m.state === 'denied' && <div className="outcome muted">🚫 You denied this{m.note ? `: ${m.note}` : '.'}</div>}
+      {m.state === 'expired' && <div className="outcome muted">⌛ Expired. {m.note || 'Nobody was waiting for the answer any more.'}</div>}
+    </section>
+  );
+}
+
+function Outcome({ m }) {
+  if (!m.result) return <div className="outcome muted">Running…</div>;
+  if (m.result.error) return <div className="outcome err">Failed: {m.result.error}</div>;
+  const ok = m.result.http_status >= 200 && m.result.http_status < 300;
+  const url = safeUrl((m.result.preview || '').match(/"html_url"\s*:\s*"([^"]+)"/)?.[1]);
+  return (
+    <div className={`outcome ${ok ? 'good' : 'err'}`}>
+      {ok ? '✓ Done' : '✗ Provider said no'} <span className="muted">· HTTP {m.result.http_status} · credential added by the Connector</span>
+      {url && <a className="chip-link" href={url} target="_blank" rel="noreferrer">View on {new URL(url).hostname.replace(/^www\./, '')} ↗</a>}
     </div>
   );
 }
 
-function Link({ preview }) {
-  const url = (preview || '').match(/"html_url"\s*:\s*"([^"]+)"/)?.[1];
-  return url ? <a href={url} target="_blank" rel="noreferrer">{url}</a> : null;
+const SAFE_HOSTS = /(^|\.)(github\.com|slack\.com)$/;
+function safeUrl(u) {
+  try { const x = new URL(u); return x.protocol === 'https:' && SAFE_HOSTS.test(x.hostname) ? x.href : null; } catch { return null; }
 }
 
-async function download(bot) {
-  const t = await fetch(`/api/bots/${bot.id}/export`).then((r) => r.json());
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(t, null, 2) + '\n'], { type: 'application/json' }));
-  a.download = `${bot.id}.json`;
-  a.click();
+function Linkify({ text }) {
+  const parts = String(text).split(/(https:\/\/[^\s)]+)/g);
+  return parts.map((p, i) => (i % 2 && safeUrl(p) ? <a key={i} href={p} target="_blank" rel="noreferrer">{p}</a> : p));
 }
 
-function Marketplace({ config, onAdded }) {
+function Marketplace({ config, bots, onAdded, embedded }) {
   const [items, setItems] = useState(null);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   useEffect(() => { api.marketplace().then(setItems).catch((e) => setErr(e.message)); }, []);
   const have = new Set((Array.isArray(config?.connectors) ? config.connectors : []).map((c) => c.provider));
+  const hired = new Set(bots.map((b) => b.template).filter(Boolean));
   const add = async (t) => {
-    setBusy(t.id);
+    if (busy) return;
+    setBusy(t.id); setErr('');
     try {
       onAdded(await api.createBot({ name: t.name, role: t.role, setup: t.setup, starters: t.starters, template: t.id, agent: config?.mode === 'sprites' ? t.agent : 'mock' }));
-    } catch (e) { setErr(e.message); } finally { setBusy(''); }
+    } catch (e) { setErr(e.message); setBusy(''); }
   };
+  const grid = (
+    <>
+      {err && <div className="err" role="alert">{err}</div>}
+      {!items && !err && <div className="muted">Loading…</div>}
+      <div className="cards">
+        {(items || []).map((t) => (
+          <article className="card" key={t.source + t.id} aria-label={t.name}>
+            <div className="card-head">
+              <span className="avatar" aria-hidden>{initial(t.name)}</span>
+              <div><h3>{t.name}</h3><div className="muted small">by {t.author || 'unknown'}{t.source !== 'built-in' ? ` · ${t.source}` : ''}</div></div>
+            </div>
+            <p>{t.tagline}</p>
+            <div className="chips">
+              <span className="chip">Brain: {AGENT_LABEL[t.agent] || t.agent}</span>
+              {(t.connectors || []).map((c) => <span key={c} className={`chip ${have.has(c) ? 'ok' : 'missing'}`}>{have.has(c) ? '✓' : '!'} {providerName(c)}{have.has(c) ? '' : ' not connected'}</span>)}
+            </div>
+            {t.setup && <div className="setup small"><span className="muted">Runs once on its new Sprite:</span><code>$ {t.setup}</code></div>}
+            <details><summary className="small muted">Read the role prompt</summary><pre>{t.role}</pre></details>
+            <button className="primary" disabled={!!busy} onClick={() => add(t)}>{busy === t.id ? 'Creating Sprite…' : hired.has(t.id) ? 'Add another' : 'Add to crew'}</button>
+            {hired.has(t.id) && <div className="muted small">✓ Already in your crew</div>}
+          </article>
+        ))}
+        {!embedded && items && (
+          <article className="card publish">
+            <h3>Publish yours</h3>
+            <p className="muted">Open any teammate, click Export, and send the JSON as a pull request to <code>marketplace/</code>. Or host a registry and add its URL to <code>CREW_REGISTRY_URLS</code>.</p>
+          </article>
+        )}
+      </div>
+    </>
+  );
+  if (embedded) return grid;
   return (
     <div className="market">
       <h2>Marketplace</h2>
-      <p className="muted">Teammates other people have already defined. Adding one spins up a fresh Sprite with its role and setup. Templates carry no keys: they can only ask for Connectors, and every write still waits for your OK.</p>
-      {err && <div className="err">{err}</div>}
-      <div className="cards">
-        {(items || []).map((t) => (
-          <div className="card" key={t.source + t.id}>
-            <div className="card-head"><span className="avatar">{t.name[0]}</span><div><strong>{t.name}</strong><div className="muted small">by {t.author || 'unknown'} · {t.source}</div></div></div>
-            <div>{t.tagline}</div>
-            <div className="chips">
-              <span className="chip">{t.agent}</span>
-              {(t.connectors || []).map((c) => <span key={c} className={`chip ${have.has(c) ? 'ok' : 'missing'}`} title={have.has(c) ? 'Connected' : 'Not connected yet'}>🔌 {c}</span>)}
-            </div>
-            <details><summary className="small muted">Role{t.setup ? ' and setup script' : ''}</summary><pre>{t.role}{t.setup ? `\n\n$ ${t.setup}` : ''}</pre></details>
-            <button className="primary" disabled={!!busy} onClick={() => add(t)}>{busy === t.id ? 'Creating Sprite…' : 'Add to crew'}</button>
-          </div>
-        ))}
-      </div>
-      <p className="muted small">Publish your own: click Share on any teammate, then open a PR adding the JSON to <code>marketplace/</code>, or host a registry and set <code>CREW_REGISTRY_URLS</code>.</p>
+      <p className="muted">Teammates other people have already defined. Adding one creates a fresh Sprite with its role. Templates carry no keys: they can only ask for Connectors, and every write still waits for your OK.</p>
+      {grid}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 // Tiny JSON-file store. Good enough for a crew of a few bots.
-import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, renameSync, existsSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -8,7 +8,8 @@ mkdirSync(join(DATA_DIR, 'messages'), { recursive: true });
 
 const crewFile = join(DATA_DIR, 'crew.json');
 const load = (f, d) => (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : d);
-const save = (f, v) => writeFileSync(f, JSON.stringify(v, null, 2));
+// Write-then-rename so a crash never leaves half a file behind.
+const save = (f, v) => { writeFileSync(f + '.tmp', JSON.stringify(v, null, 2)); renameSync(f + '.tmp', f); };
 
 let crew = load(crewFile, { bots: [] });
 const msgCache = new Map();
@@ -29,6 +30,7 @@ export const store = {
     rmSync(join(DATA_DIR, 'messages', id + '.json'), { force: true });
   },
   messages(id) {
+    if (!this.bot(id)) return [];
     if (!msgCache.has(id)) msgCache.set(id, load(join(DATA_DIR, 'messages', id + '.json'), []));
     return msgCache.get(id);
   },

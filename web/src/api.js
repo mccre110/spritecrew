@@ -1,19 +1,41 @@
-const j = async (r) => { const b = await r.json(); if (!r.ok) throw new Error(b.error || r.statusText); return b; };
-const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then(j);
+// The crew token arrives once as ?token=... in the link the server prints, then lives in localStorage.
+const params = new URLSearchParams(location.search);
+if (params.get('token')) {
+  localStorage.setItem('crewToken', params.get('token'));
+  params.delete('token');
+  history.replaceState(null, '', location.pathname + (params.size ? `?${params}` : '') + location.hash);
+}
+const token = () => localStorage.getItem('crewToken') || '';
+
+export class ApiError extends Error {
+  constructor(message, status) { super(message); this.status = status; }
+}
+
+async function call(url, init = {}) {
+  const r = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token()}`, ...init.headers } });
+  const b = await r.json().catch(() => ({}));
+  if (!r.ok) throw new ApiError(b.error || r.statusText, r.status);
+  return b;
+}
+const post = (url, body) => call(url, { method: 'POST', body: JSON.stringify(body || {}) });
 
 export const api = {
-  config: () => fetch('/api/config').then(j),
-  marketplace: () => fetch('/api/marketplace').then(j),
-  bots: () => fetch('/api/bots').then(j),
+  config: () => call('/api/config'),
+  marketplace: () => call('/api/marketplace'),
+  bots: () => call('/api/bots'),
   createBot: (b) => post('/api/bots', b),
-  deleteBot: (id) => fetch(`/api/bots/${id}`, { method: 'DELETE' }).then(j),
-  messages: (id) => fetch(`/api/bots/${id}/messages`).then(j),
+  deleteBot: (id) => call(`/api/bots/${id}`, { method: 'DELETE' }),
+  exportBot: (id) => call(`/api/bots/${id}/export`),
+  messages: (id) => call(`/api/bots/${id}/messages`),
   send: (id, text) => post(`/api/bots/${id}/messages`, { text }),
   stop: (id) => post(`/api/bots/${id}/stop`),
   decide: (id, mid, decision, note) => post(`/api/bots/${id}/approvals/${mid}`, { decision, note }),
-  events: (onEvent) => {
-    const es = new EventSource('/api/events');
+  // onOpen fires on every (re)connect so the app can resync anything it missed.
+  events(onEvent, onOpen, onDown) {
+    const es = new EventSource(`/api/events?token=${encodeURIComponent(token())}`);
     es.onmessage = (e) => onEvent(JSON.parse(e.data));
+    es.onopen = () => onOpen?.();
+    es.onerror = () => onDown?.();
     return () => es.close();
   },
 };

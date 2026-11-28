@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { store } from './store.js';
 import { AGENTS, parseLine } from './agents.js';
+import { validateRequest, isSafeRead } from './requests.js';
 
 const BOT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'bot');
 const asset = (f) => readFileSync(join(BOT_DIR, f), 'utf8');
@@ -19,7 +20,7 @@ export class Crew extends EventEmitter {
     this.backend = backend;
     this.running = new Map(); // botId -> { proc, poll }
     this.queue = new Map();   // botId -> [text]
-    this.seen = new Map();    // botId -> Set(requestId)
+    this.checking = new Set(); // botIds with an outbox scan in flight
   }
 
   emitBot(bot) { this.emit('event', { type: 'bot', bot }); }
@@ -34,8 +35,13 @@ export class Crew extends EventEmitter {
   }
   setStatus(id, status) { this.emitBot(store.updateBot(id, { status })); }
 
-  async createBot({ name, role, agent = 'claude', setup, template, starters }) {
+  async createBot({ name, role = '', agent = 'claude', setup, template, starters }) {
+    name = String(name || '').trim().slice(0, 40);
+    if (!name) throw new Error('Give your teammate a name.');
     if (!AGENTS[agent]) throw new Error(`Unknown agent "${agent}"`);
+    role = String(role).slice(0, 8000);
+    setup = setup ? String(setup).slice(0, 4000) : undefined;
+    starters = Array.isArray(starters) ? starters.slice(0, 6).map((x) => String(x).slice(0, 200)) : undefined;
     let id = slug(name);
     while (store.bot(id)) id = `${slug(name)}-${Math.random().toString(36).slice(2, 5)}`;
     const bot = store.addBot({ id, name, role, agent, setup, template, starters, status: 'provisioning', turns: 0, created: now() });
@@ -91,6 +97,13 @@ export class Crew extends EventEmitter {
   stop(id) {
     const r = this.running.get(id);
     if (r) { r.proc.kill(); this.say(id, { role: 'system', text: 'Stopped.' }); }
+    this.expirePending(id, 'The turn was stopped before you answered.');
+  }
+
+  expirePending(id, why) {
+    for (const m of store.messages(id)) {
+      if (m.role === 'approval' && m.state === 'pending') this.patch(id, m.id, { state: 'expired', note: why });
+    }
   }
 
   drain(id) {
@@ -127,25 +140,41 @@ export class Crew extends EventEmitter {
     const code = await proc.wait();
     clearInterval(poll);
     await this.checkOutbox(bot).catch(() => {});
+    this.expirePending(bot.id, 'The bot stopped waiting before you answered.');
     if (!replied && raw.length) this.say(bot.id, { role: code === 0 ? 'bot' : 'system', text: raw.join('\n').slice(-4000) });
     else if (!replied && code !== 0) this.say(bot.id, { role: 'system', text: `Agent exited with code ${code}.` });
     store.updateBot(bot.id, { turns: (bot.turns || 0) + 1 });
   }
 
-  // sbot drops requests into ~/.crew/outbox. Reads run immediately; writes wait for a human.
+  // sbot drops requests into ~/.crew/outbox. Safe reads run immediately; everything else waits for a human.
+  // Each file is removed once picked up, so nothing is replayed after a restart.
   async checkOutbox(bot) {
-    const seen = this.seen.get(bot.id) || this.seen.set(bot.id, new Set()).get(bot.id);
-    for (const f of await this.backend.listDir(bot, '.crew/outbox')) {
-      if (!f.endsWith('.json') || seen.has(f)) continue;
-      seen.add(f);
-      const req = JSON.parse(await this.backend.readFile(bot, `.crew/outbox/${f}`));
-      if (req.method === 'GET') {
-        const msg = this.say(bot.id, { role: 'approval', request: req, state: 'auto', text: `Read ${req.provider} ${req.path}` });
-        await this.execute(bot, req, msg.id);
-      } else {
-        this.say(bot.id, { role: 'approval', request: req, state: 'pending', text: req.why || `${req.method} ${req.provider} ${req.path}` });
-        this.setStatus(bot.id, 'waiting');
+    if (this.checking.has(bot.id)) return;
+    this.checking.add(bot.id);
+    try {
+      for (const f of await this.backend.listDir(bot, '.crew/outbox')) {
+        if (!f.endsWith('.json')) continue;
+        let req;
+        try {
+          const raw = await this.backend.readFile(bot, `.crew/outbox/${f}`);
+          await this.backend.removeFile(bot, `.crew/outbox/${f}`);
+          req = validateRequest(JSON.parse(raw), f);
+        } catch (e) {
+          this.say(bot.id, { role: 'system', text: `Rejected a malformed request from the bot: ${e.message}` });
+          const id = f.slice(0, -5);
+          if (/^[A-Za-z0-9-]{1,64}$/.test(id)) await this.answer(bot, { id }, { status: 'error', error: `rejected: ${e.message}` }).catch(() => {});
+          continue;
+        }
+        if (isSafeRead(req)) {
+          const msg = this.say(bot.id, { role: 'approval', request: req, state: 'auto', text: `Read ${req.provider} ${req.path}` });
+          await this.execute(bot, req, msg.id);
+        } else {
+          this.say(bot.id, { role: 'approval', request: req, state: 'pending', text: req.why });
+          this.setStatus(bot.id, 'waiting');
+        }
       }
+    } finally {
+      this.checking.delete(bot.id);
     }
   }
 

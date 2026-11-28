@@ -7,6 +7,10 @@ import { createInterface } from 'node:readline';
 import { DATA_DIR } from '../store.js';
 
 const homeOf = (bot) => join(DATA_DIR, 'local', bot.id);
+// Bots run as plain host processes in local mode: never hand them the server's secrets.
+// Only an allow-list of harmless variables gets through, like a fresh machine would have.
+const KEEP = ['PATH', 'LANG', 'LC_ALL', 'TERM', 'TZ', 'TMPDIR', 'SHELL', 'USER', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'https_proxy', 'http_proxy', 'no_proxy', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE'];
+const safeEnv = () => Object.fromEntries(KEEP.filter((k) => process.env[k] != null).map((k) => [k, process.env[k]]));
 
 export function localBackend() {
   return {
@@ -37,9 +41,9 @@ export function localBackend() {
     async removeFile(bot, rel) { rmSync(join(homeOf(bot), rel), { force: true }); },
     spawnTurn(bot, cmd, env = {}) {
       const home = homeOf(bot);
-      const child = spawn('bash', ['-c', cmd.replaceAll('~/', home + '/')], {
+      const child = spawn('bash', ['-c', cmd], {
         cwd: join(home, 'work'),
-        env: { ...process.env, ...env, HOME: home, CREW_DIR: join(home, '.crew'), PATH: `${join(home, '.crew', 'bin')}:${process.env.PATH}` },
+        env: { ...safeEnv(), ...env, HOME: home, CREW_DIR: join(home, '.crew'), PATH: `${join(home, '.crew', 'bin')}:${process.env.PATH}` },
       });
       return wrapChild(child);
     },
