@@ -26,7 +26,7 @@ export default function App() {
   const [bots, setBots] = useState(null);
   const [active, setActive] = useState(null);
   const [threads, setThreads] = useState({});
-  const [view, setView] = useState('thread'); // thread | new | market
+  const [view, setView] = useState('thread'); // thread | new | market | settings
   const [drawer, setDrawer] = useState(false);
   const [online, setOnline] = useState(true);
   const [authError, setAuthError] = useState(false);
@@ -76,10 +76,11 @@ export default function App() {
   };
 
   let main;
-  if (view === 'market') main = <Marketplace config={config} bots={bots || []} onAdded={(b) => go('thread', b.id)} />;
+  if (view === 'settings') main = <Settings onDone={bots?.length ? () => go('thread') : null} />;
+  else if (view === 'market') main = <Marketplace config={config} bots={bots || []} onAdded={(b) => go('thread', b.id)} />;
   else if (view === 'new') main = <NewBot config={config} onCreated={(b) => go('thread', b.id)} onCancel={bots?.length ? () => go('thread') : null} />;
   else if (bots && !bots.length) main = <Welcome config={config} bots={bots} onAdded={(b) => go('thread', b.id)} onBuild={() => go('new')} />;
-  else if (bot) main = <Thread key={bot.id} bot={bot} config={config} messages={threads[bot.id] || []} onDeleted={afterDelete} />;
+  else if (bot) main = <Thread key={bot.id} bot={bot} config={config} messages={threads[bot.id] || []} onDeleted={afterDelete} onSettings={() => go('settings')} />;
   else main = <div className="empty muted">Loading…</div>;
 
   return (
@@ -113,6 +114,7 @@ export default function App() {
         </nav>
         <button className={`side-btn new ${view === 'new' ? 'active' : ''}`} onClick={() => go('new')}>+ New teammate</button>
         <button className={`side-btn ${view === 'market' ? 'active' : ''}`} onClick={() => go('market')}>Marketplace</button>
+        <button className={`side-btn ${view === 'settings' ? 'active' : ''}`} onClick={() => go('settings')}>Settings · Agent keys</button>
         <Connectors config={config} />
       </aside>
       <main className="main">{main}</main>
@@ -199,7 +201,47 @@ function NewBot({ config, onCreated, onCancel }) {
   );
 }
 
-function Thread({ bot, config, messages, onDeleted }) {
+// Agent keys: set once, every teammate's agent gets them on its next turn. The server never sends values back.
+function Settings({ onDone }) {
+  const [keys, setKeys] = useState(null);
+  const [draft, setDraft] = useState({});
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+  useEffect(() => { api.settings().then((r) => setKeys(r.keys)).catch((x) => setErr(x.message)); }, []);
+  const save = async (patch) => {
+    setErr(''); setMsg('');
+    try { const r = await api.saveSettings(patch); setKeys(r.keys); setDraft({}); setMsg('Saved. Teammates use it from their next message.'); }
+    catch (x) { setErr(x.message); }
+  };
+  const submit = (e) => {
+    e.preventDefault();
+    const patch = Object.fromEntries(Object.entries(draft).filter(([, v]) => v.trim()));
+    if (Object.keys(patch).length) save(patch);
+  };
+  return (
+    <form className="newbot settings" onSubmit={submit}>
+      <h2>Agent keys</h2>
+      <p className="muted">Each teammate's coding agent needs to sign in. Paste a key once here and every teammate uses it. Keys stay on your Spritecrew server, and the app never shows them again. A teammate's Sprite receives the key for each turn only.</p>
+      {!keys && !err && <div className="muted">Loading…</div>}
+      {(keys || []).map((k) => (
+        <label key={k.key}>
+          <span>{k.label} {k.set ? <span className="ok-chip">set</span> : <span className="muted small">not set</span>}</span>
+          <input type="password" autoComplete="off" spellCheck={false} value={draft[k.key] || ''} placeholder={k.set ? '•••••••• (paste to replace)' : k.key}
+            onChange={(e) => setDraft({ ...draft, [k.key]: e.target.value })} aria-label={k.label} />
+          <span className="muted small">{k.hint} {k.set && <button type="button" className="link" onClick={() => save({ [k.key]: '' })}>Remove</button>}</span>
+        </label>
+      ))}
+      {err && <div className="err" role="alert">{err}</div>}
+      {msg && <div className="ok small" role="status">{msg}</div>}
+      <div className="row">
+        <button className="primary" type="submit" disabled={!Object.values(draft).some((v) => v.trim())}>Save keys</button>
+        {onDone && <button type="button" className="ghost" onClick={onDone}>Back</button>}
+      </div>
+    </form>
+  );
+}
+
+function Thread({ bot, config, messages, onDeleted, onSettings }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState('');
@@ -254,7 +296,7 @@ function Thread({ bot, config, messages, onDeleted }) {
       </header>
       <div className="messages" role="log" aria-live="polite" aria-label={`Conversation with ${bot.name}`}>
         <div className="column">
-          {visible.map((m) => <Message key={m.id} bot={bot} m={m} />)}
+          {visible.map((m) => <Message key={m.id} bot={bot} m={m} onSettings={onSettings} />)}
           {bot.status === 'working' && <div className="typing" role="status">{bot.name} is working…</div>}
           <div ref={end} />
         </div>
@@ -285,8 +327,11 @@ function Thread({ bot, config, messages, onDeleted }) {
   );
 }
 
-function Message({ bot, m }) {
+function Message({ bot, m, onSettings }) {
   if (m.role === 'tool') return <div className="tool">{m.text}</div>;
+  if (m.role === 'system' && m.kind === 'needs-key') return (
+    <div className="system needs-key">{m.text} {onSettings && <button className="link" onClick={onSettings}>Open Settings</button>}</div>
+  );
   if (m.role === 'system') return <div className="system">{m.text}</div>;
   if (m.role === 'approval') return m.state === 'auto' ? <AutoRead m={m} /> : <Approval bot={bot} m={m} />;
   return (

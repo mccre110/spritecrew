@@ -35,6 +35,21 @@ test('every API route needs the token', async () => {
   assert.equal((await fetch(base + `/api/config?token=${TOKEN}`)).status, 200);
 });
 
+test('settings report which agent keys are set, never their values', async () => {
+  assert.equal((await fetch(base + '/api/settings')).status, 401);
+  let r = await (await fetch(base + '/api/settings', { headers: auth })).json();
+  assert.ok(r.keys.every((k) => k.set === false));
+  r = await fetch(base + '/api/settings', { method: 'PUT', headers: auth, body: JSON.stringify({ keys: { ANTHROPIC_API_KEY: 'sk-ant-api03-secret' } }) });
+  assert.equal(r.status, 200);
+  const body = await r.text();
+  assert.ok(!body.includes('secret'));
+  assert.equal(JSON.parse(body).keys.find((k) => k.key === 'ANTHROPIC_API_KEY').set, true);
+  r = await fetch(base + '/api/settings', { method: 'PUT', headers: auth, body: JSON.stringify({ keys: { PATH: '/evil' } }) });
+  assert.equal(r.status, 400);
+  r = await fetch(base + '/api/settings', { method: 'PUT', headers: auth, body: JSON.stringify({ keys: { ANTHROPIC_API_KEY: '' } }) });
+  assert.equal((await r.json()).keys.find((k) => k.key === 'ANTHROPIC_API_KEY').set, false);
+});
+
 test('cross-origin writes are refused even with a token', async () => {
   const r = await fetch(base + '/api/bots', { method: 'POST', headers: { ...auth, Origin: 'https://evil.example' }, body: '{"name":"x"}' });
   assert.equal(r.status, 403);

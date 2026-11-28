@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { store, DATA_DIR } from './store.js';
 import { Crew } from './crew.js';
 import { AGENTS } from './agents.js';
+import { secrets } from './secrets.js';
 import { listTemplates } from './marketplace.js';
 import { localBackend } from './backends/local.js';
 import { spritesBackend } from './backends/sprites.js';
@@ -60,6 +61,8 @@ app.get('/api/config', wrap(async (_req, res) => {
     connectors,
   });
 }));
+app.get('/api/settings', (_req, res) => res.json({ keys: secrets.status() }));
+app.put('/api/settings', wrap(async (req, res) => { secrets.update(req.body?.keys); res.json({ keys: secrets.status() }); }));
 app.get('/api/marketplace', wrap(async (_req, res) => res.json(await listTemplates())));
 app.get('/api/bots/:id/export', (req, res) => {
   const b = store.bot(req.params.id);

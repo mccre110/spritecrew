@@ -10,9 +10,9 @@ const API = process.env.SPRITES_API || 'https://api.sprites.dev';
 export const BOT_LABEL = 'crew-bot';
 export const DESK_LABEL = 'crew-desk';
 
-// The Sprites filesystem API sometimes answers "sprite_start_unavailable" (or a
-// 502/503) while the Sprite is waking. Those calls are safe to repeat.
-const TRANSIENT = /sprite_start_unavailable|\b50[23]\b|ECONNRESET|socket hang up|fetch failed/i;
+// The Sprites API sometimes answers "sprite_start_unavailable", a 502/503, or drops
+// the exec WebSocket while a new Sprite is still starting. Those calls are safe to repeat.
+const TRANSIENT = /sprite_start_unavailable|WebSocket error|\b50[23]\b|ECONNRESET|socket hang up|fetch failed/i;
 export async function retry(fn, { tries = 6, delay = 500 } = {}) {
   for (let i = 1; ; i++) {
     try { return await fn(); }

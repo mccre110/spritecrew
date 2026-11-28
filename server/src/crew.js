@@ -8,11 +8,14 @@ import { randomUUID } from 'node:crypto';
 import { store } from './store.js';
 import { AGENTS, parseLine } from './agents.js';
 import { validateRequest, isSafeRead } from './requests.js';
+import { secrets } from './secrets.js';
 
 const BOT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'bot');
 const asset = (f) => readFileSync(join(BOT_DIR, f), 'utf8');
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'bot';
 const now = () => new Date().toISOString();
+// What the agent CLIs print when they have no usable credentials.
+const AUTH_FAIL = /not logged in|please run \/login|invalid api key|authentication_error|OAuth token has expired|OPENAI_API_KEY|GEMINI_API_KEY is not set|please set an auth method/i;
 
 export class Crew extends EventEmitter {
   constructor(backend) {
@@ -122,13 +125,23 @@ export class Crew extends EventEmitter {
     for (const k of (process.env.AGENT_ENV_PASSTHROUGH || '').split(',').map((s) => s.trim()).filter(Boolean)) {
       if (process.env[k]) env[k] = process.env[k];
     }
-    const proc = this.backend.spawnTurn(bot, AGENTS[bot.agent].cmd(bot), env);
+    // Agent keys from Settings go in a file, not the exec URL (env vars ride in its query string,
+    // which shows up in error messages). The turn sources it and deletes it before the agent starts.
+    const creds = secrets.envFor(bot.agent);
+    let cmd = AGENTS[bot.agent].cmd(bot);
+    if (Object.keys(creds).length) {
+      await this.backend.writeFile(bot, '.crew/agent.env', Object.entries(creds).map(([k, v]) => `export ${k}='${v}'`).join('\n') + '\n', 0o600);
+      cmd = `. ~/.crew/agent.env; rm -f ~/.crew/agent.env; ${cmd}`;
+    }
+    const proc = this.backend.spawnTurn(bot, cmd, env);
     const poll = setInterval(() => this.checkOutbox(bot).catch(() => {}), 1000);
     this.running.set(bot.id, { proc, poll });
 
     let raw = [];
     let replied = false;
+    let authFail = false;
     proc.onLine((line, stream) => {
+      if (AUTH_FAIL.test(line)) authFail = true;
       for (const ev of parseLine(line)) {
         if (ev.kind === 'text') { replied = true; this.say(bot.id, { role: 'bot', text: ev.text }); }
         else if (ev.kind === 'tool') this.say(bot.id, { role: 'tool', text: ev.text });
@@ -143,6 +156,9 @@ export class Crew extends EventEmitter {
     this.expirePending(bot.id, 'The bot stopped waiting before you answered.');
     if (!replied && raw.length) this.say(bot.id, { role: code === 0 ? 'bot' : 'system', text: raw.join('\n').slice(-4000) });
     else if (!replied && code !== 0) this.say(bot.id, { role: 'system', text: `Agent exited with code ${code}.` });
+    if (authFail) this.say(bot.id, { role: 'system', kind: 'needs-key', text: secrets.hasFor(bot.agent)
+      ? `${AGENTS[bot.agent].label} rejected the key in Settings. Paste a fresh one under Settings → Agent keys.`
+      : `${AGENTS[bot.agent].label} isn't signed in on this Sprite. Open Settings → Agent keys and paste ${bot.agent === 'claude' ? 'a token from `claude setup-token`' : 'an API key'} once; every teammate uses it from the next message.` });
     store.updateBot(bot.id, { turns: (bot.turns || 0) + 1 });
   }
 

@@ -146,3 +146,10 @@ button.big { padding: 10px 22px; font-size: 15px; }
   .bubble { max-width: 92%; }
   .composer { padding: 10px 12px; }
 }
+
+/* Settings · Agent keys */
+.settings label > span:first-child { display: flex; gap: 8px; align-items: center; color: var(--text, inherit); }
+.ok-chip { font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid #2f5d4b; color: var(--ok); }
+.settings .ok { color: var(--ok); }
+button.link { background: none; border: 0; padding: 0; color: var(--accent2); text-decoration: underline; cursor: pointer; font: inherit; }
+.system.needs-key { color: var(--warn); max-width: 560px; }

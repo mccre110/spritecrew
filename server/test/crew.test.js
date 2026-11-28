@@ -180,3 +180,35 @@ test('local bots do not inherit server secrets', async () => {
   assert.match(env, /HOME=/);
   delete process.env.SPRITES_TOKEN;
 });
+
+test('agent keys from Settings reach the turn via a file that is deleted, and a login failure points to Settings', async () => {
+  const { secrets } = await import('../src/secrets.js');
+  const { AGENTS } = await import('../src/agents.js');
+  const orig = AGENTS.claude.cmd;
+  AGENTS.claude.cmd = () => 'echo "key=${CLAUDE_CODE_OAUTH_TOKEN:-none}"; ls ~/.crew/agent.env 2>/dev/null || echo "file gone"; [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || echo "Not logged in · Please run /login"';
+  try {
+    const backend = localBackend();
+    const crew = new Crew(backend);
+    const bot = await crew.createBot({ name: 'Keyed', agent: 'claude' });
+    await until(() => store.bot(bot.id).status === 'idle');
+
+    crew.send(bot.id, 'hi');
+    const hint = await until(() => msgs(bot.id).find((m) => m.kind === 'needs-key'));
+    assert.match(hint.text, /isn't signed in.*Settings/);
+
+    assert.throws(() => secrets.update({ NOT_A_KEY: 'x' }), /Unknown setting/);
+    assert.throws(() => secrets.update({ CLAUDE_CODE_OAUTH_TOKEN: "a'; rm -rf ~" }), /doesn't look like a key/);
+    secrets.update({ CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat01-test' });
+    assert.deepEqual(secrets.envFor('codex'), {});
+    const before = msgs(bot.id).length;
+    crew.send(bot.id, 'again');
+    await until(() => msgs(bot.id).slice(before).some((m) => /key=sk-ant-oat01-test/.test(m.text)) && store.bot(bot.id).status === 'idle');
+    const out = msgs(bot.id).slice(before).map((m) => m.text).join('\n');
+    assert.match(out, /file gone/);
+    assert.ok(!msgs(bot.id).slice(before).some((m) => m.kind === 'needs-key'));
+    assert.equal(secrets.status().find((k) => k.key === 'CLAUDE_CODE_OAUTH_TOKEN').set, true);
+    assert.ok(!JSON.stringify(secrets.status()).includes('sk-ant'));
+  } finally {
+    AGENTS.claude.cmd = orig;
+  }
+});
