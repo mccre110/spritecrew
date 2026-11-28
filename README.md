@@ -8,7 +8,7 @@ Built for [Fly.io Hacksgiving 2026](https://fly.io/hacksgiving/).
 
 ## Why it's different
 
-- **Your agents never hold your keys.** Bots call GitHub and Slack through [Sprites Connectors](https://docs.fly.io/sprites/concepts/connectors). The Sprite sends no token; the Connector adds it on the way to the provider. Spritecrew goes one step further: the Connectors only trust a separate *approval desk* Sprite, so a bot can't reach them at all except through you.
+- **Your agents never hold your keys.** Bots call GitHub, Kagi and Slack through [Sprites Connectors](https://docs.fly.io/sprites/concepts/connectors). The Sprite sends no token; the Connector adds it on the way to the provider. Spritecrew goes one step further: the Connectors only trust a separate *approval desk* Sprite, so a bot can't reach them at all except through you.
 - **Bring your own model.** Each teammate runs a CLI agent that ships on Sprites. Log in once on the Sprite with your existing subscription, or pass a key.
 - **Open source, open marketplace.** Teammates are plain JSON templates (`marketplace/`). Share yours with a PR or host a registry.
 
@@ -51,6 +51,14 @@ The server prints a link like `http://localhost:5173/?token=...`. Open it once; 
 
 `npm run deploy -w server` puts Spritecrew itself on a "home" Sprite (`crew-home`) as a Sprites service with its own URL. The server, the approval queue and every bot then live on Fly, and your laptop (or phone) is just a browser. Add `-- --public` to open the URL beyond your Fly org; the crew token still guards every API call. The script prints the link to open.
 
+### Desktop app
+
+`desktop/` is a thin Electron window onto your crew. On first launch it asks where your crew lives: paste the link `npm run deploy` printed (your home Sprite), or run a local crew from this checkout. Links open in your browser, and you get a notification when a teammate needs your OK.
+
+```bash
+cd desktop && npm install && npm start
+```
+
 ## Security model
 
 - Bots hold no GitHub/Slack credentials. In real mode, `npm run setup -- --lock` restricts the Connectors to the desk Sprite, so a bot Sprite can't call the gateway even if it tries.
@@ -64,7 +72,8 @@ The server prints a link like `http://localhost:5173/?token=...`. Open it once; 
 
 ```bash
 npm test                                             # 35 server tests: validation, approvals, auth API, Docker integration (skips without a daemon)
-npx playwright install chromium && npm run test:e2e  # 11 browser e2e tests against local mode, incl. phone layout
+npx playwright install chromium && npm run test:e2e  # 13 browser e2e tests: approvals, Kagi reads, phone layout, restart recovery
+cd desktop && npm i && xvfb-run -a node smoke.test.mjs  # Electron smoke test (drop xvfb-run on a Mac)
 ```
 
 ## Next steps (not built yet)
@@ -72,5 +81,4 @@ npx playwright install chromium && npm run test:e2e  # 11 browser e2e tests agai
 - **Memory.** A per-bot `~/work/MEMORY.md` the agent maintains, plus Sprite checkpoints to roll a bot back.
 - **Routines.** Scheduled turns ("every weekday at 9, post the standup"), using Sprite services so they run with the laptop closed.
 - **Phone access.** Slack as a second chat surface: message a bot from anywhere.
-- **Desktop app.** Wrap the web UI in Electron.
 - **Finer approvals.** Per-bot allow rules ("Herald may always post to #standup").
