@@ -44,7 +44,7 @@ The server prints a link like `http://localhost:5173/?token=...`. Open it once; 
 
 1. Create a Sprites token at sprites.dev/account (or `sprite org auth`) and put it in `.env` as `SPRITES_TOKEN`.
 2. In the Sprites dashboard, add the **GitHub** and **Slack** Connectors.
-3. `npm run setup -w server -- --lock` creates the `crew-desk` Sprite and limits both Connectors to it.
+3. `npm run setup -w server -- --lock` creates the `crew-desk` Sprite and limits every Connector (GitHub, Slack, Kagi) to it. Don't skip `--lock`: a Connector with no access policy denies all Sprites, so every request returns 403 until it's set.
 4. For Claude Code bots, either `sprite console crew-<name>` once and run `claude` to log in, or list `ANTHROPIC_API_KEY` in `AGENT_ENV_PASSTHROUGH`.
 
 ### Run the whole crew on Fly
