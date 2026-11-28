@@ -7,7 +7,7 @@ import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { localBackend, wrapChild } from './local.js';
+import { localBackend, wrapChild, ptyTerminal } from './local.js';
 
 const run = promisify(execFile);
 const IMAGE = process.env.CREW_DOCKER_IMAGE || 'spritecrew-sprite:latest';
@@ -41,6 +41,12 @@ export function dockerBackend() {
       }
     },
     connectors: localBackend().connectors,
+    refreshConnectors() {},
+    addConnector: localBackend().addConnector,
+    async lockConnector() {},
+    openTerminal(bot, { cols, rows }) {
+      return ptyTerminal(['docker', 'exec', '-it', '-e', 'TERM=xterm-256color', '-w', `${HOME}/work`, name(bot), 'bash', '-l'], {}, cols, rows);
+    },
     async createBot(bot) {
       await run('docker', ['rm', '-f', name(bot)]).catch(() => {});
       await run('docker', ['run', '-d', '--name', name(bot), '--label', 'spritecrew=bot', '--hostname', name(bot), IMAGE]);

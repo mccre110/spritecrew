@@ -8,6 +8,8 @@ import { Crew } from './crew.js';
 import { AGENTS } from './agents.js';
 import { secrets } from './secrets.js';
 import { listTemplates } from './marketplace.js';
+import { CATALOG, parseAddRequest } from './connectors.js';
+import { attachTerminals } from './terminal.js';
 import { localBackend } from './backends/local.js';
 import { spritesBackend } from './backends/sprites.js';
 import { dockerBackend } from './backends/docker.js';
@@ -38,11 +40,15 @@ const tokenFile = join(DATA_DIR, '.token');
 const TOKEN = process.env.CREW_AUTH_TOKEN || (existsSync(tokenFile) ? readFileSync(tokenFile, 'utf8').trim()
   : (() => { const t = randomBytes(18).toString('base64url'); writeFileSync(tokenFile, t, { mode: 0o600 }); return t; })());
 const sameToken = (t) => typeof t === 'string' && t.length === TOKEN.length && timingSafeEqual(Buffer.from(t), Buffer.from(TOKEN));
+// Same-origin only (plus the Vite dev server). Requests without an Origin header (curl, tests) are fine: they still need the token.
+const allowedOrigin = (origin, host) => {
+  if (!origin) return true;
+  try { return new URL(origin).host === host || /^https?:\/\/localhost:5173$/.test(origin); } catch { return false; }
+};
 app.use('/api', (req, res, next) => {
   const header = (req.get('authorization') || '').replace(/^Bearer /, '');
   if (!sameToken(req.get('x-crew-token')) && !sameToken(header) && !sameToken(req.query.token)) return res.status(401).json({ error: 'Missing or wrong crew token. Open the link the server printed.' });
-  const origin = req.get('origin');
-  if (origin && req.method !== 'GET' && new URL(origin).host !== req.get('host') && !/^https?:\/\/localhost:5173$/.test(origin)) {
+  if (req.method !== 'GET' && !allowedOrigin(req.get('origin'), req.get('host'))) {
     return res.status(403).json({ error: 'Cross-origin request refused' });
   }
   next();
@@ -61,6 +67,14 @@ app.get('/api/config', wrap(async (_req, res) => {
     connectors,
   });
 }));
+app.get('/api/connectors/catalog', (_req, res) => res.json(CATALOG));
+app.post('/api/connectors', wrap(async (req, res) => {
+  const r = await backend.addConnector(parseAddRequest(req.body));
+  crew.emit('event', { type: 'connectors' });
+  res.json(r);
+}));
+app.post('/api/connectors/refresh', wrap(async (_req, res) => { backend.refreshConnectors(); crew.emit('event', { type: 'connectors' }); res.json({ ok: true }); }));
+app.post('/api/connectors/:id/lock', wrap(async (req, res) => { await backend.lockConnector(req.params.id); crew.emit('event', { type: 'connectors' }); res.json({ ok: true }); }));
 app.get('/api/settings', (_req, res) => res.json({ keys: secrets.status() }));
 app.put('/api/settings', wrap(async (req, res) => { secrets.update(req.body?.keys); res.json({ keys: secrets.status() }); }));
 app.get('/api/marketplace', wrap(async (_req, res) => res.json(await listTemplates())));
@@ -98,7 +112,12 @@ if (existsSync(web)) {
 
 const port = Number(process.env.PORT || 8787);
 const host = process.env.HOST || '127.0.0.1';
-app.listen(port, host, () => {
+const httpServer = app.listen(port, host, () => {
   console.log(`Spritecrew (${backend.mode} mode) listening on ${host}:${port}`);
   console.log(`Open: http://localhost:${process.env.VITE_PORT || port}/?token=${TOKEN}`);
+});
+
+attachTerminals(httpServer, {
+  backend, store, sameToken, allowedOrigin,
+  onOpen: (bot) => crew.say(bot.id, { role: 'system', text: 'You opened a terminal on this machine.' }),
 });

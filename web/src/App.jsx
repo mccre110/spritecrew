@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense } from 'react';
 import { api } from './api.js';
+
+const Terminal = lazy(() => import('./Terminal.jsx'));
 
 const STATUS = { provisioning: 'Setting up Sprite…', idle: 'Idle', working: 'Working…', waiting: 'Needs your OK', error: 'Error' };
 const PROVIDER = { github: 'GitHub', kagi: 'Kagi', slack_bot: 'Slack', slack: 'Slack', openrouter: 'OpenRouter' };
@@ -53,6 +56,7 @@ export default function App() {
   useEffect(() => { resync(); }, [resync]);
   useEffect(() => api.events((e) => {
     if (e.type === 'bot') setBots((bs) => (bs || []).some((b) => b.id === e.bot.id) ? bs.map((b) => (b.id === e.bot.id ? e.bot : b)) : [...(bs || []), e.bot]);
+    if (e.type === 'connectors') api.config().then(setConfig).catch(() => {});
     if (e.type === 'bot_removed') setBots((bs) => (bs || []).filter((b) => b.id !== e.botId));
     if (e.type === 'message' && isPending(e.message)) notifyApproval(e.botId, e.message);
     if (e.type === 'message') setThreads((t) => {
@@ -132,21 +136,115 @@ function AuthNeeded() {
 }
 
 function Connectors({ config }) {
+  const [adding, setAdding] = useState(false);
+  const [err, setErr] = useState('');
   if (!config) return null;
   const list = Array.isArray(config.connectors) ? config.connectors : [];
+  const lock = async (id) => { setErr(''); try { await api.lockConnector(id); } catch (x) { setErr(x.message); } };
   return (
     <section className="connectors" aria-label="Connectors">
       <div className="label">Connectors</div>
       {config.connectors?.error && <div className="err">{config.connectors.error}</div>}
-      {list.map((c) => (
-        <div key={c.id} className="conn">
-          <span className="dot ok" aria-hidden />{providerName(c.provider)}
-          {config.unlocked?.includes(c.provider) && <span className="warn small" title="Run npm run setup -- --lock"> · not locked to the desk</span>}
-        </div>
-      ))}
-      {!list.length && !config.connectors?.error && <div className="muted small">None yet. Add GitHub or Slack in the Sprites dashboard.</div>}
-      <div className="muted small">🔒 Bots never hold these keys. The Connector adds them on the way out.</div>
+      {list.map((c) => {
+        const unlocked = config.unlocked?.includes(c.provider);
+        return (
+          <div key={c.id} className="conn">
+            <span className={`dot ${unlocked ? 'warn-dot' : 'ok'}`} aria-hidden />{providerName(c.provider)}
+            {unlocked && <button className="linkish small lock-btn" onClick={() => lock(c.id)} title="Let only the approval desk use this connector">Lock to desk</button>}
+          </div>
+        );
+      })}
+      {!list.length && !config.connectors?.error && <div className="muted small">None yet.</div>}
+      {err && <div className="err">{err}</div>}
+      <button className="side-btn add-conn" onClick={() => setAdding(true)}>+ Add connector</button>
+      {adding && <AddConnector config={config} onClose={() => setAdding(false)} />}
     </section>
+  );
+}
+
+function AddConnector({ config, onClose }) {
+  const [catalog, setCatalog] = useState(null);
+  const [pick, setPick] = useState(null);
+  const [form, setForm] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [waitingOAuth, setWaitingOAuth] = useState(false);
+  const [done, setDone] = useState(false);
+  const dlg = useRef(null);
+  useEffect(() => { dlg.current?.showModal(); api.connectorCatalog().then(setCatalog).catch((e) => setErr(e.message)); }, []);
+  const have = new Set((Array.isArray(config.connectors) ? config.connectors : []).map((c) => c.provider.replace(/_bot$/, '')));
+
+  const submit = async (e) => {
+    e?.preventDefault();
+    if (busy) return;
+    setBusy(true); setErr('');
+    try {
+      const r = await api.addConnector({ provider: pick.provider, ...form });
+      if (r.authorize_url) { window.open(r.authorize_url, '_blank', 'noopener'); setWaitingOAuth(true); }
+      else setDone(true);
+    } catch (x) { setErr(x.message); }
+    finally { setBusy(false); }
+  };
+  const checkAgain = async () => { setBusy(true); try { await api.refreshConnectors(); setDone(true); setWaitingOAuth(false); } catch (x) { setErr(x.message); } finally { setBusy(false); } };
+  const field = (k, label, props = {}) => (
+    <label>{label}<input value={form[k] || ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} autoComplete="off" {...props} /></label>
+  );
+
+  return (
+    <dialog ref={dlg} className="modal" onClose={onClose} aria-labelledby="add-conn-title">
+      <form method="dialog" className="modal-x"><button aria-label="Close">✕</button></form>
+      <h2 id="add-conn-title">{pick ? `Add ${pick.name}` : 'Add a connector'}</h2>
+      {!pick && (
+        <>
+          <p className="muted">Connectors hold the credentials, so your bots never do. New connectors are locked to the approval desk, so every write still needs your OK.</p>
+          <div className="catalog">
+            {(catalog || []).map((c) => (
+              <button key={c.provider} className="catalog-item" onClick={() => { setPick(c); setForm({}); setErr(''); }}>
+                <strong>{c.name}</strong>
+                <span className="muted small">{c.blurb}</span>
+                {have.has(c.provider) && <span className="chip ok small">✓ connected</span>}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {pick && done && (
+        <div className="stack">
+          <p>✓ {pick.kind === 'custom' ? form.name?.trim() : pick.name} is connected{config.mode === 'sprites' ? ' and locked to the approval desk' : ' (mock)'}.</p>
+          <button className="primary" onClick={() => dlg.current.close()}>Done</button>
+        </div>
+      )}
+      {pick && !done && pick.kind === 'oauth' && (
+        <div className="stack">
+          <p className="muted">You'll approve access on {pick.name} in a new tab. Come back here when you're done.</p>
+          {!waitingOAuth
+            ? <button className="primary" disabled={busy} onClick={submit}>{busy ? 'Opening…' : `Connect with ${pick.name}`}</button>
+            : <>
+                <p>Finished on {pick.name}?</p>
+                <button className="primary" disabled={busy} onClick={checkAgain}>{busy ? 'Checking…' : 'Yes, check again'}</button>
+                {config.mode === 'sprites' && <p className="muted small">Then click "Lock to desk" next to it in the sidebar, so only approved requests can use it.</p>}
+              </>}
+        </div>
+      )}
+      {pick && !done && pick.kind === 'api_key' && (
+        <form className="stack" onSubmit={submit}>
+          {field('api_key', pick.keyLabel || 'API key', { type: 'password', required: true })}
+          {pick.keyUrl && <a className="small" href={pick.keyUrl} target="_blank" rel="noreferrer">Get a key ↗</a>}
+          <p className="muted small">The key goes straight to Fly's connector store. Spritecrew doesn't keep it.</p>
+          <button className="primary" type="submit" disabled={busy}>{busy ? 'Adding…' : `Add ${pick.name}`}</button>
+        </form>
+      )}
+      {pick && !done && pick.kind === 'custom' && (
+        <form className="stack" onSubmit={submit}>
+          {field('name', 'Short name (bots call it by this)', { placeholder: 'acme-api', required: true })}
+          {field('base_api_url', 'Base URL', { placeholder: 'https://api.acme.com', required: true })}
+          {field('access_token', 'API token (sent as a Bearer header)', { type: 'password', required: true })}
+          <button className="primary" type="submit" disabled={busy}>{busy ? 'Adding…' : 'Add API'}</button>
+        </form>
+      )}
+      {err && <div className="err" role="alert">{err}</div>}
+      {pick && !done && <button className="ghost back" onClick={() => { setPick(null); setWaitingOAuth(false); setErr(''); }}>← All connectors</button>}
+    </dialog>
   );
 }
 
@@ -242,6 +340,8 @@ function Settings({ onDone }) {
 }
 
 function Thread({ bot, config, messages, onDeleted, onSettings }) {
+  const [tab, setTab] = useState('chat');
+  const [termOpened, setTermOpened] = useState(false);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState('');
@@ -288,12 +388,24 @@ function Thread({ bot, config, messages, onDeleted, onSettings }) {
             <span className="muted"> · {AGENT_LABEL[bot.agent] || bot.agent}</span>
           </div>
         </div>
+        <div className="tabs" role="tablist" aria-label="View">
+          <button role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'on' : ''} onClick={() => setTab('chat')}>Chat</button>
+          <button role="tab" aria-selected={tab === 'terminal'} className={tab === 'terminal' ? 'on' : ''} disabled={!ready} onClick={() => { setTab('terminal'); setTermOpened(true); }}>Terminal</button>
+        </div>
         <div className="actions">
           {busy && <button className="warn-btn" onClick={() => api.stop(bot.id).catch((x) => setErr(x.message))}>Stop</button>}
           <button className="ghost" onClick={exportIt} title="Download this teammate as a marketplace template">Export</button>
           <button className="ghost danger" onClick={del}>Delete</button>
         </div>
       </header>
+      {termOpened && (
+        <div className="term-pane" hidden={tab !== 'terminal'}>
+          <Suspense fallback={<div className="muted empty">Loading terminal…</div>}>
+            <Terminal bot={bot} config={config} active={tab === 'terminal'} />
+          </Suspense>
+        </div>
+      )}
+      <div className="chat-pane" hidden={tab !== 'chat'}>
       <div className="messages" role="log" aria-live="polite" aria-label={`Conversation with ${bot.name}`}>
         <div className="column">
           {visible.map((m) => <Message key={m.id} bot={bot} m={m} onSettings={onSettings} />)}
@@ -323,6 +435,7 @@ function Thread({ bot, config, messages, onDeleted, onSettings }) {
         <button className="primary" type="submit" disabled={!ready || sending || !text.trim()}>Send</button>
       </form>
       {err && <div className="err composer-err" role="alert">{err}</div>}
+      </div>
     </div>
   );
 }

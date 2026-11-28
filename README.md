@@ -59,6 +59,12 @@ The server prints a link like `http://localhost:5173/?token=...`. Open it once; 
 cd desktop && npm install && npm start
 ```
 
+### Terminal and connectors
+
+Each teammate has a **Terminal** tab: a real shell on its Sprite (Docker container or local folder in the other modes), over a WebSocket guarded by the crew token. Use it to poke around `~/work`, or run `claude` once to sign a bot in. Opening a terminal is noted in the bot's thread.
+
+**+ Add connector** in the sidebar adds GitHub or Slack (OAuth in a new tab), Kagi or OpenRouter (paste a key), or any HTTPS API with a token. New connectors are locked to the approval desk; older ones show **Lock to desk** until they are.
+
 ## Security model
 
 - Bots hold no GitHub/Slack credentials. In real mode, `npm run setup -- --lock` restricts the Connectors to the desk Sprite, so a bot Sprite can't call the gateway even if it tries.

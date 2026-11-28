@@ -167,3 +167,39 @@ test('Kagi research runs as a read, with no approval card', async ({ page }) => 
   await expect(page.locator('.bubble.bot').last()).toContainText('Here\'s what Kagi found');
   await expect(page.locator('.approval.pending')).toHaveCount(0);
 });
+
+test('terminal tab gives a live shell on the bot, and chat is still there after', async ({ page }) => {
+  const name = uniq('Term');
+  await hire(page, name);
+  await page.getByRole('tab', { name: 'Terminal' }).click();
+  await expect(page.getByText(/^Shell on /)).toBeVisible();
+  await page.locator('.xterm').click();
+  await page.keyboard.type('echo e2e-$((6*7))');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.xterm-rows')).toContainText('e2e-42');
+  await page.getByRole('tab', { name: 'Chat' }).click();
+  await expect(page.getByText('You opened a terminal on this machine.')).toBeVisible();
+  // Flipping back keeps the same session (scrollback still there).
+  await page.getByRole('tab', { name: 'Terminal' }).click();
+  await expect(page.locator('.xterm-rows')).toContainText('e2e-42');
+});
+
+test('connectors: add one from the sidebar; no footer copy', async ({ page }) => {
+  await expect(page.locator('.connectors')).not.toContainText('Bots never hold these keys');
+  await page.getByRole('button', { name: '+ Add connector' }).click();
+  const dlg = page.locator('dialog.modal');
+  await expect(page.getByRole('dialog', { name: 'Add a connector' })).toBeVisible();
+  await expect(dlg).toBeVisible();
+  await expect(dlg.locator('.catalog-item', { hasText: 'GitHub' })).toContainText('connected');
+  await dlg.getByRole('button', { name: /Custom API/ }).click();
+  await dlg.getByLabel(/Short name/).fill('Acme');
+  await dlg.getByLabel('Base URL').fill('http://not-secure.example');
+  await dlg.getByLabel(/API token/).fill('secret-123456');
+  await dlg.getByRole('button', { name: 'Add API' }).click();
+  await expect(dlg.getByRole('alert')).toContainText('https');
+  await dlg.getByLabel('Base URL').fill('https://api.acme.example');
+  await dlg.getByRole('button', { name: 'Add API' }).click();
+  await expect(dlg).toContainText('Acme is connected');
+  await dlg.getByRole('button', { name: 'Done' }).click();
+  await expect(page.locator('.connectors')).toContainText('acme');
+});
