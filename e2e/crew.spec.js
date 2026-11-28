@@ -267,3 +267,31 @@ test('routines: schedule one, see when it runs next, run it now', async ({ page 
   await page.locator('.routine', { hasText: 'Morning hello' }).getByRole('button', { name: 'Delete' }).click();
   await expect(page.getByText('No routines yet.')).toBeVisible();
 });
+
+test('memory: the bot keeps notes, you can edit them, and checkpoints roll back', async ({ page }) => {
+  const name = uniq('Mimi');
+  await hire(page, name);
+  await send(page, 'remember the deploy branch is release');
+  await expect(page.locator('.bubble.bot').last()).toContainText('Noted in MEMORY.md');
+
+  await page.getByRole('tab', { name: 'Memory' }).click();
+  const box = page.getByRole('textbox', { name: `${name}'s memory` });
+  await expect(box).toHaveValue(/the deploy branch is release/);
+  await page.getByRole('button', { name: 'Save checkpoint' }).click();
+  await expect(page.getByRole('list', { name: 'Saved checkpoints' })).toContainText('v1');
+
+  await box.fill('# Memory\n\n- the deploy branch is main\n');
+  await page.getByRole('button', { name: 'Save memory' }).click();
+  await expect(page.getByRole('status')).toHaveText('Saved.');
+  await page.getByRole('tab', { name: 'Chat' }).click();
+  await send(page, 'what do you remember?');
+  await expect(page.locator('.bubble.bot').last()).toContainText('the deploy branch is main');
+
+  await page.getByRole('tab', { name: 'Memory' }).click();
+  page.once('dialog', (d) => d.accept());
+  await page.locator('.routine', { hasText: /^v1/ }).getByRole('button', { name: 'Roll back' }).click();
+  await expect(box).toHaveValue(/the deploy branch is release/);
+  await expect(page.getByRole('list', { name: 'Saved checkpoints' })).toContainText('Before rolling back to v1');
+  await page.getByRole('tab', { name: 'Chat' }).click();
+  await expect(page.locator('.system').last()).toContainText('Rolled');
+});

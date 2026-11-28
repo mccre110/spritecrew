@@ -17,6 +17,9 @@ const now = () => new Date().toISOString();
 // What the agent CLIs print when they have no usable credentials.
 const AUTH_FAIL = /not logged in|please run \/login|invalid api key|authentication_error|OAuth token has expired|OPENAI_API_KEY|GEMINI_API_KEY is not set|please set an auth method/i;
 
+const MEMORY_MAX = 32_000;
+const MEMORY_SEED = `# Memory\n\nNotes this teammate keeps between conversations. You can edit them too.\n\n`;
+
 export class Crew extends EventEmitter {
   constructor(backend) {
     super();
@@ -65,7 +68,10 @@ export class Crew extends EventEmitter {
       .replaceAll('{{name}}', bot.name)
       .replaceAll('{{role}}', bot.role || 'A helpful generalist teammate.')
       .replaceAll('{{providers}}', [...new Set(providers)].join(', ') || 'none yet');
-    for (const f of ['CLAUDE.md', 'AGENTS.md', 'GEMINI.md']) await this.backend.writeFile(bot, `work/${f}`, roleDoc);
+    for (const f of ['AGENTS.md', 'GEMINI.md']) await this.backend.writeFile(bot, `work/${f}`, roleDoc);
+    // Claude Code imports @files from CLAUDE.md, so memory lands in its context without a tool call.
+    await this.backend.writeFile(bot, 'work/CLAUDE.md', `${roleDoc}\n@MEMORY.md\n`);
+    await this.backend.writeFile(bot, 'work/MEMORY.md', MEMORY_SEED);
     await this.backend.writeFile(bot, '.crew/bin/sbot', asset('sbot'), 0o755);
     await this.backend.writeFile(bot, '.crew/mock-agent.mjs', asset('mock-agent.mjs'), 0o755);
     if (bot.setup) {
@@ -78,6 +84,50 @@ export class Crew extends EventEmitter {
     this.say(bot.id, { role: 'system', text: `${bot.name} is ready on ${spriteName}, running ${AGENTS[bot.agent].label}.` });
     this.setStatus(bot.id, 'idle');
     this.drain(bot.id);
+  }
+
+  async getMemory(id) {
+    const bot = this.ready(id);
+    return this.backend.readFile(bot, 'work/MEMORY.md').catch(() => '');
+  }
+  async setMemory(id, text) {
+    const bot = this.ready(id);
+    text = String(text ?? '');
+    if (text.length > MEMORY_MAX) throw new Error(`Memory is limited to ${MEMORY_MAX / 1000}k characters.`);
+    await this.backend.writeFile(bot, 'work/MEMORY.md', text);
+  }
+
+  // Checkpoints snapshot the bot's machine (files, installs, memory). The chat history stays.
+  async checkpoints(id) { return this.backend.checkpoints(this.ready(id)); }
+  async checkpoint(id, comment) {
+    const bot = this.ready(id);
+    if (this.running.has(id)) throw new Error(`Wait for ${bot.name} to finish, then save a checkpoint.`);
+    const c = await this.backend.createCheckpoint(bot, String(comment || '').trim().slice(0, 120));
+    this.say(id, { role: 'system', text: `Saved checkpoint ${c.id}${c.comment ? ` (${c.comment})` : ''}.` });
+    return c;
+  }
+  async restore(id, cid) {
+    const bot = this.ready(id);
+    if (this.running.has(id) || bot.status !== 'idle') throw new Error(`Wait for ${bot.name} to finish, then roll back.`);
+    this.setStatus(id, 'provisioning');
+    try {
+      // Save where we are first, so a roll back can itself be undone.
+      const undo = await this.backend.createCheckpoint(bot, `Before rolling back to ${cid}`);
+      await this.backend.restoreCheckpoint(bot, String(cid));
+      this.say(id, { role: 'system', text: `Rolled ${bot.name} back to checkpoint ${cid}. Its files and memory are as they were then; this chat stays as it is. To undo, roll back to ${undo.id}.` });
+    } catch (e) {
+      this.say(id, { role: 'system', text: `Roll back failed: ${e.message}` });
+      throw e;
+    } finally {
+      this.setStatus(id, 'idle');
+      this.drain(id);
+    }
+  }
+  ready(id) {
+    const bot = store.bot(id);
+    if (!bot) throw new Error('No such bot');
+    if (!bot.spriteName || bot.status === 'provisioning' || bot.status === 'error') throw new Error(`${bot.name} isn't ready.`);
+    return bot;
   }
 
   async deleteBot(id) {

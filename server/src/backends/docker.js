@@ -71,6 +71,21 @@ export function dockerBackend() {
         `export PATH="$HOME/.crew/bin:$PATH"; ${cmd}`], { stdio: ['ignore', 'pipe', 'pipe'] }));
     },
     runOnDesk: localBackend().runOnDesk,
+    // Checkpoints: a tarball of the home folder kept inside the container.
+    async checkpoints(bot) {
+      const out = await sh(bot, 'cat /var/tmp/crew-cp/*.json 2>/dev/null || true');
+      return out.split('\n').filter(Boolean).map((l) => JSON.parse(l)).sort((a, b) => b.created - a.created);
+    },
+    async createCheckpoint(bot, comment = '') {
+      const n = Number((await sh(bot, 'ls /var/tmp/crew-cp 2>/dev/null | grep -c .json || true')).trim()) + 1;
+      const meta = { id: `v${n}`, created: Date.now(), comment };
+      await sh(bot, `mkdir -p /var/tmp/crew-cp && tar -C ${HOME} -czf /var/tmp/crew-cp/v${n}.tgz . && cat > /var/tmp/crew-cp/v${n}.json`, JSON.stringify(meta) + '\n');
+      return meta;
+    },
+    async restoreCheckpoint(bot, id) {
+      if (!/^v\d+$/.test(id)) throw new Error('No such checkpoint');
+      await sh(bot, `test -f /var/tmp/crew-cp/${id}.tgz && find ${HOME} -mindepth 1 -delete && tar -C ${HOME} -xzf /var/tmp/crew-cp/${id}.tgz`);
+    },
     async deleteBot(bot) { await run('docker', ['rm', '-f', name(bot)]).catch(() => {}); },
   };
 }

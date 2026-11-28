@@ -3,7 +3,7 @@
 // stream-json lines as `claude -p --output-format stream-json`, and it
 // really calls `sbot`, so the approval flow is exercised end to end.
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, appendFileSync, existsSync } from 'node:fs';
 
 const prompt = readFileSync(process.argv[2], 'utf8');
 const emit = (o) => process.stdout.write(JSON.stringify(o) + '\n');
@@ -33,6 +33,14 @@ if (p.includes('issue')) {
   const q = prompt.replace(/^.*?(research|search)( for)?/i, '').trim() || 'fly.io sprites';
   const r = sbot(['kagi', 'POST', '/search', JSON.stringify({ query: q, limit: 3, format: 'json', workflow: 'search' })]);
   say(r.code === 0 ? `Here's what Kagi found for "${q}". (mock results)` : `Search failed. ${r.out}`);
+} else if (/^\s*remember\b/i.test(prompt)) {
+  // Real agents keep notes in ~/work/MEMORY.md (see ROLE_TEMPLATE.md); the mock does too.
+  const fact = prompt.replace(/^\s*remember( that)?/i, '').trim();
+  appendFileSync('MEMORY.md', `- ${fact}\n`);
+  say(`Noted in MEMORY.md: ${fact}`);
+} else if (p.includes('what do you remember')) {
+  const notes = existsSync('MEMORY.md') ? readFileSync('MEMORY.md', 'utf8').split('\n').filter((l) => l.startsWith('- ')) : [];
+  say(notes.length ? `From my memory: ${notes.map((l) => l.slice(2)).join('; ')}` : 'My memory is empty.');
 } else if (p.includes('slack')) {
   const r = sbot(['slack_bot', 'POST', '/chat.postMessage', JSON.stringify({ channel: '#general', text: 'Hello from a Spritecrew bot' }), '--why', 'Post a hello in #general']);
   say(r.code === 0 ? 'Posted to #general.' : `Didn't post. ${r.out}`);

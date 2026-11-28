@@ -26,7 +26,8 @@ test('provisioning writes role docs and sbot into the bot home', async () => {
   assert.match(role, /You are Docs Bot/);
   assert.match(role, /Test role/);
   assert.match(role, /github, kagi, slack_bot/);
-  assert.equal(await backend.readFile(store.bot(bot.id), 'work/AGENTS.md'), role);
+  assert.equal(`${await backend.readFile(store.bot(bot.id), 'work/AGENTS.md')}\n@MEMORY.md\n`, role); // Claude imports memory
+  assert.match(await backend.readFile(store.bot(bot.id), 'work/MEMORY.md'), /^# Memory/);
   assert.match(await backend.readFile(store.bot(bot.id), '.crew/bin/sbot'), /sbot: the only way/);
 });
 
