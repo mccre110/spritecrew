@@ -109,3 +109,18 @@ test('memory and checkpoints: edit, snapshot, roll back, undo', async () => {
   const msgs = await (await fetch(base + '/api/bots/mem-bot/messages', { headers: auth })).json();
   assert.ok(msgs.some((m) => m.role === 'system' && /Rolled Mem Bot back to checkpoint v1/.test(m.text)));
 });
+
+test('preview: nothing served at first, then the bot serves a page on its port', async () => {
+  await fetch(base + '/api/bots', { method: 'POST', headers: auth, body: JSON.stringify({ name: 'Prev Bot', agent: 'mock' }) });
+  await until(async () => (await (await fetch(base + '/api/bots', { headers: auth })).json()).find((b) => b.id === 'prev-bot')?.status === 'idle');
+  const url = base + '/api/bots/prev-bot/preview';
+  assert.equal((await fetch(url)).status, 401);
+  let p = await (await fetch(url, { headers: auth })).json();
+  assert.match(p.url, /^http:\/\/localhost:\d+\/$/);
+  assert.equal(p.canShare, false);
+  await fetch(base + '/api/bots/prev-bot/messages', { method: 'POST', headers: auth, body: JSON.stringify({ text: 'serve a page' }) });
+  await until(async () => (p = await (await fetch(url, { headers: auth })).json()).listening);
+  assert.match(await (await fetch(p.url)).text(), /Hello from the mock agent/);
+  const share = await fetch(url, { method: 'POST', headers: auth, body: JSON.stringify({ public: true }) });
+  assert.equal(share.status, 400); // public links are a Sprites feature
+});

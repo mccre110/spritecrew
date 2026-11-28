@@ -7,7 +7,7 @@ import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { localBackend, wrapChild, ptyTerminal } from './local.js';
+import { localBackend, wrapChild, ptyTerminal, probe } from './local.js';
 
 const run = promisify(execFile);
 const IMAGE = process.env.CREW_DOCKER_IMAGE || 'spritecrew-sprite:latest';
@@ -51,7 +51,7 @@ export function dockerBackend() {
     },
     async createBot(bot) {
       await run('docker', ['rm', '-f', name(bot)]).catch(() => {});
-      await run('docker', ['run', '-d', '--name', name(bot), '--label', 'spritecrew=bot', '--hostname', name(bot), IMAGE]);
+      await run('docker', ['run', '-d', '--name', name(bot), '--label', 'spritecrew=bot', '--hostname', name(bot), '-e', 'PORT=8080', '-p', '127.0.0.1::8080', IMAGE]);
       await sh(bot, 'mkdir -p ~/work ~/.crew/bin ~/.crew/outbox ~/.crew/inbox');
       return { spriteName: `docker:${name(bot)}`, home: HOME };
     },
@@ -67,10 +67,18 @@ export function dockerBackend() {
     removeFile: (bot, rel) => sh(bot, `rm -f ${q(`${HOME}/${rel}`)}`),
     spawnTurn(bot, cmd, env = {}) {
       const envArgs = Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]);
-      return wrapChild(spawn('docker', ['exec', '-i', ...envArgs, '-w', `${HOME}/work`, name(bot), 'bash', '-lc',
+      return wrapChild(spawn('docker', ['exec', '-i', '-e', 'PORT=8080', ...envArgs, '-w', `${HOME}/work`, name(bot), 'bash', '-lc',
         `export PATH="$HOME/.crew/bin:$PATH"; ${cmd}`], { stdio: ['ignore', 'pipe', 'pipe'] }));
     },
     runOnDesk: localBackend().runOnDesk,
+    // Port 8080 in the container is published on a random localhost port.
+    async preview(bot) {
+      const out = await run('docker', ['port', name(bot), '8080']).then((r) => r.stdout, () => '');
+      const hostPort = /:(\d+)\s*$/m.exec(out)?.[1];
+      const url = hostPort ? `http://localhost:${hostPort}/` : null;
+      return { url, port: 8080, listening: url ? await probe(url) : false, public: false, canShare: false };
+    },
+    async setPreviewPublic() { throw new Error('Sharing a public link needs Sprites mode.'); },
     // Checkpoints: a tarball of the home folder kept inside the container.
     async checkpoints(bot) {
       const out = await sh(bot, 'cat /var/tmp/crew-cp/*.json 2>/dev/null || true');

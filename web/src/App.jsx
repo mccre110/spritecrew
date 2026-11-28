@@ -4,6 +4,7 @@ import { api } from './api.js';
 import { Routines } from './Routines.jsx';
 import { Memory } from './Memory.jsx';
 import { Room } from './Room.jsx';
+import { Preview } from './Preview.jsx';
 
 const Terminal = lazy(() => import('./Terminal.jsx'));
 
@@ -459,6 +460,7 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onDeleted, onSett
           <button role="tab" aria-selected={tab === 'routines'} className={tab === 'routines' ? 'on' : ''} onClick={() => setTab('routines')}>
             Routines{bot.routines?.some((r) => r.enabled) ? ` · ${bot.routines.filter((r) => r.enabled).length}` : ''}
           </button>
+          <button role="tab" aria-selected={tab === 'preview'} className={tab === 'preview' ? 'on' : ''} disabled={!ready} onClick={() => setTab('preview')}>Preview</button>
           <button role="tab" aria-selected={tab === 'memory'} className={tab === 'memory' ? 'on' : ''} disabled={!ready} onClick={() => setTab('memory')}>Memory</button>
           <button role="tab" aria-selected={tab === 'terminal'} className={tab === 'terminal' ? 'on' : ''} disabled={!ready} onClick={() => { setTab('terminal'); setTermOpened(true); }}>Terminal</button>
         </div>
@@ -477,6 +479,7 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onDeleted, onSett
       )}
       {tab === 'routines' && <Routines bot={bot} onRan={() => setTab('chat')} />}
       {tab === 'memory' && <Memory bot={bot} />}
+      {tab === 'preview' && <Preview bot={bot} active />}
       <div className="chat-pane" hidden={tab !== 'chat'}>
       <div className="messages" role="log" aria-live="polite" aria-label={`Conversation with ${bot.name}`}>
         <div className="column">

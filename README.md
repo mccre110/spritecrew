@@ -81,6 +81,10 @@ A bot can hand work to another bot: `sbot handoff <teammate-id> "message" --why 
 
 **# Crew room** in the sidebar is one shared conversation with the whole crew. `@mention` who should answer (`@Octo`, `@all`), with autocomplete. Each mentioned bot gets your message plus the recent room conversation, works on its own Sprite, and its reply is posted back to the room. Approvals still show up in that bot's own thread. Only your messages wake bots: a bot mentioning another bot in a reply does nothing, which keeps the room from looping. Use a handoff for bot-to-bot work.
 
+### Live preview
+
+Bots are told to serve anything with a web UI on `$PORT` (8080 on a Sprite) in the background. The **Preview** tab checks whether something is listening and shows it live in a frame, with Reload and Open. On Sprites it uses the bot Sprite's own URL, which stays private (signed-in Sprites users only) until you flip **Public link**, after a confirm. That change is noted in the bot's thread. Local mode gives each bot its own localhost port; Docker publishes 8080 on a random localhost port.
+
 ## Security model
 
 - Bots hold no GitHub/Slack credentials. In real mode, `npm run setup -- --lock` restricts the Connectors to the desk Sprite, so a bot Sprite can't call the gateway even if it tries.

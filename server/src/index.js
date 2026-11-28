@@ -116,6 +116,8 @@ app.post('/api/bots/:id/messages', wrap(async (req, res) => { crew.send(req.para
 app.post('/api/bots/:id/stop', wrap(async (req, res) => { crew.stop(req.params.id); res.json({ ok: true }); }));
 app.get('/api/room/messages', (_req, res) => res.json(store.messages(ROOM)));
 app.post('/api/room/messages', wrap(async (req, res) => res.json({ ok: true, mentioned: crew.postToRoom(req.body.text) })));
+app.get('/api/bots/:id/preview', wrap(async (req, res) => res.json(await crew.preview(req.params.id))));
+app.post('/api/bots/:id/preview', wrap(async (req, res) => res.json(await crew.setPreviewPublic(req.params.id, req.body.public === true))));
 app.get('/api/bots/:id/memory', wrap(async (req, res) => res.json({ text: await crew.getMemory(req.params.id) })));
 app.put('/api/bots/:id/memory', wrap(async (req, res) => { await crew.setMemory(req.params.id, req.body.text); res.json({ ok: true }); }));
 app.get('/api/bots/:id/checkpoints', wrap(async (req, res) => res.json(await crew.checkpoints(req.params.id))));

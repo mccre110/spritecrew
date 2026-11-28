@@ -104,6 +104,15 @@ export class Crew extends EventEmitter {
     await this.backend.writeFile(bot, 'work/MEMORY.md', text);
   }
 
+  async preview(id) { return this.backend.preview(this.ready(id)); }
+  async setPreviewPublic(id, on) {
+    const bot = this.ready(id);
+    await this.backend.setPreviewPublic(bot, !!on);
+    const p = await this.backend.preview(bot);
+    this.say(id, { role: 'system', text: on ? `You made ${bot.name}'s app public: anyone with ${p.url} can open it.` : `${bot.name}'s app is private again.` });
+    return p;
+  }
+
   // Checkpoints snapshot the bot's machine (files, installs, memory). The chat history stays.
   async checkpoints(id) { return this.backend.checkpoints(this.ready(id)); }
   async checkpoint(id, comment) {
