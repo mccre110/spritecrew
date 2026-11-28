@@ -6,6 +6,7 @@ import { Memory } from './Memory.jsx';
 import { Room } from './Room.jsx';
 import { Preview } from './Preview.jsx';
 import { Rules, AllowForm } from './Rules.jsx';
+import { Activity } from './Activity.jsx';
 
 const Terminal = lazy(() => import('./Terminal.jsx'));
 
@@ -87,7 +88,8 @@ export default function App() {
   };
 
   let main;
-  if (view === 'room') main = <Room bots={bots || []} messages={threads[ROOM] || []} onOpenBot={(id) => go('thread', id)} />;
+  if (view === 'activity') main = <Activity bots={bots || []} onOpenBot={(id) => go('thread', id)} />;
+  else if (view === 'room') main = <Room bots={bots || []} messages={threads[ROOM] || []} onOpenBot={(id) => go('thread', id)} />;
   else if (view === 'settings') main = <Settings onDone={bots?.length ? () => go('thread') : null} />;
   else if (view === 'market') main = <Marketplace config={config} bots={bots || []} onAdded={(b) => go('thread', b.id)} />;
   else if (view === 'new') main = <NewBot config={config} onCreated={(b) => go('thread', b.id)} onCancel={bots?.length ? () => go('thread') : null} />;
@@ -131,6 +133,7 @@ export default function App() {
         </nav>
         <button className={`side-btn new ${view === 'new' ? 'active' : ''}`} onClick={() => go('new')}>+ New teammate</button>
         <button className={`side-btn ${view === 'market' ? 'active' : ''}`} onClick={() => go('market')}>Marketplace</button>
+        <button className={`side-btn ${view === 'activity' ? 'active' : ''}`} onClick={() => go('activity')}>Activity &amp; cost</button>
         <button className={`side-btn ${view === 'settings' ? 'active' : ''}`} onClick={() => go('settings')}>Settings · Agent keys</button>
         <Connectors config={config} />
       </aside>

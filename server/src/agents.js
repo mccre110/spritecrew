@@ -37,9 +37,19 @@ export function parseLine(line) {
       return [];
     });
   }
-  if (o.type === 'result') return [{ kind: 'done', text: o.result || '', error: o.is_error }];
+  if (o.type === 'result') {
+    const out = [{ kind: 'done', text: o.result || '', error: o.is_error }];
+    const u = o.usage || {};
+    if (o.usage || o.total_cost_usd != null) {
+      out.push({ kind: 'usage', input: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0), output: u.output_tokens || 0, cost: Number(o.total_cost_usd) || 0 });
+    }
+    return out;
+  }
 
   // Codex exec --json
+  if (o.type === 'turn.completed' && o.usage) {
+    return [{ kind: 'usage', input: (o.usage.input_tokens || 0) + (o.usage.cached_input_tokens || 0), output: o.usage.output_tokens || 0, cost: 0 }];
+  }
   if (o.type === 'item.completed' && o.item) {
     if (o.item.type === 'agent_message') return [{ kind: 'text', text: o.item.text }];
     if (o.item.type === 'command_execution') return [{ kind: 'tool', text: '$ ' + o.item.command }];

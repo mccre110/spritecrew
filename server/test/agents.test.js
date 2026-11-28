@@ -37,3 +37,10 @@ test('claude continues the session only after the first turn', () => {
   assert.ok(AGENTS.claude.cmd({ turns: 1 }).includes('--continue'));
   for (const a of Object.values(AGENTS)) assert.ok(a.cmd({ turns: 0 }).includes('~/.crew/prompt.txt'));
 });
+
+test('usage: Claude result reports tokens and cost, Codex reports tokens', () => {
+  const c = parseLine(JSON.stringify({ type: 'result', result: 'ok', total_cost_usd: 0.5, usage: { input_tokens: 10, cache_read_input_tokens: 90, output_tokens: 7 } }));
+  assert.deepEqual(c[1], { kind: 'usage', input: 100, output: 7, cost: 0.5 });
+  const x = parseLine(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 5, cached_input_tokens: 5, output_tokens: 3 } }));
+  assert.deepEqual(x, [{ kind: 'usage', input: 10, output: 3, cost: 0 }]);
+});

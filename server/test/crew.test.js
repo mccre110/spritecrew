@@ -312,3 +312,28 @@ test('always-allow rules: matching writes run without a card, others still ask; 
   await until(() => pending(bot.id));
   await crew.decide(bot.id, pending(bot.id).id, 'deny');
 });
+
+test('activity: turns, tokens, cost and connector calls are counted per bot and per day', async () => {
+  const { summary } = await import('../src/activity.js');
+  const crew = new Crew(localBackend());
+  const bot = await readyBot(crew, 'Counter');
+  crew.send(bot.id, 'hello');
+  await until(() => store.bot(bot.id).stats?.totals?.turns === 1);
+  crew.send(bot.id, 'file an issue on acme/web');
+  await until(() => pending(bot.id));
+  await crew.decide(bot.id, pending(bot.id).id, 'deny');
+  await until(() => store.bot(bot.id).stats.totals.turns === 2 && store.bot(bot.id).status === 'idle');
+  const t = store.bot(bot.id).stats.totals;
+  assert.equal(t.input, 2400);
+  assert.equal(t.output, 600);
+  assert.ok(Math.abs(t.cost - 0.0246) < 1e-9);
+  assert.equal(t.calls, 1); // the GitHub read ran
+  assert.equal(t.denied, 1); // the write was denied
+  assert.deepEqual(store.bot(bot.id).stats.byProvider.github, { calls: 1, denied: 1 });
+  const s = summary(7);
+  const row = s.bots.find((b) => b.id === bot.id);
+  assert.equal(row.recent.turns, 2);
+  assert.equal(row.daily.length, 7);
+  assert.equal(row.daily.at(-1).turns, 2);
+  assert.ok(s.totals.turns >= 2);
+});

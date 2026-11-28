@@ -378,3 +378,20 @@ test('always-allow: approve once with a rule, the next one runs on its own, remo
   await rules.getByRole('button', { name: 'Remove' }).click();
   await expect(page.getByText(`No rules yet. ${name} asks before every write.`)).toBeVisible();
 });
+
+test('activity: turns, cost and calls show up per teammate', async ({ page }) => {
+  const name = uniq('Tally');
+  await hire(page, name);
+  await send(page, 'research sprites');
+  await expect(page.locator('.bubble.bot').last()).toContainText('Kagi found');
+  await page.getByRole('button', { name: 'Activity & cost' }).click();
+  await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible();
+  const row = page.getByRole('table', { name: 'Activity per teammate' }).getByRole('row').filter({ hasText: name });
+  await expect(row.getByRole('cell').nth(0)).toHaveText('1'); // turns
+  await expect(row.getByRole('cell').nth(3)).toHaveText('$0.012');
+  await expect(row.getByRole('cell').nth(4)).toHaveText('1'); // the Kagi search
+  await page.getByRole('tab', { name: '7 days' }).click();
+  await expect(row).toBeVisible();
+  await row.getByRole('button', { name }).click();
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+});

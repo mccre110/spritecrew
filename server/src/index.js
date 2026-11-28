@@ -11,6 +11,7 @@ import { listTemplates } from './marketplace.js';
 import { buildCatalog, parseAddRequest, FALLBACK_PROVIDERS, DASHBOARD_URL } from './connectors.js';
 import { attachTerminals } from './terminal.js';
 import { Routines } from './routines.js';
+import { summary } from './activity.js';
 import { localBackend } from './backends/local.js';
 import { spritesBackend } from './backends/sprites.js';
 import { dockerBackend } from './backends/docker.js';
@@ -114,6 +115,7 @@ app.delete('/api/bots/:id', wrap(async (req, res) => { await crew.deleteBot(req.
 app.get('/api/bots/:id/messages', (req, res) => (store.bot(req.params.id) ? res.json(store.messages(req.params.id)) : res.status(404).json({ error: 'No such bot' })));
 app.post('/api/bots/:id/messages', wrap(async (req, res) => { crew.send(req.params.id, String(req.body.text || '')); res.json({ ok: true }); }));
 app.post('/api/bots/:id/stop', wrap(async (req, res) => { crew.stop(req.params.id); res.json({ ok: true }); }));
+app.get('/api/activity', (req, res) => res.json(summary(Math.min(30, Math.max(1, Number(req.query.days) || 14)))));
 app.get('/api/room/messages', (_req, res) => res.json(store.messages(ROOM)));
 app.post('/api/room/messages', wrap(async (req, res) => res.json({ ok: true, mentioned: crew.postToRoom(req.body.text) })));
 app.post('/api/bots/:id/rules', wrap(async (req, res) => res.json(await crew.addRule(req.params.id, req.body))));
