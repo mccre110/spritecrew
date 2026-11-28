@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { lazy, Suspense } from 'react';
 import { api } from './api.js';
+import { Routines } from './Routines.jsx';
 
 const Terminal = lazy(() => import('./Terminal.jsx'));
 
@@ -445,6 +446,9 @@ function Thread({ bot, config, messages, onDeleted, onSettings }) {
         </div>
         <div className="tabs" role="tablist" aria-label="View">
           <button role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'on' : ''} onClick={() => setTab('chat')}>Chat</button>
+          <button role="tab" aria-selected={tab === 'routines'} className={tab === 'routines' ? 'on' : ''} onClick={() => setTab('routines')}>
+            Routines{bot.routines?.some((r) => r.enabled) ? ` · ${bot.routines.filter((r) => r.enabled).length}` : ''}
+          </button>
           <button role="tab" aria-selected={tab === 'terminal'} className={tab === 'terminal' ? 'on' : ''} disabled={!ready} onClick={() => { setTab('terminal'); setTermOpened(true); }}>Terminal</button>
         </div>
         <div className="actions">
@@ -460,6 +464,7 @@ function Thread({ bot, config, messages, onDeleted, onSettings }) {
           </Suspense>
         </div>
       )}
+      {tab === 'routines' && <Routines bot={bot} onRan={() => setTab('chat')} />}
       <div className="chat-pane" hidden={tab !== 'chat'}>
       <div className="messages" role="log" aria-live="polite" aria-label={`Conversation with ${bot.name}`}>
         <div className="column">
@@ -505,6 +510,7 @@ function Message({ bot, m, onSettings }) {
   return (
     <div className={`bubble ${m.role}`}>
       {m.role === 'bot' && <div className="who">{bot.name}</div>}
+      {m.routine && <div className="who routine-tag">⏰ Routine: {m.routine.name}</div>}
       <div className="text"><Linkify text={m.text} /></div>
     </div>
   );

@@ -89,10 +89,12 @@ export class Crew extends EventEmitter {
     this.emit('event', { type: 'bot_removed', botId: id });
   }
 
-  send(id, text) {
+  // meta.routine tags a message sent by a schedule, so the thread can show where it came from.
+  send(id, text, meta = {}) {
     const bot = store.bot(id);
     if (!bot) throw new Error('No such bot');
-    this.say(id, { role: 'user', text });
+    if (!String(text).trim()) throw new Error('Message is empty');
+    this.say(id, { role: 'user', text, ...(meta.routine ? { routine: meta.routine } : {}) });
     (this.queue.get(id) || this.queue.set(id, []).get(id)).push(text);
     this.drain(id);
   }

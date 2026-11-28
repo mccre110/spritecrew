@@ -66,3 +66,22 @@ test('creating a bot validates input', async () => {
   const good = await fetch(base + '/api/bots', { method: 'POST', headers: auth, body: JSON.stringify({ name: 'Api Bot', agent: 'mock' }) });
   assert.equal((await good.json()).id, 'api-bot');
 });
+
+test('routines API: create, validate, run now, delete', async () => {
+  await fetch(base + '/api/bots', { method: 'POST', headers: auth, body: JSON.stringify({ name: 'Routine Bot', agent: 'mock' }) });
+  await until(async () => (await (await fetch(base + '/api/bots', { headers: auth })).json()).find((b) => b.id === 'routine-bot')?.status === 'idle');
+  const url = base + '/api/bots/routine-bot/routines';
+  assert.equal((await fetch(url)).status, 401);
+  assert.equal((await fetch(base + '/api/bots/nope/routines', { headers: auth })).status, 404);
+  const bad = await fetch(url, { method: 'POST', headers: auth, body: JSON.stringify({ prompt: 'hi', schedule: { kind: 'daily', time: 'noon' } }) });
+  assert.equal(bad.status, 400);
+  const r = await (await fetch(url, { method: 'POST', headers: auth, body: JSON.stringify({ prompt: 'say hello', schedule: { kind: 'weekdays', time: '09:00', tz: 'America/Los_Angeles' } }) })).json();
+  assert.ok(r.id && r.nextRun > Date.now());
+  const off = await (await fetch(`${url}/${r.id}`, { method: 'PATCH', headers: auth, body: JSON.stringify({ enabled: false }) })).json();
+  assert.equal(off.enabled, false);
+  assert.equal((await fetch(`${url}/${r.id}/run`, { method: 'POST', headers: auth })).status, 200);
+  const msgs = await (await fetch(base + '/api/bots/routine-bot/messages', { headers: auth })).json();
+  assert.equal(msgs.find((m) => m.role === 'user').routine.name, 'say hello');
+  assert.equal((await fetch(`${url}/${r.id}`, { method: 'DELETE', headers: auth })).status, 200);
+  assert.deepEqual(await (await fetch(url, { headers: auth })).json(), []);
+});

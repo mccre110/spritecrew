@@ -236,3 +236,34 @@ test('connector catalog: search, key-with-URL, dashboard-only and managed option
   await dlg.getByRole('button', { name: /Let Fly manage it/ }).click();
   await expect(dlg).toContainText('OpenRouter is connected');
 });
+
+test('routines: schedule one, see when it runs next, run it now', async ({ page }) => {
+  const name = uniq('Herald');
+  await hire(page, name);
+  await page.getByRole('tab', { name: /^Routines/ }).click();
+  await expect(page.getByText('No routines yet.')).toBeVisible();
+  const form = page.getByRole('form', { name: 'New routine' });
+  await form.getByLabel(`What should ${name} do?`).fill('say good morning');
+  await form.getByLabel(/^Name/).fill('Morning hello');
+  await form.getByLabel('How often').selectOption('weekly');
+  await form.getByLabel('Day', { exact: true }).selectOption('fri');
+  await form.getByLabel('Time', { exact: true }).fill('08:30');
+  await form.getByRole('button', { name: 'Add routine' }).click();
+  const item = page.locator('.routine', { hasText: 'Morning hello' });
+  await expect(item).toContainText('Every Friday at 08:30');
+  await expect(item).toContainText(/Next: Fri/);
+  await expect(page.getByRole('tab', { name: 'Routines · 1' })).toBeVisible();
+
+  await item.getByLabel('Morning hello enabled').click();
+  await expect(item).toContainText('Paused');
+  await expect(page.getByRole('tab', { name: 'Routines', exact: true })).toBeVisible();
+
+  await item.getByRole('button', { name: 'Run now' }).click();
+  await expect(page.locator('.bubble.user').last()).toContainText('Routine: Morning hello');
+  await expect(page.locator('.bubble.bot').last()).toContainText('I got: "say good morning"');
+
+  await page.getByRole('tab', { name: /^Routines/ }).click();
+  page.once('dialog', (d) => d.accept());
+  await page.locator('.routine', { hasText: 'Morning hello' }).getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByText('No routines yet.')).toBeVisible();
+});

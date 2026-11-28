@@ -10,6 +10,7 @@ import { secrets } from './secrets.js';
 import { listTemplates } from './marketplace.js';
 import { buildCatalog, parseAddRequest, FALLBACK_PROVIDERS, DASHBOARD_URL } from './connectors.js';
 import { attachTerminals } from './terminal.js';
+import { Routines } from './routines.js';
 import { localBackend } from './backends/local.js';
 import { spritesBackend } from './backends/sprites.js';
 import { dockerBackend } from './backends/docker.js';
@@ -113,6 +114,11 @@ app.delete('/api/bots/:id', wrap(async (req, res) => { await crew.deleteBot(req.
 app.get('/api/bots/:id/messages', (req, res) => (store.bot(req.params.id) ? res.json(store.messages(req.params.id)) : res.status(404).json({ error: 'No such bot' })));
 app.post('/api/bots/:id/messages', wrap(async (req, res) => { crew.send(req.params.id, String(req.body.text || '')); res.json({ ok: true }); }));
 app.post('/api/bots/:id/stop', wrap(async (req, res) => { crew.stop(req.params.id); res.json({ ok: true }); }));
+app.get('/api/bots/:id/routines', (req, res) => (store.bot(req.params.id) ? res.json(routines.list(req.params.id)) : res.status(404).json({ error: 'No such bot' })));
+app.post('/api/bots/:id/routines', wrap(async (req, res) => res.json(routines.create(req.params.id, req.body))));
+app.patch('/api/bots/:id/routines/:rid', wrap(async (req, res) => res.json(routines.update(req.params.id, req.params.rid, req.body))));
+app.delete('/api/bots/:id/routines/:rid', wrap(async (req, res) => { routines.remove(req.params.id, req.params.rid); res.json({ ok: true }); }));
+app.post('/api/bots/:id/routines/:rid/run', wrap(async (req, res) => { routines.run(req.params.id, req.params.rid, 'manual'); res.json({ ok: true }); }));
 app.post('/api/bots/:id/approvals/:mid', wrap(async (req, res) => {
   await crew.decide(req.params.id, req.params.mid, req.body.decision, req.body.note);
   res.json({ ok: true });
@@ -136,6 +142,9 @@ if (existsSync(web)) {
 
 const port = Number(process.env.PORT || 8787);
 const host = process.env.HOST || '127.0.0.1';
+const routines = new Routines({ crew, store });
+routines.start();
+
 const httpServer = app.listen(port, host, () => {
   console.log(`Spritecrew (${backend.mode} mode) listening on ${host}:${port}`);
   console.log(`Open: http://localhost:${process.env.VITE_PORT || port}/?token=${TOKEN}`);

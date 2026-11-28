@@ -40,6 +40,11 @@ export const api = {
   exportBot: (id) => call(`/api/bots/${id}/export`),
   messages: (id) => call(`/api/bots/${id}/messages`),
   send: (id, text) => post(`/api/bots/${id}/messages`, { text }),
+  routines: (id) => call(`/api/bots/${id}/routines`),
+  addRoutine: (id, r) => post(`/api/bots/${id}/routines`, r),
+  updateRoutine: (id, rid, patch) => call(`/api/bots/${id}/routines/${rid}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  deleteRoutine: (id, rid) => call(`/api/bots/${id}/routines/${rid}`, { method: 'DELETE' }),
+  runRoutine: (id, rid) => post(`/api/bots/${id}/routines/${rid}/run`),
   stop: (id) => post(`/api/bots/${id}/stop`),
   decide: (id, mid, decision, note) => post(`/api/bots/${id}/approvals/${mid}`, { decision, note }),
   // onOpen fires on every (re)connect so the app can resync anything it missed.
