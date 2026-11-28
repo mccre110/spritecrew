@@ -1,0 +1,69 @@
+// Deploy Spritecrew itself to a "home" Sprite, so the whole crew lives on Fly:
+// the server runs as a Sprites service with its own URL, and your laptop is just a client.
+//
+//   npm run deploy -w server            # create/update crew-home and print the link
+//   npm run deploy -w server -- --public  # make the URL reachable without Fly login (the crew token still guards it)
+import { SpritesClient } from '@fly/sprites';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const token = process.env.SPRITES_TOKEN;
+if (!token) { console.error('Set SPRITES_TOKEN in .env first.'); process.exit(1); }
+const NAME = process.env.HOME_SPRITE || 'crew-home';
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const DIR = '/home/sprite/spritecrew';
+const PORT = '8080';
+
+const client = new SpritesClient(token, { timeout: 120_000 });
+const step = (s) => console.log(`\n▸ ${s}`);
+
+step(`Home Sprite ${NAME}`);
+let sprite;
+try { sprite = await client.getSprite(NAME); console.log('  exists'); }
+catch { sprite = await client.createSprite(NAME, { labels: ['crew-home'], waitForCapacity: true }); console.log('  created'); }
+
+step('Uploading the app (tracked files only)');
+const files = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean);
+const fs = sprite.filesystem();
+for (const d of new Set(files.map((f) => dirname(`${DIR}/${f}`)))) await fs.mkdir(d, { recursive: true });
+for (const f of files) {
+  await fs.writeFile(`${DIR}/${f}`, readFileSync(join(ROOT, f)), f.startsWith('bot/') ? { mode: 0o755 } : undefined);
+}
+console.log(`  ${files.length} files`);
+
+step('Installing and building on the Sprite');
+const sh = async (cmd) => {
+  const r = await sprite.execFile('bash', ['-lc', cmd], { maxBuffer: 32 * 1024 * 1024 }).catch((e) => e);
+  if (r.exitCode) { console.error(String(r.stdout).slice(-2000), String(r.stderr).slice(-2000)); throw new Error(`failed: ${cmd}`); }
+  return String(r.stdout).trim();
+};
+const nodeV = await sh('node -v');
+console.log(`  node ${nodeV}`);
+if (Number(nodeV.replace(/^v/, '').split('.')[0]) < 24) console.warn('  ⚠ The Sprites SDK wants Node 24+. If startup fails, install it on the Sprite (e.g. `nvm install 24`).');
+await sh(`cd ${DIR} && npm ci --no-audit --no-fund && npm run build`);
+
+step('Starting the service');
+let crewToken;
+try { crewToken = (await sh(`cat ${DIR}/data/.token 2>/dev/null || true`)) || null; } catch { crewToken = null; }
+crewToken ||= process.env.CREW_AUTH_TOKEN || randomBytes(18).toString('base64url');
+const env = {
+  SPRITES_TOKEN: token, CREW_MODE: 'sprites', HOST: '0.0.0.0', PORT, CREW_AUTH_TOKEN: crewToken,
+  CREW_DATA: `${DIR}/data`, DESK_SPRITE: process.env.DESK_SPRITE || 'crew-desk',
+  ...(process.env.CREW_REGISTRY_URLS ? { CREW_REGISTRY_URLS: process.env.CREW_REGISTRY_URLS } : {}),
+};
+await sh(`mkdir -p ${DIR}/data && printf %s '${crewToken}' > ${DIR}/data/.token && chmod 600 ${DIR}/data/.token`);
+await sprite.deleteService('spritecrew').catch(() => {});
+const logs = await sprite.createService('spritecrew', { cmd: 'node', args: ['server/src/index.js'], dir: DIR, env, httpPort: Number(PORT) }, '20s');
+await logs.processAll((e) => { if (e?.data) process.stdout.write(`  ${String(e.data).trim()}\n`); }).catch(() => {});
+
+if (process.argv.includes('--public')) {
+  await sprite.updateURLSettings({ auth: 'public' });
+  console.log('  URL is public; the crew token still protects every API call.');
+}
+const info = await client.getSprite(NAME);
+step('Done');
+console.log(`  Open: ${info.url}/?token=${crewToken}`);
+console.log('  Keep this link private. It is the key to approving your bots\' actions.');

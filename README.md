@@ -47,6 +47,10 @@ The server prints a link like `http://localhost:5173/?token=...`. Open it once; 
 3. `npm run setup -w server -- --lock` creates the `crew-desk` Sprite and limits both Connectors to it.
 4. For Claude Code bots, either `sprite console crew-<name>` once and run `claude` to log in, or list `ANTHROPIC_API_KEY` in `AGENT_ENV_PASSTHROUGH`.
 
+### Run the whole crew on Fly
+
+`npm run deploy -w server` puts Spritecrew itself on a "home" Sprite (`crew-home`) as a Sprites service with its own URL. The server, the approval queue and every bot then live on Fly, and your laptop (or phone) is just a browser. Add `-- --public` to open the URL beyond your Fly org; the crew token still guards every API call. The script prints the link to open.
+
 ## Security model
 
 - Bots hold no GitHub/Slack credentials. In real mode, `npm run setup -- --lock` restricts the Connectors to the desk Sprite, so a bot Sprite can't call the gateway even if it tries.

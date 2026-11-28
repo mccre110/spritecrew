@@ -11,7 +11,8 @@
     "start": "node --env-file-if-exists=../.env src/index.js",
     "setup": "node --env-file-if-exists=../.env src/setup.js",
     "test": "node --test test/*.test.js",
-    "dev:docker": "CREW_MODE=docker VITE_PORT=5173 node --env-file-if-exists=../.env --watch src/index.js"
+    "dev:docker": "CREW_MODE=docker VITE_PORT=5173 node --env-file-if-exists=../.env --watch src/index.js",
+    "deploy": "node --env-file-if-exists=../.env src/deploy.js"
   },
   "dependencies": {
     "@fly/sprites": "^0.2.5",
