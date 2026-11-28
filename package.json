@@ -1,0 +1,23 @@
+{
+  "name": "spritecrew",
+  "private": true,
+  "version": "0.1.0",
+  "description": "An open alternative to Grok Bot: a crew of always-on agents, each living on its own Fly.io Sprite.",
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,web -c blue,magenta \"npm run dev -w server\" \"npm run dev -w web\"",
+    "dev:mock": "concurrently -n server,web -c blue,magenta \"npm run dev:mock -w server\" \"npm run dev -w web\"",
+    "build": "npm run build -w web",
+    "start": "npm start -w server",
+    "dev:docker": "concurrently -n server,web -c blue,magenta \"npm run dev:docker -w server\" \"npm run dev -w web\"",
+    "test": "npm test -w server",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "concurrently": "^9.1.0"
+  }
+}

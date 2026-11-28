@@ -1,0 +1,178 @@
+// The crew: creates bots, runs one agent turn at a time per bot, and brokers
+// every outside-world request through the human approval queue.
+import { EventEmitter } from 'node:events';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
+import { store } from './store.js';
+import { AGENTS, parseLine } from './agents.js';
+
+const BOT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'bot');
+const asset = (f) => readFileSync(join(BOT_DIR, f), 'utf8');
+const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'bot';
+const now = () => new Date().toISOString();
+
+export class Crew extends EventEmitter {
+  constructor(backend) {
+    super();
+    this.backend = backend;
+    this.running = new Map(); // botId -> { proc, poll }
+    this.queue = new Map();   // botId -> [text]
+    this.seen = new Map();    // botId -> Set(requestId)
+  }
+
+  emitBot(bot) { this.emit('event', { type: 'bot', bot }); }
+  say(botId, m) {
+    const msg = store.addMessage(botId, { id: randomUUID(), ts: now(), ...m });
+    this.emit('event', { type: 'message', botId, message: msg });
+    return msg;
+  }
+  patch(botId, mid, p) {
+    const msg = store.updateMessage(botId, mid, p);
+    if (msg) this.emit('event', { type: 'message', botId, message: msg });
+  }
+  setStatus(id, status) { this.emitBot(store.updateBot(id, { status })); }
+
+  async createBot({ name, role, agent = 'claude', setup, template, starters }) {
+    if (!AGENTS[agent]) throw new Error(`Unknown agent "${agent}"`);
+    let id = slug(name);
+    while (store.bot(id)) id = `${slug(name)}-${Math.random().toString(36).slice(2, 5)}`;
+    const bot = store.addBot({ id, name, role, agent, setup, template, starters, status: 'provisioning', turns: 0, created: now() });
+    this.emitBot(bot);
+    this.provision(bot).catch((e) => {
+      this.say(id, { role: 'system', text: `Could not set up this bot's Sprite: ${e.message}` });
+      this.setStatus(id, 'error');
+    });
+    return bot;
+  }
+
+  async provision(bot) {
+    this.say(bot.id, { role: 'system', text: this.backend.mode === 'sprites' ? `Creating Sprite crew-${bot.id}...` : 'Creating local stand-in Sprite...' });
+    const { spriteName, home } = await this.backend.createBot(bot);
+    Object.assign(bot, store.updateBot(bot.id, { spriteName, home }));
+    const providers = (await this.backend.connectors()).map((c) => c.provider);
+    const roleDoc = asset('ROLE_TEMPLATE.md')
+      .replaceAll('{{name}}', bot.name)
+      .replaceAll('{{role}}', bot.role || 'A helpful generalist teammate.')
+      .replaceAll('{{providers}}', [...new Set(providers)].join(', ') || 'none yet');
+    for (const f of ['CLAUDE.md', 'AGENTS.md', 'GEMINI.md']) await this.backend.writeFile(bot, `work/${f}`, roleDoc);
+    await this.backend.writeFile(bot, '.crew/bin/sbot', asset('sbot'), 0o755);
+    await this.backend.writeFile(bot, '.crew/mock-agent.mjs', asset('mock-agent.mjs'), 0o755);
+    if (bot.setup) {
+      this.say(bot.id, { role: 'tool', text: '$ ' + bot.setup });
+      const p = this.backend.spawnTurn(bot, bot.setup);
+      const out = [];
+      p.onLine((l) => out.push(l));
+      if ((await p.wait()) !== 0) this.say(bot.id, { role: 'system', text: `Setup script failed:\n${out.join('\n').slice(-1500)}` });
+    }
+    this.say(bot.id, { role: 'system', text: `${bot.name} is ready on ${spriteName}, running ${AGENTS[bot.agent].label}.` });
+    this.setStatus(bot.id, 'idle');
+    this.drain(bot.id);
+  }
+
+  async deleteBot(id) {
+    const bot = store.bot(id);
+    if (!bot) return;
+    this.stop(id);
+    await this.backend.deleteBot(bot);
+    store.removeBot(id);
+    this.emit('event', { type: 'bot_removed', botId: id });
+  }
+
+  send(id, text) {
+    const bot = store.bot(id);
+    if (!bot) throw new Error('No such bot');
+    this.say(id, { role: 'user', text });
+    (this.queue.get(id) || this.queue.set(id, []).get(id)).push(text);
+    this.drain(id);
+  }
+
+  stop(id) {
+    const r = this.running.get(id);
+    if (r) { r.proc.kill(); this.say(id, { role: 'system', text: 'Stopped.' }); }
+  }
+
+  drain(id) {
+    const bot = store.bot(id);
+    const q = this.queue.get(id);
+    if (!bot || bot.status !== 'idle' || this.running.has(id) || !q?.length) return;
+    const text = q.splice(0).join('\n\n');
+    this.runTurn(bot, text).catch((e) => this.say(id, { role: 'system', text: `Turn failed: ${e.message}` }))
+      .finally(() => { this.running.delete(id); this.setStatus(id, 'idle'); this.drain(id); });
+  }
+
+  async runTurn(bot, text) {
+    this.setStatus(bot.id, 'working');
+    await this.backend.writeFile(bot, '.crew/prompt.txt', text);
+    const env = {};
+    for (const k of (process.env.AGENT_ENV_PASSTHROUGH || '').split(',').map((s) => s.trim()).filter(Boolean)) {
+      if (process.env[k]) env[k] = process.env[k];
+    }
+    const proc = this.backend.spawnTurn(bot, AGENTS[bot.agent].cmd(bot), env);
+    const poll = setInterval(() => this.checkOutbox(bot).catch(() => {}), 1000);
+    this.running.set(bot.id, { proc, poll });
+
+    let raw = [];
+    let replied = false;
+    proc.onLine((line, stream) => {
+      for (const ev of parseLine(line)) {
+        if (ev.kind === 'text') { replied = true; this.say(bot.id, { role: 'bot', text: ev.text }); }
+        else if (ev.kind === 'tool') this.say(bot.id, { role: 'tool', text: ev.text });
+        else if (ev.kind === 'done' && ev.error) this.say(bot.id, { role: 'system', text: `Agent error: ${ev.text}` });
+        else if (ev.kind === 'raw' && stream !== 'stderr') raw.push(ev.text);
+        else if (ev.kind === 'raw' && stream === 'stderr') raw.push(ev.text);
+      }
+    });
+    const code = await proc.wait();
+    clearInterval(poll);
+    await this.checkOutbox(bot).catch(() => {});
+    if (!replied && raw.length) this.say(bot.id, { role: code === 0 ? 'bot' : 'system', text: raw.join('\n').slice(-4000) });
+    else if (!replied && code !== 0) this.say(bot.id, { role: 'system', text: `Agent exited with code ${code}.` });
+    store.updateBot(bot.id, { turns: (bot.turns || 0) + 1 });
+  }
+
+  // sbot drops requests into ~/.crew/outbox. Reads run immediately; writes wait for a human.
+  async checkOutbox(bot) {
+    const seen = this.seen.get(bot.id) || this.seen.set(bot.id, new Set()).get(bot.id);
+    for (const f of await this.backend.listDir(bot, '.crew/outbox')) {
+      if (!f.endsWith('.json') || seen.has(f)) continue;
+      seen.add(f);
+      const req = JSON.parse(await this.backend.readFile(bot, `.crew/outbox/${f}`));
+      if (req.method === 'GET') {
+        const msg = this.say(bot.id, { role: 'approval', request: req, state: 'auto', text: `Read ${req.provider} ${req.path}` });
+        await this.execute(bot, req, msg.id);
+      } else {
+        this.say(bot.id, { role: 'approval', request: req, state: 'pending', text: req.why || `${req.method} ${req.provider} ${req.path}` });
+        this.setStatus(bot.id, 'waiting');
+      }
+    }
+  }
+
+  async decide(botId, mid, decision, note = '') {
+    const bot = store.bot(botId);
+    const msg = store.messages(botId).find((m) => m.id === mid);
+    if (!bot || !msg || msg.role !== 'approval' || msg.state !== 'pending') throw new Error('Nothing to decide');
+    if (decision === 'approve') {
+      this.patch(botId, mid, { state: 'approved', decidedAt: now() });
+      await this.execute(bot, msg.request, mid);
+    } else {
+      this.patch(botId, mid, { state: 'denied', note, decidedAt: now() });
+      await this.answer(bot, msg.request, { status: 'denied', note });
+    }
+    if (!store.messages(botId).some((m) => m.role === 'approval' && m.state === 'pending') && this.running.has(botId)) this.setStatus(botId, 'working');
+  }
+
+  async execute(bot, req, mid) {
+    try {
+      const res = await this.backend.runOnDesk(req);
+      this.patch(bot.id, mid, { result: { http_status: res.http_status, preview: res.response.slice(0, 600) } });
+      await this.answer(bot, req, { status: 'done', ...res });
+    } catch (e) {
+      this.patch(bot.id, mid, { result: { error: e.message } });
+      await this.answer(bot, req, { status: 'error', error: e.message });
+    }
+  }
+
+  answer(bot, req, res) { return this.backend.writeFile(bot, `.crew/inbox/${req.id}.json`, JSON.stringify(res)); }
+}

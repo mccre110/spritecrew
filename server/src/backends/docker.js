@@ -1,0 +1,68 @@
+// Docker backend: each bot is a long-lived container standing in for a Sprite.
+// Real process isolation and a real Linux box per bot, no Fly account needed.
+// Uses the docker CLI, so DOCKER_HOST / contexts work as usual.
+// The Connector gateway only exists on Fly, so approved requests get the same
+// canned responses as local mode.
+import { spawn, execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { localBackend, wrapChild } from './local.js';
+
+const run = promisify(execFile);
+const IMAGE = process.env.CREW_DOCKER_IMAGE || 'spritecrew-sprite:latest';
+const HOME = '/home/sprite';
+const CONTEXT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'docker');
+const q = (s) => `'${String(s).replaceAll("'", `'\\''`)}'`;
+
+export function dockerBackend() {
+  const name = (bot) => `crew-${bot.id}`;
+  const sh = async (bot, script, input) => {
+    const p = spawn('docker', ['exec', '-i', name(bot), 'bash', '-c', script]);
+    let out = '', err = '';
+    p.stdout.on('data', (d) => (out += d));
+    p.stderr.on('data', (d) => (err += d));
+    p.stdin.end(input ?? '');
+    const code = await new Promise((r) => p.on('close', r));
+    if (code !== 0) throw new Error(`docker exec failed (${code}): ${err.trim()}`);
+    return out;
+  };
+
+  return {
+    mode: 'docker',
+    async init() {
+      await run('docker', ['version', '--format', '{{.Server.Version}}']).catch(() => {
+        throw new Error('CREW_MODE=docker but no Docker daemon is reachable. Start Docker or set DOCKER_HOST.');
+      });
+      const have = await run('docker', ['image', 'inspect', IMAGE]).then(() => true, () => false);
+      if (!have) {
+        console.log(`Building ${IMAGE} from docker/Dockerfile (first run only)...`);
+        await run('docker', ['build', '-t', IMAGE, CONTEXT], { maxBuffer: 64 * 1024 * 1024 });
+      }
+    },
+    connectors: localBackend().connectors,
+    async createBot(bot) {
+      await run('docker', ['rm', '-f', name(bot)]).catch(() => {});
+      await run('docker', ['run', '-d', '--name', name(bot), '--label', 'spritecrew=bot', '--hostname', name(bot), IMAGE]);
+      await sh(bot, 'mkdir -p ~/work ~/.crew/bin ~/.crew/outbox ~/.crew/inbox');
+      return { spriteName: `docker:${name(bot)}`, home: HOME };
+    },
+    async writeFile(bot, rel, content, mode) {
+      const p = `${HOME}/${rel}`;
+      await sh(bot, `mkdir -p "$(dirname ${q(p)})" && cat > ${q(p)}${mode ? ` && chmod ${mode.toString(8)} ${q(p)}` : ''}`, content);
+    },
+    readFile: (bot, rel) => sh(bot, `cat ${q(`${HOME}/${rel}`)}`),
+    async listDir(bot, rel) {
+      const out = await sh(bot, `ls -1 ${q(`${HOME}/${rel}`)} 2>/dev/null || true`);
+      return out.split('\n').filter(Boolean);
+    },
+    removeFile: (bot, rel) => sh(bot, `rm -f ${q(`${HOME}/${rel}`)}`),
+    spawnTurn(bot, cmd, env = {}) {
+      const envArgs = Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]);
+      return wrapChild(spawn('docker', ['exec', '-i', ...envArgs, '-w', `${HOME}/work`, name(bot), 'bash', '-lc',
+        `export PATH="$HOME/.crew/bin:$PATH"; ${cmd}`], { stdio: ['ignore', 'pipe', 'pipe'] }));
+    },
+    runOnDesk: localBackend().runOnDesk,
+    async deleteBot(bot) { await run('docker', ['rm', '-f', name(bot)]).catch(() => {}); },
+  };
+}

@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""sbot: the only way a crew bot touches the outside world.
+
+Usage:
+  sbot <provider> <METHOD> <path> [json-body | -] [--why "reason shown to the human"]
+
+  sbot github GET /repos/OWNER/REPO/issues
+  sbot github POST /repos/OWNER/REPO/issues '{"title":"Bug","body":"..."}' --why "File the bug you asked about"
+  sbot slack_bot POST /chat.postMessage '{"channel":"#general","text":"hi"}'
+
+The bot holds no credentials and cannot reach the Connector gateway itself.
+sbot drops the request in ~/.crew/outbox; the Spritecrew app picks it up,
+asks the human (for anything that is not a read), and runs it from the
+approval-desk Sprite, where the Connector injects the real token.
+"""
+import json, os, sys, time, uuid
+
+def main():
+    args = sys.argv[1:]
+    why = ""
+    if "--why" in args:
+        i = args.index("--why")
+        why = args[i + 1] if i + 1 < len(args) else ""
+        args = args[:i] + args[i + 2:]
+    if len(args) < 3 or args[0] in ("-h", "--help"):
+        print(__doc__)
+        sys.exit(2)
+    provider, method, path = args[0], args[1].upper(), args[2]
+    body = args[3] if len(args) > 3 else ""
+    if body == "-":
+        body = sys.stdin.read()
+    if body:
+        try:
+            json.loads(body)
+        except ValueError as e:
+            print(f"sbot: body is not valid JSON: {e}", file=sys.stderr)
+            sys.exit(2)
+    if not path.startswith("/"):
+        path = "/" + path
+
+    root = os.environ.get("CREW_DIR", os.path.expanduser("~/.crew"))
+    outbox, inbox = os.path.join(root, "outbox"), os.path.join(root, "inbox")
+    os.makedirs(outbox, exist_ok=True)
+    os.makedirs(inbox, exist_ok=True)
+
+    rid = time.strftime("%Y%m%d%H%M%S") + "-" + uuid.uuid4().hex[:6]
+    req = {"id": rid, "provider": provider, "method": method, "path": path,
+           "body": body, "why": why, "created": int(time.time())}
+    tmp = os.path.join(outbox, rid + ".tmp")
+    with open(tmp, "w") as f:
+        json.dump(req, f)
+    os.rename(tmp, os.path.join(outbox, rid + ".json"))
+
+    if method != "GET":
+        print(f"sbot: waiting for the human to approve {method} {provider}{path} ...", file=sys.stderr)
+    answer = os.path.join(inbox, rid + ".json")
+    deadline = time.time() + float(os.environ.get("SBOT_TIMEOUT", "1800"))
+    while not os.path.exists(answer):
+        if time.time() > deadline:
+            print("sbot: timed out waiting for approval; treat as denied", file=sys.stderr)
+            sys.exit(4)
+        time.sleep(0.5)
+    with open(answer) as f:
+        res = json.load(f)
+
+    if res.get("status") == "denied":
+        note = res.get("note") or "no reason given"
+        print(f"DENIED by the human: {note}. Do not retry this action unless they ask.")
+        sys.exit(3)
+    if res.get("status") == "error":
+        print(f"sbot error: {res.get('error')}", file=sys.stderr)
+        sys.exit(5)
+    code = int(res.get("http_status") or 0)
+    print(res.get("response", ""))
+    print(f"[sbot] HTTP {code}", file=sys.stderr)
+    sys.exit(0 if 200 <= code < 300 else 1)
+
+if __name__ == "__main__":
+    main()

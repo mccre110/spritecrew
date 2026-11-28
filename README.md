@@ -1,0 +1,63 @@
+# Spritecrew
+
+**An open alternative to Grok Bot: a crew of always-on AI teammates, each living on its own [Fly.io Sprite](https://fly.io/sprites/).**
+
+You "hire" a teammate, give it a role, and message it like a coworker. Each teammate is a real Linux computer (a Sprite) running the coding agent you already pay for (Claude Code, Codex or Gemini CLI). It can clone repos, run code and keep files between messages. When it wants to touch the outside world (open a GitHub issue, post to Slack) it **stops and asks you first**.
+
+Built for [Fly.io Hacksgiving 2026](https://fly.io/hacksgiving/).
+
+## Why it's different
+
+- **Your agents never hold your keys.** Bots call GitHub and Slack through [Sprites Connectors](https://docs.fly.io/sprites/concepts/connectors). The Sprite sends no token; the Connector adds it on the way to the provider. Spritecrew goes one step further: the Connectors only trust a separate *approval desk* Sprite, so a bot can't reach them at all except through you.
+- **Bring your own model.** Each teammate runs a CLI agent that ships on Sprites. Log in once on the Sprite with your existing subscription, or pass a key.
+- **Open source, open marketplace.** Teammates are plain JSON templates (`marketplace/`). Share yours with a PR or host a registry.
+
+## How it works
+
+```
+ you ── chat UI (React) ── Spritecrew server ──┬── Sprite "crew-octo"   (Claude Code + role prompt)
+                                              ├── Sprite "crew-herald" (Codex + role prompt)
+                                              └── Sprite "crew-desk"   ── Connector gateway ── GitHub / Slack
+```
+
+1. **Teammate = Sprite.** Creating a bot creates a Sprite, writes its role into `~/work/CLAUDE.md` / `AGENTS.md` / `GEMINI.md`, and installs `sbot`.
+2. **Turn loop.** Each message you send becomes one agent run (`claude -p ... --continue`) in `~/work`. Output streams back into the thread.
+3. **`sbot` is the only door out.** `sbot github POST /repos/o/r/issues '{...}' --why "..."` drops a request in `~/.crew/outbox` and waits.
+4. **Approvals.** The server sees the request. Reads (`GET`) run immediately; anything else shows an approval card. On **Approve**, the request runs from the desk Sprite through the Connector and the response goes back to the waiting `sbot`. On **Deny**, the bot gets your reason.
+
+## Run it
+
+Needs Node 24+ (the Sprites SDK requires it).
+
+```bash
+npm install
+cp .env.example .env
+
+npm run dev:mock     # no accounts: bots are local folders, mock agent, canned GitHub/Slack replies
+npm run dev:docker   # each bot is a Docker container that mimics a Sprite
+npm run dev          # real mode: set SPRITES_TOKEN in .env
+```
+
+Open http://localhost:5173.
+
+### Real mode setup
+
+1. Create a Sprites token at sprites.dev/account (or `sprite org auth`) and put it in `.env` as `SPRITES_TOKEN`.
+2. In the Sprites dashboard, add the **GitHub** and **Slack** Connectors.
+3. `npm run setup -w server -- --lock` creates the `crew-desk` Sprite and limits both Connectors to it.
+4. For Claude Code bots, either `sprite console crew-<name>` once and run `claude` to log in, or list `ANTHROPIC_API_KEY` in `AGENT_ENV_PASSTHROUGH`.
+
+## Tests
+
+```bash
+npm test                                         # server unit + integration tests (Docker test skips without a daemon)
+npx playwright install chromium && npm run test:e2e   # browser e2e against local mode
+```
+
+## Next steps (not built yet)
+
+- **Memory.** A per-bot `~/work/MEMORY.md` the agent maintains, plus Sprite checkpoints to roll a bot back.
+- **Routines.** Scheduled turns ("every weekday at 9, post the standup"), using Sprite services so they run with the laptop closed.
+- **Phone access.** Slack as a second chat surface: message a bot from anywhere.
+- **Desktop app.** Wrap the web UI in Electron.
+- **Finer approvals.** Per-bot allow rules ("Herald may always post to #standup").

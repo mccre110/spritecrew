@@ -1,0 +1,110 @@
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { freshDataDir, until } from './helpers.js';
+
+let Crew, localBackend, store;
+before(async () => {
+  freshDataDir();
+  ({ Crew } = await import('../src/crew.js'));
+  ({ localBackend } = await import('../src/backends/local.js'));
+  ({ store } = await import('../src/store.js'));
+});
+
+async function readyBot(crew, name) {
+  const bot = await crew.createBot({ name, role: 'Test role', agent: 'mock' });
+  await until(() => store.bot(bot.id).status === 'idle');
+  return bot;
+}
+const msgs = (id) => store.messages(id);
+const pending = (id) => msgs(id).find((m) => m.role === 'approval' && m.state === 'pending');
+
+test('provisioning writes role docs and sbot into the bot home', async () => {
+  const backend = localBackend();
+  const crew = new Crew(backend);
+  const bot = await readyBot(crew, 'Docs Bot');
+  const role = await backend.readFile(store.bot(bot.id), 'work/CLAUDE.md');
+  assert.match(role, /You are Docs Bot/);
+  assert.match(role, /Test role/);
+  assert.match(role, /github, slack_bot/);
+  assert.equal(await backend.readFile(store.bot(bot.id), 'work/AGENTS.md'), role);
+  assert.match(await backend.readFile(store.bot(bot.id), '.crew/bin/sbot'), /sbot: the only way/);
+});
+
+test('reads run without approval; writes pause until approved', async () => {
+  const crew = new Crew(localBackend());
+  const bot = await readyBot(crew, 'Approver');
+  crew.send(bot.id, 'file an issue on acme/web');
+  const p = await until(() => pending(bot.id));
+  assert.equal(store.bot(bot.id).status, 'waiting');
+  assert.equal(p.request.method, 'POST');
+  assert.equal(p.request.path, '/repos/acme/web/issues');
+  assert.ok(msgs(bot.id).some((m) => m.role === 'approval' && m.state === 'auto' && m.result?.http_status === 200));
+  // Nothing has been executed for the write yet.
+  assert.equal(p.result, undefined);
+
+  await crew.decide(bot.id, p.id, 'approve');
+  await until(() => store.bot(bot.id).status === 'idle');
+  const after = msgs(bot.id).find((m) => m.id === p.id);
+  assert.equal(after.state, 'approved');
+  assert.equal(after.result.http_status, 201);
+  assert.ok(msgs(bot.id).some((m) => m.role === 'bot' && m.text.startsWith('Filed it')));
+  assert.equal(store.bot(bot.id).turns, 1);
+});
+
+test('deny passes the reason back to the agent', async () => {
+  const crew = new Crew(localBackend());
+  const bot = await readyBot(crew, 'Denied');
+  crew.send(bot.id, 'post to slack');
+  const p = await until(() => pending(bot.id));
+  await crew.decide(bot.id, p.id, 'deny', 'not today');
+  await until(() => store.bot(bot.id).status === 'idle');
+  assert.equal(msgs(bot.id).find((m) => m.id === p.id).state, 'denied');
+  assert.ok(msgs(bot.id).some((m) => m.role === 'bot' && /DENIED.*not today/.test(m.text)));
+});
+
+test('cannot decide twice or decide a non-approval', async () => {
+  const crew = new Crew(localBackend());
+  const bot = await readyBot(crew, 'Twice');
+  crew.send(bot.id, 'post to slack');
+  const p = await until(() => pending(bot.id));
+  await crew.decide(bot.id, p.id, 'approve');
+  await assert.rejects(crew.decide(bot.id, p.id, 'deny'), /Nothing to decide/);
+  const userMsg = msgs(bot.id).find((m) => m.role === 'user');
+  await assert.rejects(crew.decide(bot.id, userMsg.id, 'approve'), /Nothing to decide/);
+  await until(() => store.bot(bot.id).status === 'idle');
+});
+
+test('messages sent while busy are queued into the next turn', async () => {
+  const crew = new Crew(localBackend());
+  const bot = await readyBot(crew, 'Queue');
+  crew.send(bot.id, 'hello one');
+  crew.send(bot.id, 'hello two');
+  await until(() => store.bot(bot.id).turns === 2 && store.bot(bot.id).status === 'idle');
+  const replies = msgs(bot.id).filter((m) => m.role === 'bot');
+  assert.match(replies[0].text, /hello one/);
+  assert.match(replies[1].text, /hello two/);
+});
+
+test('duplicate names get unique ids; unknown agent is rejected', async () => {
+  const crew = new Crew(localBackend());
+  const a = await readyBot(crew, 'Same');
+  const b = await readyBot(crew, 'Same');
+  assert.notEqual(a.id, b.id);
+  await assert.rejects(crew.createBot({ name: 'x', agent: 'nope' }), /Unknown agent/);
+});
+
+test('setup script runs on provisioning', async () => {
+  const backend = localBackend();
+  const crew = new Crew(backend);
+  const bot = await crew.createBot({ name: 'Setup', agent: 'mock', setup: 'echo built > ~/work/setup.txt' });
+  await until(() => store.bot(bot.id).status === 'idle');
+  assert.equal((await backend.readFile(store.bot(bot.id), 'work/setup.txt')).trim(), 'built');
+});
+
+test('delete removes the bot and its messages', async () => {
+  const crew = new Crew(localBackend());
+  const bot = await readyBot(crew, 'Gone');
+  await crew.deleteBot(bot.id);
+  assert.equal(store.bot(bot.id), undefined);
+  assert.deepEqual(store.messages(bot.id), []);
+});

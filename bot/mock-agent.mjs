@@ -1,0 +1,36 @@
+#!/usr/bin/env node
+// A stand-in "coding agent" for local mock mode. It speaks the same
+// stream-json lines as `claude -p --output-format stream-json`, and it
+// really calls `sbot`, so the approval flow is exercised end to end.
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+
+const prompt = readFileSync(process.argv[2], 'utf8');
+const emit = (o) => process.stdout.write(JSON.stringify(o) + '\n');
+const say = (text) => emit({ type: 'assistant', message: { content: [{ type: 'text', text }] } });
+const tool = (command) => emit({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: { command } }] } });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const sbot = (args) => {
+  tool('sbot ' + args.map((a) => (/\s|"/.test(a) ? `'${a}'` : a)).join(' '));
+  const r = spawnSync('sbot', args, { encoding: 'utf8' });
+  return { code: r.status, out: (r.stdout || '') + (r.stderr || '') };
+};
+
+await sleep(400);
+const p = prompt.toLowerCase();
+const repo = (prompt.match(/([\w.-]+\/[\w.-]+)/) || [])[1] || 'octocat/hello-world';
+if (p.includes('issue')) {
+  say(`Looking at open issues on ${repo} first.`);
+  sbot(['github', 'GET', `/repos/${repo}/issues?state=open`]);
+  await sleep(300);
+  say('Drafted an issue. Asking you before I file it.');
+  const r = sbot(['github', 'POST', `/repos/${repo}/issues`, JSON.stringify({ title: 'Flaky test in CI', body: 'Filed by a Spritecrew bot.' }), '--why', `Open a new issue on ${repo}`]);
+  say(r.code === 0 ? `Filed it.\n\n${r.out.slice(0, 300)}` : `Didn't file it: ${r.out.trim()}`);
+} else if (p.includes('slack')) {
+  const r = sbot(['slack_bot', 'POST', '/chat.postMessage', JSON.stringify({ channel: '#general', text: 'Hello from a Spritecrew bot' }), '--why', 'Post a hello in #general']);
+  say(r.code === 0 ? 'Posted to #general.' : `Didn't post: ${r.out.trim()}`);
+} else {
+  say(`(mock agent) I got: "${prompt.trim().slice(0, 200)}". Ask me to "file an issue on owner/repo" or "post to slack" to see an approval.`);
+}
+emit({ type: 'result', subtype: 'success', result: 'done' });

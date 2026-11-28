@@ -1,0 +1,54 @@
+// Coding-agent CLIs a bot can run as its brain. Sprites ship with these preinstalled.
+// Each turn: the prompt is written to ~/.crew/prompt.txt, then `cmd` runs in ~/work.
+// The role lives in ~/work/CLAUDE.md, AGENTS.md and GEMINI.md, so every CLI picks it up natively.
+const P = '"$(cat ~/.crew/prompt.txt)"';
+
+export const AGENTS = {
+  claude: {
+    label: 'Claude Code',
+    cmd: ({ turns }) => `claude -p ${P} --output-format stream-json --verbose --dangerously-skip-permissions${turns > 0 ? ' --continue' : ''}`,
+  },
+  codex: {
+    label: 'Codex',
+    cmd: () => `codex exec --json --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox ${P}`,
+  },
+  gemini: {
+    label: 'Gemini CLI',
+    cmd: () => `gemini --yolo -p ${P}`,
+  },
+  mock: {
+    label: 'Mock agent (local demo)',
+    cmd: () => `node ~/.crew/mock-agent.mjs ~/.crew/prompt.txt`,
+  },
+};
+
+// Turn one line of CLI output into chat events: {kind:'text'|'tool', text}
+export function parseLine(line) {
+  const s = line.trim();
+  if (!s) return [];
+  let o;
+  try { o = JSON.parse(s); } catch { return [{ kind: 'raw', text: line }]; }
+
+  // Claude Code stream-json
+  if (o.type === 'assistant' && o.message?.content) {
+    return o.message.content.flatMap((c) => {
+      if (c.type === 'text' && c.text?.trim()) return [{ kind: 'text', text: c.text }];
+      if (c.type === 'tool_use') return [{ kind: 'tool', text: describeTool(c.name, c.input) }];
+      return [];
+    });
+  }
+  if (o.type === 'result') return [{ kind: 'done', text: o.result || '', error: o.is_error }];
+
+  // Codex exec --json
+  if (o.type === 'item.completed' && o.item) {
+    if (o.item.type === 'agent_message') return [{ kind: 'text', text: o.item.text }];
+    if (o.item.type === 'command_execution') return [{ kind: 'tool', text: '$ ' + o.item.command }];
+  }
+  return [];
+}
+
+function describeTool(name, input = {}) {
+  if (name === 'Bash') return '$ ' + input.command;
+  if (input.file_path) return `${name} ${input.file_path}`;
+  return `${name} ${JSON.stringify(input).slice(0, 160)}`;
+}
