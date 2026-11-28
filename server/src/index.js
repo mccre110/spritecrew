@@ -29,7 +29,8 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '256kb' }));
 
-// Every /api call needs the crew token: as a Bearer header, or ?token= for EventSource.
+// Every /api call needs the crew token: in X-Crew-Token (or a Bearer header), or ?token= for EventSource.
+// The web app uses X-Crew-Token because the Sprites URL proxy owns the Authorization header.
 // Bots must never be able to approve their own requests, and on a public URL nobody else should either.
 // Persisted so `--watch` restarts keep your open tab working. Local mode is not a sandbox (use docker mode for that).
 const tokenFile = join(DATA_DIR, '.token');
@@ -38,7 +39,7 @@ const TOKEN = process.env.CREW_AUTH_TOKEN || (existsSync(tokenFile) ? readFileSy
 const sameToken = (t) => typeof t === 'string' && t.length === TOKEN.length && timingSafeEqual(Buffer.from(t), Buffer.from(TOKEN));
 app.use('/api', (req, res, next) => {
   const header = (req.get('authorization') || '').replace(/^Bearer /, '');
-  if (!sameToken(header) && !sameToken(req.query.token)) return res.status(401).json({ error: 'Missing or wrong crew token. Open the link the server printed.' });
+  if (!sameToken(req.get('x-crew-token')) && !sameToken(header) && !sameToken(req.query.token)) return res.status(401).json({ error: 'Missing or wrong crew token. Open the link the server printed.' });
   const origin = req.get('origin');
   if (origin && req.method !== 'GET' && new URL(origin).host !== req.get('host') && !/^https?:\/\/localhost:5173$/.test(origin)) {
     return res.status(403).json({ error: 'Cross-origin request refused' });

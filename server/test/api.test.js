@@ -29,6 +29,9 @@ test('every API route needs the token', async () => {
   }
   assert.equal((await fetch(base + '/api/bots', { headers: { Authorization: 'Bearer wrong-token-xxxxxxxxxxx' } })).status, 401);
   assert.equal((await fetch(base + '/api/bots', { headers: auth })).status, 200);
+  // The web app sends X-Crew-Token, since the Sprites URL proxy owns Authorization.
+  assert.equal((await fetch(base + '/api/bots', { headers: { 'X-Crew-Token': TOKEN } })).status, 200);
+  assert.equal((await fetch(base + '/api/bots', { headers: { 'X-Crew-Token': 'wrong-token-xxxxxxxxxxx' } })).status, 401);
   assert.equal((await fetch(base + `/api/config?token=${TOKEN}`)).status, 200);
 });
 

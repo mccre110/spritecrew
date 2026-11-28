@@ -12,7 +12,7 @@ export class ApiError extends Error {
 }
 
 async function call(url, init = {}) {
-  const r = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token()}`, ...init.headers } });
+  const r = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', 'X-Crew-Token': token(), ...init.headers } });
   const b = await r.json().catch(() => ({}));
   if (!r.ok) throw new ApiError(b.error || r.statusText, r.status);
   return b;
