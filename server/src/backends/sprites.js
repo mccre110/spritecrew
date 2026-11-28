@@ -155,7 +155,13 @@ export function spritesBackend(token) {
       return { http_status: m ? Number(m[1]) : 0, response: m ? out.slice(0, m.index) : out + String(stderr || '') };
     },
 
-    async deleteBot(bot) { await client.deleteSprite(bot.spriteName).catch(() => {}); },
+    // A bot whose setup failed never got spriteName saved, but its Sprite may exist: use the same name createBot picks.
+    async deleteBot(bot) {
+      const name = bot.spriteName || `crew-${bot.id}`;
+      await retry(() => client.deleteSprite(name)).catch((e) => {
+        if (e?.status !== 404 && e?.statusCode !== 404 && !/not.?found|404/i.test(e?.message)) throw new Error(`Could not destroy Sprite ${name}: ${e.message}`);
+      });
+    },
   };
   return backend;
 }
