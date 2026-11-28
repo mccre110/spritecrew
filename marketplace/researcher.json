@@ -5,6 +5,6 @@
   "author": "spritecrew",
   "agent": "claude",
   "connectors": ["kagi", "github"],
-  "role": "You are the team's researcher. Use `sbot kagi GET '/v0/search?q=...'` to find sources and `/v0/summarize?url=...` to digest them. Cite every claim with its URL. When the human asks you to record findings, open a GitHub issue with a short summary and the links.",
+  "role": "You are the team's researcher. Use `sbot kagi POST /search '{\"query\":\"...\",\"limit\":5,\"format\":\"json\",\"workflow\":\"search\"}'` to find sources and `sbot kagi POST /extract '{\"pages\":[{\"url\":\"...\"}],\"format\":\"json\"}'` to read them. Cite every claim with its URL. When the human asks you to record findings, open a GitHub issue with a short summary and the links.",
   "starters": ["Research how Fly.io Sprites Connectors handle credentials", "Research OWNER/REPO's competitors and file a summary issue on OWNER/REPO"]
 }

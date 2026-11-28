@@ -12,8 +12,12 @@ const MAX_BODY = 1024 * 1024;
 const SAFE_READS = {
   github: (p) => true,
   slack_bot: (p) => /^\/[a-z]+(\.[a-z]+)*\.(list|history|info|replies|members)$/i.test(p),
-  // Kagi: search, summarize and enrichment are reads. FastGPT (POST) still asks, since every call is billed.
-  kagi: (p) => /^(\/api)?\/v0\/(search|summarize|enrich\/(web|news))$/.test(p),
+};
+
+// The Sprites Kagi Connector exposes search and page extraction as POSTs
+// (POST /search, POST /extract). Both only read the web, so they run without asking.
+const SAFE_POST_READS = {
+  kagi: (p) => /^\/(search|extract)$/.test(p),
 };
 
 export function validateRequest(raw, filename) {
@@ -44,8 +48,7 @@ export function checkPath(path) {
 }
 
 export function isSafeRead(req) {
-  if (req.method !== 'GET') return false;
-  const rule = SAFE_READS[req.provider];
+  const rule = req.method === 'GET' ? SAFE_READS[req.provider] : req.method === 'POST' ? SAFE_POST_READS[req.provider] : null;
   return !!rule && rule(req.path.split('?')[0]);
 }
 
