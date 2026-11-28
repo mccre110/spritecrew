@@ -44,6 +44,8 @@ export function dockerBackend() {
     refreshConnectors() {},
     addConnector: localBackend().addConnector,
     async lockConnector() {},
+    async lockNew() {},
+    providerCatalog: localBackend().providerCatalog,
     openTerminal(bot, { cols, rows }) {
       return ptyTerminal(['docker', 'exec', '-it', '-e', 'TERM=xterm-256color', '-w', `${HOME}/work`, name(bot), 'bash', '-l'], {}, cols, rows);
     },

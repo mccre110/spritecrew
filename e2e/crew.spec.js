@@ -184,8 +184,16 @@ test('terminal tab gives a live shell on the bot, and chat is still there after'
   await expect(page.locator('.xterm-rows')).toContainText('e2e-42');
 });
 
-test('connectors: add one from the sidebar; no footer copy', async ({ page }) => {
-  await expect(page.locator('.connectors')).not.toContainText('Bots never hold these keys');
+test('connectors: compact sub-menu, add one from it', async ({ page }) => {
+  const toggle = page.getByRole('button', { name: /^Connectors/ });
+  await expect(toggle).toContainText('3 connected');
+  await expect(page.getByRole('dialog', { name: 'Connectors' })).toHaveCount(0); // closed by default: nothing listed in the sidebar
+  await toggle.click();
+  const menu = page.getByRole('dialog', { name: 'Connectors' });
+  await expect(menu).toContainText('GitHub');
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await toggle.click();
   await page.getByRole('button', { name: '+ Add connector' }).click();
   const dlg = page.locator('dialog.modal');
   await expect(page.getByRole('dialog', { name: 'Add a connector' })).toBeVisible();
@@ -201,5 +209,30 @@ test('connectors: add one from the sidebar; no footer copy', async ({ page }) =>
   await dlg.getByRole('button', { name: 'Add API' }).click();
   await expect(dlg).toContainText('Acme is connected');
   await dlg.getByRole('button', { name: 'Done' }).click();
-  await expect(page.locator('.connectors')).toContainText('acme');
+  await expect(toggle).toContainText('4 connected');
+  await toggle.click();
+  await expect(page.getByRole('dialog', { name: 'Connectors' })).toContainText('acme');
+  await page.mouse.click(700, 300); // click away closes it
+  await expect(page.getByRole('dialog', { name: 'Connectors' })).toHaveCount(0);
+});
+
+test('connector catalog: search, key-with-URL, dashboard-only and managed options', async ({ page }) => {
+  await page.getByRole('button', { name: /^Connectors/ }).click();
+  await page.getByRole('button', { name: '+ Add connector' }).click();
+  const dlg = page.locator('dialog.modal');
+  const search = dlg.getByRole('searchbox', { name: 'Search connectors' });
+  await expect(search).toHaveAttribute('placeholder', /Search \d+ connectors/);
+  await search.fill('redis');
+  await expect(dlg.locator('.catalog-item')).toHaveCount(1);
+  await dlg.getByRole('button', { name: /Upstash Redis/ }).click();
+  await expect(dlg.getByLabel('REST URL')).toBeVisible();
+  await dlg.getByRole('button', { name: '← All connectors' }).click();
+  await search.fill('s3');
+  await dlg.getByRole('button', { name: /S3-compatible/ }).click();
+  await expect(dlg.getByRole('link', { name: /Sprites dashboard/ })).toHaveAttribute('href', /^https:\/\/sprites\.dev\//);
+  await dlg.getByRole('button', { name: '← All connectors' }).click();
+  await search.fill('openrouter');
+  await dlg.getByRole('button', { name: /OpenRouter/ }).click();
+  await dlg.getByRole('button', { name: /Let Fly manage it/ }).click();
+  await expect(dlg).toContainText('OpenRouter is connected');
 });
