@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { retry } from './backends/sprites.js';
 
 const token = process.env.SPRITES_TOKEN;
 if (!token) { console.error('Set SPRITES_TOKEN in .env first.'); process.exit(1); }
@@ -28,9 +29,9 @@ catch { sprite = await client.createSprite(NAME, { labels: ['crew-home'], waitFo
 step('Uploading the app (tracked files only)');
 const files = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean);
 const fs = sprite.filesystem();
-for (const d of new Set(files.map((f) => dirname(`${DIR}/${f}`)))) await fs.mkdir(d, { recursive: true });
+for (const d of new Set(files.map((f) => dirname(`${DIR}/${f}`)))) await retry(() => fs.mkdir(d, { recursive: true }));
 for (const f of files) {
-  await fs.writeFile(`${DIR}/${f}`, readFileSync(join(ROOT, f)), f.startsWith('bot/') ? { mode: 0o755 } : undefined);
+  await retry(() => fs.writeFile(`${DIR}/${f}`, readFileSync(join(ROOT, f)), f.startsWith('bot/') ? { mode: 0o755 } : undefined));
 }
 console.log(`  ${files.length} files`);
 

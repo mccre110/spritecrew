@@ -163,7 +163,7 @@ test('delete a teammate selects another one', async ({ page }) => {
 test('Kagi research runs as a read, with no approval card', async ({ page }) => {
   await hire(page, uniq('Scout'));
   await send(page, 'research fly.io sprites connectors');
-  await expect(page.locator('.tool.read')).toContainText('read Kagi /v0/search?q=');
+  await expect(page.locator('.tool.read')).toContainText('read Kagi /search');
   await expect(page.locator('.bubble.bot').last()).toContainText('Here\'s what Kagi found');
   await expect(page.locator('.approval.pending')).toHaveCount(0);
 });

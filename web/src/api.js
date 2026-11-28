@@ -12,7 +12,7 @@ export class ApiError extends Error {
 }
 
 async function call(url, init = {}) {
-  const r = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token()}`, ...init.headers } });
+  const r = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', 'X-Crew-Token': token(), ...init.headers } });
   const b = await r.json().catch(() => ({}));
   if (!r.ok) throw new ApiError(b.error || r.statusText, r.status);
   return b;
@@ -21,6 +21,8 @@ const post = (url, body) => call(url, { method: 'POST', body: JSON.stringify(bod
 
 export const api = {
   config: () => call('/api/config'),
+  settings: () => call('/api/settings'),
+  saveSettings: (keys) => call('/api/settings', { method: 'PUT', body: JSON.stringify({ keys }) }),
   marketplace: () => call('/api/marketplace'),
   bots: () => call('/api/bots'),
   createBot: (b) => post('/api/bots', b),

@@ -10,6 +10,19 @@ const API = process.env.SPRITES_API || 'https://api.sprites.dev';
 export const BOT_LABEL = 'crew-bot';
 export const DESK_LABEL = 'crew-desk';
 
+// The Sprites API sometimes answers "sprite_start_unavailable", a 502/503, or drops
+// the exec WebSocket while a new Sprite is still starting. Those calls are safe to repeat.
+const TRANSIENT = /sprite_start_unavailable|WebSocket error|\b50[23]\b|ECONNRESET|socket hang up|fetch failed/i;
+export async function retry(fn, { tries = 6, delay = 500 } = {}) {
+  for (let i = 1; ; i++) {
+    try { return await fn(); }
+    catch (e) {
+      if (i >= tries || !TRANSIENT.test(`${e?.message} ${e?.code}`)) throw e;
+      await new Promise((r) => setTimeout(r, delay * i));
+    }
+  }
+}
+
 export function spritesBackend(token) {
   const client = new SpritesClient(token, { timeout: 60_000 });
   const deskName = process.env.DESK_SPRITE || 'crew-desk';
@@ -49,20 +62,20 @@ export function spritesBackend(token) {
     async createBot(bot) {
       const spriteName = `crew-${bot.id}`;
       const s = await ensureSprite(spriteName, [BOT_LABEL]);
-      const { stdout } = await s.execFile('bash', ['-lc', 'echo $HOME && mkdir -p ~/work ~/.crew/bin ~/.crew/outbox ~/.crew/inbox']);
+      const { stdout } = await retry(() => s.execFile('bash', ['-lc', 'echo $HOME && mkdir -p ~/work ~/.crew/bin ~/.crew/outbox ~/.crew/inbox']));
       return { spriteName, home: String(stdout).trim().split('\n')[0] };
     },
     async writeFile(bot, rel, content, mode) {
       const fs = sprite(bot).filesystem();
-      await fs.writeFile(abs(bot, rel), content);
-      if (mode) await fs.chmod(abs(bot, rel), mode);
+      await retry(() => fs.writeFile(abs(bot, rel), content));
+      if (mode) await retry(() => fs.chmod(abs(bot, rel), mode));
     },
-    async readFile(bot, rel) { return sprite(bot).filesystem().readFile(abs(bot, rel), 'utf8'); },
+    async readFile(bot, rel) { return retry(() => sprite(bot).filesystem().readFile(abs(bot, rel), 'utf8')); },
     async listDir(bot, rel) {
-      try { return (await sprite(bot).filesystem().readdir(abs(bot, rel))).map((d) => (typeof d === 'string' ? d : d.name)); }
+      try { return (await retry(() => sprite(bot).filesystem().readdir(abs(bot, rel)), { tries: 3 })).map((d) => (typeof d === 'string' ? d : d.name)); }
       catch { return []; }
     },
-    async removeFile(bot, rel) { await sprite(bot).filesystem().rm(abs(bot, rel), { force: true }); },
+    async removeFile(bot, rel) { await retry(() => sprite(bot).filesystem().rm(abs(bot, rel), { force: true })); },
 
     spawnTurn(bot, cmd, env = {}) {
       const c = sprite(bot).spawn('bash', ['-lc', `export PATH="$HOME/.crew/bin:$PATH"; cd ~/work && ${cmd}`], { env });
@@ -88,7 +101,7 @@ export function spritesBackend(token) {
       const args = ['-sS', '-g', '--max-time', '60', '-X', req.method, '-H', 'Content-Type: application/json', '-H', 'Accept: application/json', '-w', '\n__HTTP__%{http_code}', url];
       if (req.body) {
         const tmp = `/tmp/crew-req-${randomUUID()}.json`;
-        await desk.filesystem().writeFile(tmp, req.body);
+        await retry(() => desk.filesystem().writeFile(tmp, req.body));
         args.push('--data-binary', '@' + tmp);
       }
       // curl exits non-zero on network errors: ExecError carries its output. Anything else is a real failure.
@@ -101,7 +114,13 @@ export function spritesBackend(token) {
       return { http_status: m ? Number(m[1]) : 0, response: m ? out.slice(0, m.index) : out + String(stderr || '') };
     },
 
-    async deleteBot(bot) { await client.deleteSprite(bot.spriteName).catch(() => {}); },
+    // A bot whose setup failed never got spriteName saved, but its Sprite may exist: use the same name createBot picks.
+    async deleteBot(bot) {
+      const name = bot.spriteName || `crew-${bot.id}`;
+      await retry(() => client.deleteSprite(name)).catch((e) => {
+        if (e?.status !== 404 && e?.statusCode !== 404 && !/not.?found|404/i.test(e?.message)) throw new Error(`Could not destroy Sprite ${name}: ${e.message}`);
+      });
+    },
   };
   return backend;
 }

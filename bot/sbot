@@ -51,7 +51,7 @@ def main():
         json.dump(req, f)
     os.rename(tmp, os.path.join(outbox, rid + ".json"))
 
-    if method != "GET":
+    if method != "GET" and not (provider == "kagi" and path in ("/search", "/extract")):
         print(f"sbot: waiting for the human to approve {method} {provider}{path} ...", file=sys.stderr)
     answer = os.path.join(inbox, rid + ".json")
     deadline = time.time() + float(os.environ.get("SBOT_TIMEOUT", "1800"))
