@@ -12,6 +12,27 @@ Built for [Fly.io Hacksgiving 2026](https://fly.io/hacksgiving/).
 - **Bring your own model.** Each teammate runs a CLI agent that ships on Sprites. Log in once on the Sprite with your existing subscription, or pass a key.
 - **Open source, open marketplace.** Teammates are plain JSON templates (`marketplace/`): twelve built in, from a PR fixer and a QA tester with its own desktop to a docs writer, a data analyst and a code tutor. A template can set its profile color and turn on a desktop. Share yours with a PR, or host a registry and add it in **Settings › Marketplace**.
 
+## Deploy it
+
+The whole crew runs on Fly: one "home" Sprite hosts the server and approval queue, and every teammate gets its own Sprite. Your laptop or phone is just a browser. You need Node 24+ and a [Sprites](https://sprites.dev) account.
+
+```bash
+git clone https://github.com/mccre110/spritecrew && cd spritecrew
+npm install
+echo "SPRITES_TOKEN=<your token>" > .env   # from sprites.dev/account, or `sprite org auth`
+npm run deploy -w server                   # add `-- --public` to open the URL beyond your Fly org
+```
+
+The script creates the `crew-home` Sprite, uploads the app, builds it, starts it as a Sprites service and prints the link to open (your Sprite's URL plus `?token=...`). Open it and keep it private: the token is what lets you approve your bots' actions. Re-run the same command to update; the link stays the same.
+
+Then, in the app:
+
+1. **Hire a teammate** and pick its agent (Claude Code, Codex or Gemini CLI).
+2. **Sign it in** once: open its **Terminal** tab and run `claude` (or `codex`, `gemini`) to log in with your subscription.
+3. **Add connectors** from **+ Add connector** in the sidebar (GitHub, Slack, Kagi, ...). The approval desk Sprite is created for you, and new connectors are locked to it automatically.
+
+The deploy only ships a clean checkout of `main` that matches `origin/main`, and it needs a direct network connection to the Sprite (see `RELEASING.md`).
+
 ## How it works
 
 ```
@@ -25,9 +46,9 @@ Built for [Fly.io Hacksgiving 2026](https://fly.io/hacksgiving/).
 3. **`sbot` is the only door out.** `sbot github POST /repos/o/r/issues '{...}' --why "..."` drops a request in `~/.crew/outbox` and waits.
 4. **Approvals.** The server sees the request. Reads (`GET`) run immediately; anything else shows an approval card. On **Approve**, the request runs from the desk Sprite through the Connector and the response goes back to the waiting `sbot`. On **Deny**, the bot gets your reason.
 
-## Run it
+## Run it locally
 
-Needs Node 24+ (the Sprites SDK requires it).
+For development, or to try it without any accounts. Needs Node 24+.
 
 ```bash
 npm install
@@ -35,21 +56,10 @@ cp .env.example .env
 
 npm run dev:mock     # no accounts: bots are local folders, mock agent, canned GitHub/Slack replies
 npm run dev:docker   # each bot is a Docker container that mimics a Sprite
-npm run dev          # real mode: set SPRITES_TOKEN in .env
+npm run dev          # real Sprites from your laptop: set SPRITES_TOKEN in .env
 ```
 
-The server prints a link like `http://localhost:5173/?token=...`. Open it once; the browser remembers the token. Every API call needs it, so a bot (or anyone else on your network) can't approve its own requests. The server listens on 127.0.0.1 unless you set `HOST`.
-
-### Real mode setup
-
-1. Create a Sprites token at sprites.dev/account (or `sprite org auth`) and put it in `.env` as `SPRITES_TOKEN`.
-2. In the Sprites dashboard, add the **GitHub** and **Slack** Connectors.
-3. `npm run setup -w server -- --lock` creates the `crew-desk` Sprite and limits every Connector (GitHub, Slack, Kagi) to it. Don't skip `--lock`: a Connector with no access policy denies all Sprites, so every request returns 403 until it's set.
-4. For Claude Code bots, either `sprite console crew-<name>` once and run `claude` to log in, or list `ANTHROPIC_API_KEY` in `AGENT_ENV_PASSTHROUGH`.
-
-### Run the whole crew on Fly
-
-`npm run deploy -w server` puts Spritecrew itself on a "home" Sprite (`crew-home`) as a Sprites service with its own URL. The server, the approval queue and every bot then live on Fly, and your laptop (or phone) is just a browser. Add `-- --public` to open the URL beyond your Fly org; the crew token still guards every API call. The script prints the link to open.
+The server prints a link like `http://localhost:5173/?token=...`. Open it once; the browser remembers the token. Every API call needs it, so a bot (or anyone else on your network) can't approve its own requests. The server listens on 127.0.0.1 unless you set `HOST`. In `npm run dev`, bots sign in and connectors are added the same way as in [Deploy it](#deploy-it); you can also list `ANTHROPIC_API_KEY` in `AGENT_ENV_PASSTHROUGH` instead of logging in on each Sprite.
 
 ### Desktop app
 
@@ -151,7 +161,7 @@ A registry is a JSON array of templates (see [marketplace/README.md](marketplace
 
 ## Security model
 
-- Bots hold no GitHub/Slack credentials. In real mode, `npm run setup -- --lock` restricts the Connectors to the desk Sprite, so a bot Sprite can't call the gateway even if it tries.
+- Bots hold no GitHub/Slack credentials. In real mode every Connector is locked to the desk Sprite (new ones automatically, older ones with **Lock to desk**), so a bot Sprite can't call the gateway even if it tries.
 - Everything a bot asks for goes through `sbot` and is validated server-side: request ids come from filenames, paths can't contain traversal, globs, `@` or encoded slashes, and the gateway URL must stay under `/v1/gateway/<provider>/<connection>/`. One approval is exactly one request.
 - Only reads skip approval, and only on connectors you picked for that bot (GitHub `GET`s, Slack `*.list/history/info/replies`, and so on) or under an always-allow rule you approved. Slack accepts writes over `GET`, so `GET /chat.postMessage` still asks you.
 - Requests are consumed on pickup (no replay after restart), and pending approvals expire when the bot stops waiting.
