@@ -24,6 +24,12 @@ export async function retry(fn, { tries = 6, delay = 500 } = {}) {
   }
 }
 
+async function drainStream(stream) {
+  let err = null;
+  await stream.processAll((m) => { if (m.type === 'error') err = m.error || m.data || 'failed'; });
+  if (err) throw new Error(err);
+}
+
 export function spritesBackend(token) {
   const client = new SpritesClient(token, { timeout: 60_000 });
   const deskName = process.env.DESK_SPRITE || 'crew-desk';
@@ -180,6 +186,18 @@ export function spritesBackend(token) {
     },
 
     // A bot whose setup failed never got spriteName saved, but its Sprite may exist: use the same name createBot picks.
+    // Sprite checkpoints snapshot the whole machine; restoring rolls it back.
+    async checkpoints(bot) {
+      const list = await retry(() => sprite(bot).listCheckpoints());
+      return list.filter((c) => c.id !== 'Current')
+        .map((c) => ({ id: c.id, created: new Date(c.createTime).getTime(), comment: c.comment || '', auto: !!c.isAuto }))
+        .sort((a, b) => b.created - a.created);
+    },
+    async createCheckpoint(bot, comment = '') {
+      await drainStream(await sprite(bot).createCheckpoint(comment));
+      return (await this.checkpoints(bot))[0];
+    },
+    async restoreCheckpoint(bot, id) { await drainStream(await sprite(bot).restoreCheckpoint(id)); },
     async deleteBot(bot) {
       const name = bot.spriteName || `crew-${bot.id}`;
       await retry(() => client.deleteSprite(name)).catch((e) => {

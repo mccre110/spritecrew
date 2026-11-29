@@ -85,3 +85,27 @@ test('routines API: create, validate, run now, delete', async () => {
   assert.equal((await fetch(`${url}/${r.id}`, { method: 'DELETE', headers: auth })).status, 200);
   assert.deepEqual(await (await fetch(url, { headers: auth })).json(), []);
 });
+
+test('memory and checkpoints: edit, snapshot, roll back, undo', async () => {
+  await fetch(base + '/api/bots', { method: 'POST', headers: auth, body: JSON.stringify({ name: 'Mem Bot', agent: 'mock' }) });
+  await until(async () => (await (await fetch(base + '/api/bots', { headers: auth })).json()).find((b) => b.id === 'mem-bot')?.status === 'idle');
+  const mem = base + '/api/bots/mem-bot/memory', cps = base + '/api/bots/mem-bot/checkpoints';
+  assert.equal((await fetch(mem)).status, 401);
+  assert.match((await (await fetch(mem, { headers: auth })).json()).text, /^# Memory/);
+  // The agent writes memory itself during a turn.
+  await fetch(base + '/api/bots/mem-bot/messages', { method: 'POST', headers: auth, body: JSON.stringify({ text: 'remember the standup is at 9' }) });
+  await until(async () => (await (await fetch(mem, { headers: auth })).json()).text.includes('the standup is at 9'));
+  assert.equal((await fetch(cps, { method: 'POST', headers: auth, body: JSON.stringify({ comment: 'good state' }) })).status, 200);
+  assert.equal((await fetch(mem, { method: 'PUT', headers: auth, body: JSON.stringify({ text: 'oops' }) })).status, 200);
+  assert.equal((await (await fetch(mem, { headers: auth })).json()).text, 'oops');
+  assert.equal((await fetch(mem, { method: 'PUT', headers: auth, body: JSON.stringify({ text: 'x'.repeat(40000) }) })).status, 400);
+  const list = await (await fetch(cps, { headers: auth })).json();
+  assert.deepEqual(list.map((c) => [c.id, c.comment]), [['v1', 'good state']]);
+  assert.equal((await fetch(`${cps}/..%2F..%2Fx/restore`, { method: 'POST', headers: auth })).status, 400);
+  assert.equal((await fetch(`${cps}/v1/restore`, { method: 'POST', headers: auth })).status, 200);
+  assert.match((await (await fetch(mem, { headers: auth })).json()).text, /the standup is at 9/);
+  const after = await (await fetch(cps, { headers: auth })).json();
+  assert.equal(after[0].comment, 'Before rolling back to v1'); // the roll back can be undone
+  const msgs = await (await fetch(base + '/api/bots/mem-bot/messages', { headers: auth })).json();
+  assert.ok(msgs.some((m) => m.role === 'system' && /Rolled Mem Bot back to checkpoint v1/.test(m.text)));
+});

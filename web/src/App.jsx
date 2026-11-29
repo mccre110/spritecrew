@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { lazy, Suspense } from 'react';
 import { api } from './api.js';
 import { Routines } from './Routines.jsx';
+import { Memory } from './Memory.jsx';
 
 const Terminal = lazy(() => import('./Terminal.jsx'));
 
@@ -449,6 +450,7 @@ function Thread({ bot, config, messages, onDeleted, onSettings }) {
           <button role="tab" aria-selected={tab === 'routines'} className={tab === 'routines' ? 'on' : ''} onClick={() => setTab('routines')}>
             Routines{bot.routines?.some((r) => r.enabled) ? ` · ${bot.routines.filter((r) => r.enabled).length}` : ''}
           </button>
+          <button role="tab" aria-selected={tab === 'memory'} className={tab === 'memory' ? 'on' : ''} disabled={!ready} onClick={() => setTab('memory')}>Memory</button>
           <button role="tab" aria-selected={tab === 'terminal'} className={tab === 'terminal' ? 'on' : ''} disabled={!ready} onClick={() => { setTab('terminal'); setTermOpened(true); }}>Terminal</button>
         </div>
         <div className="actions">
@@ -465,6 +467,7 @@ function Thread({ bot, config, messages, onDeleted, onSettings }) {
         </div>
       )}
       {tab === 'routines' && <Routines bot={bot} onRan={() => setTab('chat')} />}
+      {tab === 'memory' && <Memory bot={bot} />}
       <div className="chat-pane" hidden={tab !== 'chat'}>
       <div className="messages" role="log" aria-live="polite" aria-label={`Conversation with ${bot.name}`}>
         <div className="column">

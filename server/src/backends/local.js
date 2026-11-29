@@ -1,7 +1,7 @@
 // Local mock backend: each bot is a folder under data/local/<id> standing in for
 // a Sprite's home directory. Same files, same sbot, same approval flow. No Fly account needed.
 import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, existsSync, chmodSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, existsSync, chmodSync, cpSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { DATA_DIR } from '../store.js';
@@ -13,6 +13,7 @@ const PTY = fileURLToPath(new URL('./pty-helper.py', import.meta.url));
 const extraConnectors = [];
 
 const homeOf = (bot) => join(DATA_DIR, 'local', bot.id);
+const cpDir = (bot) => join(DATA_DIR, 'checkpoints', bot.id);
 // Bots run as plain host processes in local mode: never hand them the server's secrets.
 // Only an allow-list of harmless variables gets through, like a fresh machine would have.
 const KEEP = ['PATH', 'LANG', 'LC_ALL', 'TERM', 'TZ', 'TMPDIR', 'SHELL', 'USER', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'https_proxy', 'http_proxy', 'no_proxy', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE'];
@@ -77,7 +78,31 @@ export function localBackend() {
         : { ok: true, mock: true, html_url: `https://github.com${req.path.replace('/repos', '').replace(/\/issues$/, '/issues/42')}` };
       return { http_status: req.method === 'GET' ? 200 : 201, response: JSON.stringify(fake) };
     },
-    async deleteBot(bot) { rmSync(homeOf(bot), { recursive: true, force: true }); },
+    // Checkpoints: a copy of the bot's home folder, like a Sprite's filesystem checkpoint.
+    async checkpoints(bot) {
+      const dir = cpDir(bot);
+      if (!existsSync(dir)) return [];
+      return readdirSync(dir).filter((v) => existsSync(join(dir, v, 'meta.json')))
+        .map((v) => JSON.parse(readFileSync(join(dir, v, 'meta.json'), 'utf8')))
+        .sort((a, b) => b.created - a.created);
+    },
+    async createCheckpoint(bot, comment = '') {
+      const dir = cpDir(bot);
+      mkdirSync(dir, { recursive: true });
+      const n = readdirSync(dir).map((v) => Number(v.slice(1)) || 0).reduce((a, b) => Math.max(a, b), 0) + 1;
+      const id = `v${n}`;
+      cpSync(homeOf(bot), join(dir, id, 'home'), { recursive: true });
+      const meta = { id, created: Date.now(), comment };
+      writeFileSync(join(dir, id, 'meta.json'), JSON.stringify(meta));
+      return meta;
+    },
+    async restoreCheckpoint(bot, id) {
+      const src = join(cpDir(bot), String(id), 'home');
+      if (!/^v\d+$/.test(id) || !existsSync(src)) throw new Error('No such checkpoint');
+      rmSync(homeOf(bot), { recursive: true, force: true });
+      cpSync(src, homeOf(bot), { recursive: true });
+    },
+    async deleteBot(bot) { rmSync(homeOf(bot), { recursive: true, force: true }); rmSync(cpDir(bot), { recursive: true, force: true }); },
   };
 }
 
