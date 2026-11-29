@@ -4,6 +4,11 @@ import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { api } from './api.js';
 
+// When the last click or tap was, so the terminal grabs focus after a click on its tab but not after arrow keys.
+let lastPointer = 0;
+if (typeof window !== 'undefined') window.addEventListener('pointerdown', () => (lastPointer = Date.now()), true);
+const pointedRecently = () => Date.now() - lastPointer < 3000;
+
 // A real shell on the bot's machine. Stays connected while you flip between Chat and Terminal.
 export default function Terminal({ bot, config, active, onLeave }) {
   const leave = useRef(onLeave);
@@ -37,6 +42,7 @@ export default function Terminal({ bot, config, active, onLeave }) {
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(host.current);
+    term.textarea?.setAttribute('aria-describedby', `term-hint-${bot.id}`);
     try {
       fit.fit();
     } catch {
@@ -51,7 +57,8 @@ export default function Terminal({ bot, config, active, onLeave }) {
     };
     ws.onopen = () => {
       setState('open');
-      term.focus();
+      // Only take focus if the person clicked their way here; arrowing across the tabs shouldn't drop them into the shell.
+      if (pointedRecently()) term.focus();
     };
     ws.onmessage = (e) => term.write(typeof e.data === 'string' ? e.data : new Uint8Array(e.data));
     ws.onclose = (e) => {
@@ -82,7 +89,7 @@ export default function Terminal({ bot, config, active, onLeave }) {
   useEffect(() => {
     if (active && ctl.current) {
       ctl.current.resize();
-      ctl.current.term.focus();
+      if (pointedRecently()) ctl.current.term.focus();
     }
   }, [active]);
 
@@ -97,7 +104,7 @@ export default function Terminal({ bot, config, active, onLeave }) {
       <div className="term-bar small">
         <span className={`dot ${state === 'open' ? 'ok' : state === 'closed' ? 'bad' : ''}`} aria-hidden />
         <span>{state === 'open' ? `Shell on ${where}` : state === 'closed' ? `Disconnected${reason ? `: ${reason}` : ''}` : 'Connecting…'}</span>
-        <span className="muted">
+        <span className="muted" id={`term-hint-${bot.id}`}>
           {' '}
           · Press <kbd>F6</kbd> to leave the terminal.
           {bot.agent === 'claude' && (

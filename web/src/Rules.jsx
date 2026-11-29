@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { when } from './time.js';
-import { ConfirmButton, toast } from './Confirm.jsx';
+import { ConfirmButton, refocusAfterRemove, toast } from './Confirm.jsx';
 
 const DEFAULT_PINS = ['channel', 'channel_id', 'repo', 'owner', 'project', 'to', 'chat_id', 'base', 'head'];
 
@@ -53,12 +53,13 @@ export function Rules({ bot }) {
                     name={`Remove rule: ${r.label || 'this rule'}`}
                     question="Ask every time again?"
                     yes="Yes, remove"
-                    onConfirm={() =>
-                      api
+                    onConfirm={() => {
+                      refocusAfterRemove(() => document.querySelector('dialog[open] [role="tab"][aria-selected="true"]'));
+                      return api
                         .deleteRule(bot.id, r.id)
                         .then(() => toast(`Removed the rule “${r.label}”.`))
-                        .catch((x) => setErr(x.message))
-                    }
+                        .catch((x) => setErr(x.message));
+                    }}
                   />
                 </div>
               </li>

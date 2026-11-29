@@ -234,6 +234,24 @@ export default function App() {
       ),
     [resync],
   );
+  // The browser knows about a dropped network before the event stream does.
+  useEffect(() => {
+    const off = () => setOnline(false);
+    const on = () =>
+      api.config().then(
+        () => {
+          setOnline(true);
+          window.dispatchEvent(new Event('crew:online'));
+        },
+        () => {},
+      );
+    window.addEventListener('offline', off);
+    window.addEventListener('online', on);
+    return () => {
+      window.removeEventListener('offline', off);
+      window.removeEventListener('online', on);
+    };
+  }, []);
 
   // The teammate on screen: the one in the URL, else the first. A stale link (deleted teammate) is fixed in place.
   const known = (bots || []).some((b) => b.id === route.id);
@@ -250,7 +268,7 @@ export default function App() {
       nav({ id: active, tab: 'chat', mate: null }, { replace: true });
     }
     if (route.view === 'group' && groups.length && !groups.some((g) => g.id === route.id)) {
-      toast('That group link is out of date (the group was deleted). Showing the Crew room instead.');
+      if (!deletedHere.has(route.id)) toast('That group link is out of date (the group was deleted). Showing the Crew room instead.');
       nav({ view: 'group', id: ROOM }, { replace: true });
     }
   }, [bots, groups, route, active, nav]);
@@ -1836,7 +1854,16 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
           )}
           <label className="note">
             <span className="small muted">Reason if you deny (optional)</span>
-            <input value={note} onChange={(e) => setNote(e.target.value)} />
+            <input
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing && !sending) {
+                  e.preventDefault();
+                  decide('deny');
+                }
+              }}
+            />
           </label>
           <button className="ghost" disabled={sending} onClick={() => decide('deny')}>
             Deny
@@ -2064,7 +2091,9 @@ function Marketplace({ config, bots, onAdded, embedded, onRegistries }) {
               ))}
             </div>
             <details>
-              <summary className="small muted">What it's told{t.setup ? ' and installs' : ''}</summary>
+              <summary className="small muted">
+                What {t.name} is told{t.setup ? ' and installs' : ''}
+              </summary>
               <pre>{t.role}</pre>
               {t.setup && (
                 <div className="setup small">

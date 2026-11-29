@@ -16,6 +16,8 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState('');
   const [pick, setPick] = useState(0);
+  // Esc hides the @mention list until the text changes again.
+  const [dismissed, setDismissed] = useState(false);
   const input = useRef(null);
   const end = useRef(null);
   const caretTo = useRef(null);
@@ -51,7 +53,7 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
   const word = /(^|\s)@([\w-]*)$/.exec(text.slice(0, caret));
   const q = word ? word[2].toLowerCase() : null;
   const options =
-    q === null
+    q === null || dismissed
       ? []
       : [{ id: 'all', name: 'all', note: 'everyone' }, ...bots].filter((b) => b.id.startsWith(q) || handle(b).toLowerCase().startsWith(q)).slice(0, 6);
   const choose = (b) => {
@@ -209,6 +211,11 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
               ))}
             </ul>
           )}
+          <span className="sr-only" role="status">
+            {options.length
+              ? `${options.length} ${options.length === 1 ? 'suggestion' : 'suggestions'}. Up and down to choose, Enter or Tab to pick, Esc to close.`
+              : ''}
+          </span>
           <textarea
             ref={input}
             aria-label={`Message ${group.name}`}
@@ -221,6 +228,7 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
             onChange={(e) => {
               setText(e.target.value);
               setPick(0);
+              setDismissed(false);
               if (err.startsWith('Add an @mention')) setErr('');
             }}
             onKeyDown={(e) => {
@@ -228,6 +236,12 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
               if (options.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
                 e.preventDefault();
                 setPick((p) => (p + (e.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length);
+                return;
+              }
+              if (options.length && e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                setDismissed(true);
                 return;
               }
               if (options.length && (e.key === 'Tab' || e.key === 'Enter')) {

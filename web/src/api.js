@@ -83,7 +83,7 @@ export const api = {
   groups: () => call('/api/groups'),
   createGroup: (g) => post('/api/groups', g),
   updateGroup: (id, patch) => call(`/api/groups/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
-  deleteGroup: (id) => call(`/api/groups/${id}`, { method: 'DELETE' }),
+  deleteGroup: (id) => (deletedHere.add(id), call(`/api/groups/${id}`, { method: 'DELETE' })),
   groupMessages: (id) => call(`/api/groups/${id}/messages`),
   postGroup: (id, text) => post(`/api/groups/${id}/messages`, { text, tz: tz() }),
   activity: (days) => call(`/api/activity?days=${days}`),

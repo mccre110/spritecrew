@@ -4,6 +4,7 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 
 ## Unreleased
 
+- Keyboard and high contrast: Esc closes the @mention list, Enter in the deny reason denies, deleting a routine or rule keeps focus in the list, arrowing onto the Terminal tab no longer drops you into the shell, and selected teammates, sections, ranges, colours and the sidebar resizer stay visible in Windows high-contrast mode. Deleting a group no longer warns that its link is out of date, and the offline bar follows the browser's own online and offline events. Toasts raised over two stacked dialogs land in the one in front, a reconnect with a dialog open no longer throws an error, removing a registry clears its stale error, and the "Press ?" hint follows the single-key setting.
 - Settings › Marketplace keeps focus on the address after adding or removing a registry and checks the address before sending. Unsaved settings tabs show a dot, and "Keep editing" goes back to the edit. The highlighted @mention and the "Go to" list read in high-contrast mode, and "Go to" says how many match. Marketplace cards from other registries say where they came from.
 - Clearer errors for Always-allow paths and registry addresses (a login-only or missing registry says so). The first sidebar item's focus ring is no longer cut off, and "Can't reach Spritecrew" toasts clear when the connection is back.
 - Desktop view: an "in control" band and frame you can't miss, a screen-reader name for the screen, and F6 hands control back. The shortcut list says F6 leaves the desktop too.

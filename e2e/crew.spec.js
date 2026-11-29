@@ -930,3 +930,65 @@ test('single-key shortcuts can be turned off in Settings', async ({ page }) => {
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toHaveCount(0);
   await page.evaluate(() => localStorage.removeItem('crewSingleKeys'));
 });
+
+test('Enter in the deny reason denies', async ({ page }) => {
+  await hire(page, uniq('Herald'));
+  await send(page, 'post to slack');
+  const card = page.locator('.approval.pending');
+  await card.getByRole('textbox', { name: /Reason if you deny/ }).fill('not now');
+  await card.getByRole('textbox', { name: /Reason if you deny/ }).press('Enter');
+  await expect(page.locator('.approval.denied')).toContainText('You denied this: not now');
+});
+
+test('Esc closes the @mention list without picking', async ({ page }) => {
+  const a = uniq('Rory');
+  await hire(page, a);
+  await hire(page, uniq('Sasha'));
+  await page
+    .getByRole('button', { name: /^Crew room/ })
+    .first()
+    .click();
+  const box = page.getByRole('textbox', { name: 'Message Crew room' });
+  await box.fill(`@${a.slice(0, 3).toLowerCase()}`);
+  const menu = page.getByRole('listbox', { name: 'Mention a teammate' });
+  await expect(menu).toBeVisible();
+  await box.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(box).toHaveValue(`@${a.slice(0, 3).toLowerCase()}`);
+  await box.pressSequentially('x');
+  await expect(menu).toHaveCount(0); // "@rorx" matches nobody
+});
+
+test('deleting a routine keeps focus in the list', async ({ page }) => {
+  const name = uniq('Herald');
+  await hire(page, name);
+  await mate(page, name, 'Routines');
+  const form = page.getByRole('form', { name: 'New routine' });
+  for (const n of ['First', 'Second']) {
+    await form.getByLabel(`What should ${name} do?`).fill(`say ${n}`);
+    await form.getByLabel(/^Name/).fill(n);
+    await form.getByRole('button', { name: 'Add routine' }).click();
+    await expect(page.locator('.routine', { hasText: n })).toBeVisible();
+  }
+  await page.getByRole('button', { name: '“First”' }).click();
+  await page.getByRole('button', { name: 'Yes, delete' }).click();
+  await expect(page.locator('.routine', { hasText: 'First' })).toHaveCount(0);
+  await expect(page.locator('.routine', { hasText: 'Second' }).locator('button:focus, input:focus')).toHaveCount(1);
+});
+
+test('reconnecting with a dialog open throws nothing, and toasts go to the dialog in front', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.keyboard.press('Control+,');
+  const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+  await expect(settings).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('crew:online')));
+  await settings.getByRole('button', { name: 'Show' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(sheet).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('crew:toast', { detail: 'Hello from the test' })));
+  await expect(sheet.locator('.toasts')).toContainText('Hello from the test');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  expect(errors).toEqual([]);
+});
