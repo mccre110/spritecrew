@@ -4,6 +4,8 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 
 ## Unreleased
 
+## 0.4.0 - 2026-11-29
+
 - Teammates have a **Preview port** in Profile settings, for apps that don't run on 8080 (Vite 5173, Rails 3000). Preview, `$PORT` and the Sprite's URL follow it.
 
 ## 0.3.0 - 2026-11-29
