@@ -22,13 +22,17 @@ const AUTH_FAIL = /not logged in|please run \/login|invalid api key|authenticati
 const MEMORY_MAX = 32_000;
 
 const cleanPicks = (list) => [...new Set((Array.isArray(list) ? list : []).map(String).filter((p) => /^[a-z][a-z0-9_]{0,31}$/.test(p) && p !== 'crew'))].slice(0, 20);
+// Slack's Web API performs writes over GET (chat.postMessage?text=...), so a GET there is not a read.
+const GET_CAN_WRITE = new Set(['slack', 'slack_bot']);
+export const isPickedRead = (bot, req) => req.method === 'GET' && !GET_CAN_WRITE.has(req.provider) && (bot.connectors || []).includes(req.provider);
+
 function providerLine(all, picked) {
   const pre = all.filter((p) => picked.includes(p));
   const ask = all.filter((p) => !picked.includes(p));
   if (!all.length) return 'none yet (plus `crew`, for teammates)';
   return [
-    pre.length && `${pre.join(', ')} (pre-approved for you: these run without asking)`,
-    ask.length && `${ask.join(', ')} (writes wait for the human's approval)`,
+    pre.length && `${pre.join(', ')} (picked for you: reads run without asking)`,
+    ask.length && `${ask.join(', ')} (not picked: every request waits for the human's approval)`,
   ].filter(Boolean).join('; ') + '. Plus `crew`, for teammates';
 }
 
@@ -123,7 +127,7 @@ export class Crew extends EventEmitter {
     if (!bot) throw new Error('No such bot');
     const connectors = cleanPicks(list);
     this.emitBot(store.updateBot(id, { connectors }));
-    this.say(id, { role: 'system', text: connectors.length ? `Pre-approved for ${bot.name}: ${connectors.join(', ')}. Other connectors still ask you first.` : `${bot.name} now asks before every write.` });
+    this.say(id, { role: 'system', text: connectors.length ? `${bot.name} can now read from ${connectors.join(', ')} without asking. Writes still ask you first.` : `${bot.name} has no picked connectors now. Its requests ask you first.` });
     return connectors;
   }
 
@@ -370,7 +374,8 @@ export class Crew extends EventEmitter {
           continue;
         }
         const rule = !isSafeRead(req) && (store.bot(bot.id).rules || []).find((r) => ruleMatches(r, req));
-        const picked = !isSafeRead(req) && !rule && (store.bot(bot.id).connectors || []).includes(req.provider);
+        // Picked connectors pre-approve reads only. Every write still asks (or matches an always-allow rule).
+        const picked = !isSafeRead(req) && !rule && isPickedRead(store.bot(bot.id), req);
         if (isSafeRead(req)) {
           const msg = this.say(bot.id, { role: 'approval', request: req, state: 'auto', text: `Read ${req.provider} ${req.path}` });
           await this.execute(bot, req, msg.id);

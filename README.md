@@ -85,9 +85,9 @@ A bot can hand work to another bot: `sbot handoff <teammate-id> "message" --why 
 
 Bots are told to serve anything with a web UI on `$PORT` (8080 on a Sprite) in the background. The **Preview** tab checks whether something is listening and shows it live in a frame, with Reload and Open. On Sprites it uses the bot Sprite's own URL, which stays private (signed-in Sprites users only) until you flip **Public link**, after a confirm. That change is noted in the bot's thread. Local mode gives each bot its own localhost port; Docker publishes 8080 on a random localhost port.
 
-### Pre-approved connectors
+### Picking connectors
 
-When you hire a teammate you tick the connectors it may use without asking (a marketplace template ticks its own list, among the ones you've connected). Requests to those run straight away, writes included, marked "Pre-approved". The bot can still ask for any other connector; those wait for your approval as usual. Its role doc says which are which, and you can change the picks later at the top of the **Rules** tab.
+When you hire a teammate you tick its connectors (a marketplace template ticks its own list, among the ones you've connected). Reads from those run without asking. Every write and delete, on every connector, still gets an approval card; **Always allow…** on a card pre-approves that one kind of write (see below). The bot can still ask for unpicked connectors, and you approve each request. Slack performs writes over `GET`, so Slack GETs only skip the card for its read methods. Change the picks at the top of the **Rules** tab.
 
 ### Always-allow rules
 

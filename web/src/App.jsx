@@ -611,7 +611,7 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
         ? <div className="lock small">{target?.name || handoffTo} gets this as a message and works on it in its own thread. Its reply comes back to {bot.name}.</div>
         : <div className="lock small">🔒 Runs through your {providerName(r.provider)} Connector. {bot.name} never sees the token.</div>)}
       {m.rule && m.state === 'approved' && <div className="rule-note small">⚡ Allowed by your rule: {m.rule.label}</div>}
-      {m.preapproved && m.state === 'approved' && <div className="rule-note small">⚡ Pre-approved: {providerName(r.provider)} is one of {bot.name}'s connectors</div>}
+      {m.preapproved && m.state === 'approved' && <div className="rule-note small">⚡ Read from one of {bot.name}'s connectors ({providerName(r.provider)}), no approval needed</div>}
       {pending && allowing && <AllowForm bot={bot} m={m} onCancel={() => setAllowing(false)} />}
       {pending && !allowing && (
         <div className="buttons">

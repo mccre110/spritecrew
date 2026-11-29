@@ -9,8 +9,8 @@ export function PickList({ config, value, onChange, name = 'this teammate' }) {
   if (!all.length) return null;
   return (
     <fieldset className="picks">
-      <legend>Pre-approved connectors</legend>
-      <span className="muted small">{name} can use these without asking you, including writes. It can still ask for any other connector, and you approve each request.</span>
+      <legend>Connectors</legend>
+      <span className="muted small">{name} can read from these without asking. Every write (posting, creating, deleting) still asks you; use <strong>Always allow</strong> on a card to pre-approve one kind of write. It can ask for other connectors too, and you approve each request.</span>
       <div className="pick-row">
         {all.map((p) => (
           <label key={p} className="toggle">
