@@ -88,6 +88,12 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
   // Chrome can close a modal on Esc without a cancelable cancel event (a second Esc with no click between),
   // so a close with unsaved edits reopens the drawer and asks instead.
   const discarding = useRef(false);
+  const downOutside = useRef(false);
+  const outside = (e) => {
+    if (e.target !== dlg.current) return false;
+    const r = dlg.current.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
   const closed = () => {
     if (anyUnsaved() && !discarding.current) {
       dlg.current?.showModal();
@@ -103,6 +109,13 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
       className="drawer"
       onClose={closed}
       onCancel={tryClose}
+      // A click on the dimmed page beside the drawer closes it (or asks, with unsaved edits).
+      // Only when the press started there too, so a text selection dragged out of the drawer doesn't close it.
+      onPointerDown={(e) => (downOutside.current = outside(e))}
+      onClick={(e) => {
+        if (downOutside.current && outside(e)) tryClose();
+        downOutside.current = false;
+      }}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && !e.defaultPrevented && anyUnsaved()) {
           e.preventDefault();
@@ -422,11 +435,17 @@ function PreviewPortSetting({ bot, sprites }) {
     }
   };
   return (
-    <form className="color-field preview-port-field" onSubmit={save} noValidate>
-      <label>
-        Preview port
+    <form className="desktop-field preview-port-field" onSubmit={save} noValidate>
+      <div className="setting-line">
+        <div className="setting-text">
+          <label htmlFor="preview-port">Preview port</label>
+          <span className="small muted" id="port-hint">
+            Where {bot.name}'s app listens. Empty means {sprites ? '8080' : 'the default'}.
+          </span>
+        </div>
         <div className="row">
           <input
+            id="preview-port"
             className="port-input"
             inputMode="numeric"
             value={port}
@@ -440,14 +459,13 @@ function PreviewPortSetting({ bot, sprites }) {
             aria-invalid={!!err || undefined}
             aria-describedby={err ? 'port-hint port-err' : 'port-hint'}
           />
-          <button className="secondary" type="submit" disabled={!dirty || busy || !ready}>
-            {busy ? 'Saving…' : 'Save'}
-          </button>
+          {dirty && (
+            <button className="secondary small" type="submit" disabled={busy || !ready}>
+              {busy ? 'Saving…' : 'Save'}
+            </button>
+          )}
         </div>
-      </label>
-      <span className="muted small field-hint" id="port-hint">
-        Where {bot.name}'s app listens, for the Preview tab. Leave empty for {sprites ? '8080' : 'the default'}. Vite uses 5173, Rails 3000.
-      </span>
+      </div>
       {err && (
         <div className="err small" role="alert" id="port-err">
           {err}
@@ -458,26 +476,34 @@ function PreviewPortSetting({ bot, sprites }) {
 }
 
 // Off by default. Turning it on installs a virtual screen and a browser on the teammate's computer and adds the Desktop tab.
-// Turning it off closes whatever is open there, so it asks first.
+// One compact row with a switch. Turning it off closes whatever is open there, so it asks first.
 function DesktopSetting({ bot }) {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const sw = useRef(null);
+  const keep = useRef(null);
   const d = bot.desktop;
   const working = d?.state === 'installing' || d?.state === 'removing';
   const ready = bot.status !== 'provisioning' && bot.status !== 'error';
-  const set = async (on) => {
+  const on = !!d?.on && d.state !== 'error';
+  useEffect(() => {
+    if (asking) keep.current?.focus();
+  }, [asking]);
+  const set = async (next) => {
     setBusy(true);
     setErr('');
+    if (asking) setTimeout(() => sw.current?.focus(), 0);
+    setAsking(false);
     try {
-      await api.setDesktop(bot.id, on);
-      // The button you pressed changes, so keep your place on the status line (it reports progress).
-      setTimeout(() => document.getElementById('desktop-state')?.focus(), 0);
+      await api.setDesktop(bot.id, next);
     } catch (x) {
       setErr(x.message);
     } finally {
       setBusy(false);
     }
   };
+  // Only say something when it isn't plain on or off; the switch already shows that.
   const status =
     d?.state === 'installing'
       ? 'Setting up. This can take a couple of minutes.'
@@ -485,50 +511,78 @@ function DesktopSetting({ bot }) {
         ? 'Turning off…'
         : d?.state === 'error'
           ? `It didn't work: ${d.error || 'unknown error'}`
-          : d?.on
-            ? 'On. Open the Desktop tab to watch or take control.'
-            : 'Off.';
+          : '';
   return (
-    <fieldset className="color-field desktop-field" aria-describedby="desktop-state">
-      <legend>Desktop</legend>
-      <p className="small muted">
-        A screen with a browser on {bot.name}'s computer, in a <strong>Desktop</strong> tab where you can watch it work or take control. It uses a bit more
-        memory.
-      </p>
-      <div id="desktop-state" tabIndex={-1} className={`small desktop-state${d?.state === 'error' ? ' err' : ''}`} aria-live="polite">
-        {status}
+    <div className="desktop-field">
+      <div className="setting-line">
+        <div className="setting-text">
+          <span id="desktop-label">Desktop</span>
+          <span className="small muted" id="desktop-hint">
+            Watch or take over a browser on {bot.name}'s computer.
+          </span>
+        </div>
+        <button
+          ref={sw}
+          type="button"
+          role="switch"
+          className="switch"
+          aria-checked={on || d?.state === 'installing'}
+          aria-labelledby="desktop-label"
+          aria-describedby={['desktop-hint', status && 'desktop-state', err && 'desktop-err'].filter(Boolean).join(' ')}
+          // Stays focusable while it works (a disabled button drops focus); clicks wait until it's done.
+          disabled={!ready}
+          aria-disabled={busy || working || asking || undefined}
+          onClick={() => {
+            if (busy || working || asking) return;
+            on ? setAsking(true) : set(true);
+          }}
+        >
+          <span className="knob" aria-hidden />
+        </button>
       </div>
-      <div className="row">
-        {d?.on && d.state !== 'error' ? (
-          <ConfirmButton
-            label="Turn off desktop…"
-            question={`Close everything open on ${bot.name}'s screen and turn the desktop off?`}
-            yes="Yes, turn off"
-            disabled={busy || working || !ready}
-            onConfirm={() => set(false)}
-          />
-        ) : (
-          <button
-            type="button"
-            className="secondary"
-            disabled={busy || working || !ready}
-            onClick={() => set(true)}
-            aria-describedby={err ? 'desktop-err' : undefined}
-          >
-            {d?.state === 'error' && d.on ? 'Try again' : 'Turn on desktop'}
-          </button>
-        )}
+      <div id="desktop-state" className={`small desktop-state${d?.state === 'error' ? ' err' : ''}`} aria-live="polite">
+        {status}
         {d?.state === 'error' && d.on && (
-          <button type="button" className="ghost" disabled={busy} onClick={() => set(false)}>
+          <button type="button" className="ghost small" disabled={busy} onClick={() => set(false)}>
             Turn off
           </button>
         )}
       </div>
+      {asking && (
+        <div
+          className="confirm"
+          role="group"
+          aria-label={`Close everything open on ${bot.name}'s screen and turn the desktop off?`}
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape') return;
+            e.preventDefault();
+            e.stopPropagation();
+            setAsking(false);
+            setTimeout(() => sw.current?.focus(), 0);
+          }}
+        >
+          <span className="small">Close everything open on {bot.name}'s screen and turn the desktop off?</span>
+          <button type="button" className="ghost danger small" onClick={() => set(false)}>
+            Yes, turn off
+          </button>
+          <button
+            type="button"
+            ref={keep}
+            className="ghost small"
+            onClick={() => {
+              setAsking(false);
+              setTimeout(() => sw.current?.focus(), 0);
+            }}
+          >
+            Keep
+          </button>
+        </div>
+      )}
       {err && (
         <div className="err small" role="alert" id="desktop-err">
           {err}
         </div>
       )}
-    </fieldset>
+    </div>
   );
 }

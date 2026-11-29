@@ -827,16 +827,17 @@ const deskPixel = (page) =>
       .data.slice(0, 3),
   ]);
 
-test('desktop: off by default, turn it on in settings, watch, take control, F6 out, turn it off', async ({ page }) => {
+test('desktop: off by default, switch it on in settings, watch, take control, F6 out, turn it off', async ({ page }) => {
   const name = uniq('Pixel');
   await hire(page, name);
   await expect(page.getByRole('tab', { name: 'Desktop' })).toHaveCount(0);
   const d = await mate(page, name, 'Profile');
-  await expect(d.getByText('Off.', { exact: true })).toBeVisible();
-  await d.getByRole('button', { name: 'Turn on desktop' }).click();
-  // The button you pressed changes, so focus waits on the status line that reports progress.
-  await expect(d.locator('#desktop-state')).toBeFocused();
-  await expect(d.getByText('On. Open the Desktop tab to watch or take control.')).toBeVisible();
+  const sw = d.getByRole('switch', { name: 'Desktop' });
+  await expect(sw).toHaveAttribute('aria-checked', 'false');
+  await sw.click();
+  await expect(sw).toHaveAttribute('aria-checked', 'true');
+  await expect(sw).toBeEnabled();
+  await expect(sw).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByText(`${name}'s desktop is ready`)).toBeVisible();
 
@@ -869,10 +870,11 @@ test('desktop: off by default, turn it on in settings, watch, take control, F6 o
 
   // Turning it off asks first, then the tab goes away.
   const d2 = await mate(page, name, 'Profile');
-  await d2.getByRole('button', { name: 'Turn off desktop…' }).click();
+  const sw2 = d2.getByRole('switch', { name: 'Desktop' });
+  await sw2.click();
   await expect(d2.getByRole('button', { name: 'Keep' })).toBeFocused();
   await d2.getByRole('button', { name: 'Yes, turn off' }).click();
-  await expect(d2.getByText('Off.', { exact: true })).toBeVisible();
+  await expect(sw2).toHaveAttribute('aria-checked', 'false');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('tab', { name: 'Desktop' })).toHaveCount(0);
 });
@@ -1130,4 +1132,37 @@ test('a toast never covers the focused control', async ({ page }) => {
   const hit = a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
   expect(hit).toBe(false);
   await page.locator('.approval.pending').getByRole('button', { name: 'Deny' }).click();
+});
+
+test('teammate settings: a click on the page beside the drawer closes it, and asks first with unsaved edits', async ({ page }) => {
+  const name = uniq('Ash');
+  await hire(page, name);
+  let d = await mate(page, name, 'Profile');
+  await page.mouse.click(20, 300);
+  await expect(d).toHaveCount(0);
+  d = await mate(page, name, 'Profile');
+  // A drag that starts inside the drawer and ends outside doesn't close it.
+  const box = await d.boundingBox();
+  await page.mouse.move(box.x + 40, box.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(20, 300);
+  await page.mouse.up();
+  await expect(d).toBeVisible();
+  await d.getByLabel('Name').fill(name + 'x');
+  await page.mouse.click(20, 300);
+  await expect(d.getByRole('alertdialog', { name: 'Unsaved changes' })).toBeVisible();
+  await expect(d).toBeVisible();
+});
+
+test('desktop setting is one compact row', async ({ page }) => {
+  const name = uniq('Row');
+  await hire(page, name);
+  const d = await mate(page, name, 'Profile');
+  const sw = d.getByRole('switch', { name: 'Desktop' });
+  await expect(sw).toBeVisible();
+  const swBox = await sw.boundingBox();
+  const label = await d.locator('#desktop-label').boundingBox();
+  // The switch sits beside the label, not under it.
+  expect(Math.abs(swBox.y + swBox.height / 2 - (label.y + label.height))).toBeLessThan(30);
+  await expect(d.locator('#desktop-state')).toBeHidden();
 });

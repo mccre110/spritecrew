@@ -7,6 +7,7 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 ## 0.4.0 - 2026-11-29
 
 - Teammates have a **Preview port** in Profile settings, for apps that don't run on 8080 (Vite 5173, Rails 3000). Preview, `$PORT` and the Sprite's URL follow it.
+- The Desktop setting in a teammate's settings is one row with a switch, a click on the page beside the settings drawer closes it, and the arrow on dropdowns sits in from the edge like the text.
 
 ## 0.3.0 - 2026-11-29
 
