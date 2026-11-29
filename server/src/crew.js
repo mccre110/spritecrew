@@ -78,6 +78,9 @@ function cleanName(name) {
   if (!name) throw new Error('Give the group a name.');
   return name;
 }
+function uniqueGroupName(name, except) {
+  if (store.groups().some((g) => g.id !== except && g.name.toLowerCase() === name.toLowerCase())) throw new Error(`You already have a group called ${name}.`);
+}
 function cleanMembers(list) {
   if (!Array.isArray(list)) throw new Error('members must be a list of teammate ids');
   const ids = [...new Set(list.map(String))];
@@ -346,6 +349,8 @@ export class Crew extends EventEmitter {
     const bot = store.bot(id);
     if (!bot) return;
     this.stop(id);
+    // Drop queued messages, or a new teammate with the same name (same id) would answer them.
+    this.queue.delete(id);
     await this.backend.deleteBot(bot);
     store.removeBot(id);
     this.emit('event', { type: 'bot_removed', botId: id });
@@ -519,6 +524,10 @@ export class Crew extends EventEmitter {
         this.say(gid, { role: 'system', text: `${b.name} is broken, so it didn't get this.` });
         continue;
       }
+      // A busy teammate answers later; say so, or the group looks like it ignored you.
+      if (b.status === 'waiting') this.say(gid, { role: 'system', text: `${b.name} is waiting on your OK in its own thread. It'll answer after that.` });
+      else if (b.status === 'working' || b.status === 'provisioning')
+        this.say(gid, { role: 'system', text: `${b.name} is busy. It'll answer when it's done.` });
       const others = targets.filter((x) => x.id !== b.id).map((x) => x.name);
       const everyone = members.filter((x) => x.id !== b.id).map((x) => x.name);
       const prompt = [
@@ -539,6 +548,7 @@ export class Crew extends EventEmitter {
 
   createGroup({ name, members } = {}) {
     name = cleanName(name);
+    uniqueGroupName(name);
     if (store.groups().length >= 50) throw new Error('You can have up to 50 groups.');
     const g = store.addGroup({ id: `_g${randomUUID().slice(0, 8)}`, name, everyone: false, members: cleanMembers(members), created: now() });
     this.emit('event', { type: 'group', group: g });
@@ -554,6 +564,7 @@ export class Crew extends EventEmitter {
     if (patch.name != null) {
       const name = cleanName(patch.name);
       if (name !== g.name) {
+        uniqueGroupName(name, id);
         next.name = name;
         notes.push(`Renamed to ${name}.`);
       }
@@ -578,6 +589,7 @@ export class Crew extends EventEmitter {
   }
   deleteGroup(id) {
     if (!store.group(id)) throw new Error('No such group');
+    if (id === ROOM) throw new Error("The Crew room can't be deleted.");
     store.removeGroup(id);
     this.emit('event', { type: 'group_removed', groupId: id });
   }

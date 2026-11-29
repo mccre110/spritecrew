@@ -8,11 +8,18 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator('.brand')).toBeVisible();
 });
 
-async function hire(page, name, role = 'Test teammate') {
+// The big + New teammate button while the crew is empty, then the + menu beside Teammates.
+async function openNew(page) {
   await page.getByRole('button', { name: /New teammate/ }).click();
+  const item = page.getByRole('menuitem', { name: 'Build from scratch' });
+  if (await item.isVisible()) await item.click();
+}
+
+async function hire(page, name, role = 'Test teammate') {
+  await openNew(page);
   await page.getByLabel('Name').fill(name);
   await page.getByLabel('Role').fill(role);
-  await page.getByRole('button', { name: 'Create Sprite' }).click();
+  await page.getByRole('button', { name: /^Hire/ }).click();
   await expect(page.getByRole('heading', { name })).toBeVisible();
   await expect(page.getByText(`${name} is ready`)).toBeVisible();
 }
@@ -61,11 +68,10 @@ test('write actions wait for approval, then run', async ({ page }) => {
   const card = page.locator('.approval.pending');
   await expect(card).toBeVisible();
   await expect(card).toHaveAttribute('role', 'alert');
-  await expect(card).toContainText('Needs your approval');
+  await expect(card).toContainText('Needs your OK');
   await expect(card.locator('.method')).toHaveText('POST');
   await expect(card.locator('.target')).toHaveText('GitHub /repos/acme/web/issues');
   await expect(card).toContainText('Open a new issue on acme/web');
-  await expect(card).toContainText('never sees the token');
   await expect(card.locator('pre')).toContainText('"title": "Flaky test in CI"');
   await expect(page.locator('.botrow', { hasText: name }).locator('.badge')).toHaveText('1');
   // The read before it ran without asking, and the raw sbot command line is not repeated.
@@ -108,33 +114,38 @@ test('threads are separate per bot, drafts do not leak, state survives reload', 
   await expect(page.locator('.messages')).toContainText('message for one');
 });
 
-test('Create Sprite cannot be double-submitted', async ({ page }) => {
+test('Hire cannot be double-submitted', async ({ page }) => {
   const name = uniq('Once');
   await page.route('**/api/bots', async (route) => {
     if (route.request().method() === 'POST') await new Promise((r) => setTimeout(r, 600));
     await route.continue();
   });
-  await page.getByRole('button', { name: /New teammate/ }).click();
+  await openNew(page);
   await page.getByLabel('Name').fill(name);
-  const btn = page.getByRole('button', { name: 'Create Sprite' });
+  const btn = page.getByRole('button', { name: `Hire ${name}` });
   await btn.click();
-  await expect(page.getByRole('button', { name: 'Creating Sprite…' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Hiring…' })).toBeDisabled();
   await expect(page.getByRole('heading', { name })).toBeVisible();
   await expect(page.locator('.botrow', { hasText: name })).toHaveCount(1);
 });
 
+async function market(page) {
+  await page.getByRole('navigation', { name: 'Teammates' }).getByRole('button', { name: 'New teammate' }).click();
+  await page.getByRole('menuitem', { name: 'Pick from the marketplace' }).click();
+}
+
 test('marketplace: add a template to the crew', async ({ page }) => {
-  await page.getByRole('button', { name: 'Marketplace' }).click();
+  await market(page);
   const card = page.locator('.card', { hasText: 'Herald' });
   await expect(card).toContainText('standup');
   await expect(card.locator('.chip.ok', { hasText: 'Slack' })).toBeVisible();
-  await card.getByRole('button', { name: /Add/ }).click();
+  await card.getByRole('button', { name: 'Hire Herald' }).click();
   await expect(page.getByRole('heading', { name: 'Herald' })).toBeVisible();
   await expect(page.getByText('Herald is ready')).toBeVisible();
   await page.locator('.starters button').first().click();
   await expect(page.getByRole('textbox', { name: 'Message Herald' })).toHaveValue(/standup/);
-  await page.getByRole('button', { name: 'Marketplace' }).click();
-  await expect(page.locator('.card', { hasText: 'Herald' })).toContainText('Already in your crew');
+  await market(page);
+  await expect(page.locator('.card', { hasText: 'Herald' }).getByRole('button', { name: 'Hire another' })).toBeVisible();
 });
 
 test('long names and paths do not break the layout', async ({ page }) => {
@@ -312,7 +323,7 @@ test('handoff: one bot asks another, you approve, the reply comes back', async (
   await hire(page, patch);
   await hire(page, octo);
   await send(page, `hand off to ${patch.toLowerCase()}: please fix the flaky login test`);
-  const card = page.getByRole('alert').filter({ hasText: 'Needs your approval' });
+  const card = page.getByRole('alert').filter({ hasText: 'Needs your OK' });
   await expect(card).toContainText(`Hand off to ${patch}`);
   await expect(card.locator('.handoff-msg')).toHaveText('please fix the flaky login test');
   await card.getByRole('button', { name: 'Approve' }).click();
@@ -369,7 +380,7 @@ test('always-allow: approve once with a rule, the next one runs on its own, remo
   const name = uniq('Herald');
   await hire(page, name);
   await send(page, 'post to slack');
-  const card = page.getByRole('alert').filter({ hasText: 'Needs your approval' });
+  const card = page.getByRole('alert').filter({ hasText: 'Needs your OK' });
   await card.getByRole('button', { name: 'Always allow…' }).click();
   const form = card.getByRole('group', { name: 'Always allow' });
   await expect(form.getByRole('checkbox', { name: /channel/ })).toBeChecked();
@@ -382,7 +393,7 @@ test('always-allow: approve once with a rule, the next one runs on its own, remo
   await send(page, 'post to slack again');
   await expect(page.locator('.rule-note').last()).toContainText('Allowed by your rule');
   await expect(page.locator('.bubble.bot').last()).toContainText('Posted to #general');
-  await expect(page.getByRole('alert').filter({ hasText: 'Needs your approval' })).toHaveCount(0);
+  await expect(page.getByRole('alert').filter({ hasText: 'Needs your OK' })).toHaveCount(0);
 
   const d = await mate(page, name, 'Access · 1');
   const rules = d.getByRole('list', { name: 'Rules' });
@@ -443,10 +454,11 @@ test('sidebar: + on Teammates opens the form, the color is picked at hire', asyn
   await hire(page, uniq('Ivo'));
   await expect(page.getByRole('button', { name: '+ New teammate' })).toHaveCount(0); // only shown when the crew is empty
   await page.getByRole('navigation', { name: 'Teammates' }).getByRole('button', { name: 'New teammate' }).click();
+  await page.getByRole('menuitem', { name: 'Build from scratch' }).click();
   const name = uniq('Tess');
   await page.getByLabel('Name').fill(name);
   await page.getByRole('button', { name: '#0d9488' }).click();
-  await page.getByRole('button', { name: 'Create Sprite' }).click();
+  await page.getByRole('button', { name: /^Hire/ }).click();
   await expect(page.getByRole('heading', { name })).toBeVisible();
   await expect(page.getByRole('button', { name: `${name}'s profile` })).toHaveCSS('background-image', /13, 148, 136/);
 });
@@ -509,22 +521,22 @@ test('profile: the avatar opens it, pick a color, rename, edit the role; the sid
 
 test('picked connectors: writes still ask, Always allow pre-approves one kind of write', async ({ page }) => {
   const name = uniq('Pia');
-  await page.getByRole('button', { name: /New teammate/ }).click();
+  await openNew(page);
   await page.getByLabel('Name').fill(name);
   await page.getByLabel('Role').fill('Posts updates');
   const picks = page.getByRole('group', { name: 'Connectors' });
   await picks.getByRole('checkbox', { name: 'Slack' }).check();
-  await page.getByRole('button', { name: 'Create Sprite' }).click();
+  await page.getByRole('button', { name: /^Hire/ }).click();
   await expect(page.getByText(`${name} is ready`)).toBeVisible();
   await send(page, 'post to slack');
-  const card = page.getByRole('alert').filter({ hasText: 'Needs your approval' });
+  const card = page.getByRole('alert').filter({ hasText: 'Needs your OK' });
   await expect(card).toBeVisible(); // picking Slack doesn't pre-approve writes
   await card.getByRole('button', { name: 'Always allow…' }).click();
   await card.getByRole('button', { name: 'Approve and always allow' }).click();
   await expect(page.locator('.bubble.bot').last()).toContainText('Posted to #general');
   await send(page, 'post to slack again');
   await expect(page.locator('.rule-note').last()).toContainText('Allowed by your rule');
-  await expect(page.getByRole('alert').filter({ hasText: 'Needs your approval' })).toHaveCount(0);
+  await expect(page.getByRole('alert').filter({ hasText: 'Needs your OK' })).toHaveCount(0);
 
   const d = await mate(page, name, 'Access');
   const box = d.getByRole('checkbox', { name: 'Slack' });

@@ -10,6 +10,12 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 - Routine times are shown and set in your crew time zone.
 - The Memory tab loads while a teammate is busy.
 - Pick a color when you hire a teammate; + beside Teammates hires one, and New group left the menu.
+- Clearer, shorter copy across the app after a design review; "Hire" is the one word for adding a teammate, and the sidebar tagline is gone.
+- + beside Teammates offers Build from scratch or the Marketplace. Marketplace cards get their own colors and aligned Hire buttons.
+- Group chats say when a mentioned teammate is busy instead of going quiet. Group names are unique, and the Crew room can't be deleted.
+- Deleting a teammate drops its queued messages, so a new one with the same name starts clean.
+- Always allow creates the rule before approving, so a refused rule never leaves a request half done.
+- Sidebar previews show direct messages only; group replies no longer take them over.
 - Version number in Settings › About with the changelog, and a Reload prompt when the server is updated under an open tab.
 - `npm run deploy` only deploys a clean checkout of `main` that matches GitHub, and records the commit it deployed.
 - `npm run release -- patch|minor|major` bumps the version and dates the changelog.

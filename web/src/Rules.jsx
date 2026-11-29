@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 
 const DEFAULT_PINS = ['channel', 'channel_id', 'repo', 'owner', 'project', 'to', 'chat_id', 'base', 'head'];
@@ -95,22 +95,29 @@ export function AllowForm({ bot, m, onCancel }) {
     setBusy(true);
     setErr('');
     try {
-      await api.decide(bot.id, m.id, 'approve');
+      // Rule first: if it's refused, nothing has run yet. The server approves anything waiting that the rule covers.
       await api.addRule(bot.id, { provider: r.provider, method: r.method, path, pins: chosen });
+      await api.decide(bot.id, m.id, 'approve').catch((x) => {
+        if (x.message !== 'Nothing to decide') throw x;
+      });
     } catch (x) {
       setErr(x.message);
       setBusy(false);
     }
   };
+  const box = useRef(null);
+  useEffect(() => {
+    box.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }, []);
   return (
-    <div className="allow-form" role="group" aria-label="Always allow">
+    <div className="allow-form" role="group" aria-label="Always allow" ref={box}>
       <label className="small">
-        Path <span className="muted">(use * for any one part, e.g. /repos/acme/*/issues)</span>
+        Path <span className="muted">(* matches one part, e.g. /repos/acme/*/issues)</span>
         <input value={path} onChange={(e) => setPath(e.target.value)} aria-label="Rule path" />
       </label>
       {fields.length > 0 && (
         <fieldset>
-          <legend className="small">Only when these fields match</legend>
+          <legend className="small">Only if</legend>
           {fields.map(([k, v]) => (
             <label key={k} className="toggle">
               <input type="checkbox" checked={!!pins[k]} onChange={(e) => setPins({ ...pins, [k]: e.target.checked })} />

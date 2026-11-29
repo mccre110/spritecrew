@@ -101,7 +101,7 @@ On any approval card, **Always allow…** turns your yes into a rule for that bo
 
 ### Chat, sidebar and colors
 
-Bot replies render Markdown (lists, bold, code, tables). Tool calls fold into one "N steps" line you can open. Each teammate has a profile color: pick one when you hire it (a random one is preselected), or change it later in its settings. Drag the sidebar's right edge to resize it (double-click resets). **+** beside **Teammates** hires a new one (the big **+ New teammate** button only shows while the crew is empty). **⚙** at the bottom left (or Ctrl/Cmd+,) opens **Settings** as a window over whatever you were doing: **General** (time zone, notifications), **Agent keys**, **Usage & cost** and **About** (version and changelog).
+Bot replies render Markdown (lists, bold, code, tables). Tool calls fold into one "N steps" line you can open. Each teammate has a profile color: pick one when you hire it (a random one is preselected), or change it later in its settings. Drag the sidebar's right edge to resize it (double-click resets). **+** beside **Teammates** builds a new one from scratch or picks one from the **Marketplace** (the big **+ New teammate** button only shows while the crew is empty). **⚙** at the bottom left (or Ctrl/Cmd+,) opens **Settings** as a window over whatever you were doing: **General** (time zone, notifications), **Agent keys**, **Usage & cost** and **About** (version and changelog).
 
 ### Teammate settings
 

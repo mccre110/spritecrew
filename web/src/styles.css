@@ -3,7 +3,7 @@
   --panel: #1c1815;
   --panel2: #231e1a;
   --line: #2e2823;
-  --edge: #4a4038;
+  --edge: #5a4d42;
   --text: #f1e9e1;
   --muted: #a39789;
   --accent: #7c3aed;
@@ -56,6 +56,9 @@ button.primary {
 }
 button.primary:hover:not(:disabled) {
   background: #6d28d9;
+}
+button.primary:disabled {
+  opacity: 0.4;
 }
 button.ghost {
   background: transparent;
@@ -165,27 +168,13 @@ a {
 }
 .mode {
   margin-left: auto;
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 8px;
   border-radius: 99px;
-  background: #2a2440;
-  color: var(--accent2);
-  white-space: nowrap;
-}
-.mode.local {
-  background: #3a2f16;
-  color: var(--warn);
-}
-.mode.docker {
-  background: #12304a;
-  color: #7dd3fc;
-}
-.tagline {
+  border: 1px solid var(--edge);
   color: var(--muted);
-  font-size: 12px;
-  margin-top: -4px;
+  white-space: nowrap;
 }
 .offline {
   font-size: 12px;
@@ -2118,4 +2107,26 @@ body.resizing {
   .settings-pane {
     padding: 14px 16px 24px;
   }
+}
+
+/* + menus in the sidebar */
+.add-menu {
+  position: relative;
+}
+.add-btn {
+  font-size: 18px;
+  line-height: 24px;
+  min-width: 30px;
+  color: var(--text);
+}
+.menu-pop.down {
+  top: calc(100% + 4px);
+  bottom: auto;
+  left: auto;
+  right: 0;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.card > button.primary {
+  margin-top: auto;
 }

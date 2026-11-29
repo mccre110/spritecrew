@@ -13,7 +13,7 @@ import { TeammateSettings } from './TeammateSettings.jsx';
 
 const Terminal = lazy(() => import('./Terminal.jsx'));
 
-const STATUS = { provisioning: 'Setting up Sprite…', idle: 'Idle', working: 'Working…', waiting: 'Needs your OK', error: 'Error' };
+const STATUS = { provisioning: 'Setting up…', idle: 'Idle', working: 'Working…', waiting: 'Needs your OK', error: 'Error' };
 const PROVIDER = { github: 'GitHub', kagi: 'Kagi', slack_bot: 'Slack', slack: 'Slack', openrouter: 'OpenRouter' };
 const providerName = (p) => PROVIDER[p] || p;
 const ROOM = '_room';
@@ -173,6 +173,14 @@ export default function App() {
     return () => window.removeEventListener('keydown', key);
   }, []);
 
+  // Escape closes the phone sidebar.
+  useEffect(() => {
+    if (!drawer) return;
+    const esc = (e) => e.key === 'Escape' && setDrawer(false);
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [drawer]);
+
   if (authError) return <AuthNeeded />;
 
   const bot = (bots || []).find((b) => b.id === active);
@@ -231,9 +239,8 @@ export default function App() {
             ✦
           </span>{' '}
           Spritecrew
-          {config && <span className={`mode ${config.mode}`}>{{ sprites: 'Fly Sprites', docker: 'Docker', local: 'Local mock' }[config.mode]}</span>}
+          {config && config.mode !== 'sprites' && <span className="mode">{{ docker: 'Docker', local: 'Local' }[config.mode]}</span>}
         </div>
-        <div className="tagline">AI teammates on their own Fly Sprites. They can't act without your OK.</div>
         {!online && (
           <div className="offline" role="status">
             Reconnecting to the server…
@@ -252,7 +259,7 @@ export default function App() {
             <section className="side-section" aria-label="Groups">
               <div className="side-label">
                 <span>Groups</span>
-                <button className="icon-btn" aria-label="New group" title="New group" onClick={() => setEditingGroup('new')}>
+                <button className="icon-btn add-btn" aria-label="New group" title="New group" onClick={() => setEditingGroup('new')}>
                   +
                 </button>
               </div>
@@ -273,22 +280,19 @@ export default function App() {
                   </button>
                 );
               })}
-              {!groups.length && <div className="muted small">No groups. Add one with +.</div>}
             </section>
           )}
           <nav className="bots side-section" aria-label="Teammates">
             {bots?.length > 0 && (
               <div className="side-label">
                 <span>Teammates</span>
-                <button className={`icon-btn ${view === 'new' ? 'active' : ''}`} aria-label="New teammate" title="New teammate" onClick={() => go('new')}>
-                  +
-                </button>
+                <AddMenu active={view === 'new' || view === 'market'} onBuild={() => go('new')} onMarket={() => go('market')} />
               </div>
             )}
             {(bots || []).map((b) => {
               const list = threads[b.id] || [];
               const pending = pendingIn(b.id);
-              const last = [...list].reverse().find((m) => m.role === 'bot' || m.role === 'user');
+              const last = [...list].reverse().find((m) => (m.role === 'bot' || m.role === 'user') && !m.group && !m.room);
               const current = b.id === active && view === 'thread';
               return (
                 <button
@@ -320,9 +324,6 @@ export default function App() {
                 + New teammate
               </button>
             )}
-            <button className={`side-btn market-btn ${view === 'market' ? 'active' : ''}`} onClick={() => go('market')}>
-              Marketplace
-            </button>
           </nav>
         </div>
         <div className="side-foot">
@@ -441,6 +442,39 @@ function usePopup() {
   return { open, setOpen, box };
 }
 
+// The + beside Teammates: build one from scratch or pick a ready-made one.
+function AddMenu({ active, onBuild, onMarket }) {
+  const { open, setOpen, box } = usePopup();
+  const pick = (fn) => () => {
+    setOpen(false);
+    fn();
+  };
+  return (
+    <div className="add-menu" ref={box}>
+      <button
+        className={`icon-btn add-btn ${open || active ? 'active' : ''}`}
+        aria-label="New teammate"
+        title="New teammate"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        +
+      </button>
+      {open && (
+        <div className="menu-pop down" role="menu" aria-label="New teammate">
+          <button role="menuitem" onClick={pick(onBuild)}>
+            Build from scratch
+          </button>
+          <button role="menuitem" onClick={pick(onMarket)}>
+            Pick from the marketplace
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
   const dlg = useRef(null);
   const [name, setName] = useState(group?.name || '');
@@ -509,7 +543,7 @@ function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
             </label>
           ))}
           {!bots.length && <div className="muted small">Hire a teammate first.</div>}
-          {group?.everyone && <div className="muted small">Everyone is in this group, and new hires join it. Unticking anyone turns that off.</div>}
+          {group?.everyone && <div className="muted small">Includes everyone, and new teammates join it. Unticking anyone turns that off.</div>}
         </fieldset>
         {err && (
           <div className="err" role="alert">
@@ -520,7 +554,12 @@ function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
           <button className="primary" type="submit" disabled={busy || !name.trim()}>
             {group ? 'Save' : 'Create group'}
           </button>
-          {group && !confirmDelete && (
+          {!group && (
+            <button type="button" className="ghost" onClick={() => dlg.current.close()}>
+              Cancel
+            </button>
+          )}
+          {group && !group.everyone && !confirmDelete && (
             <button type="button" className="ghost danger" disabled={busy} onClick={() => setConfirmDelete(true)}>
               Delete group
             </button>
@@ -547,7 +586,7 @@ function AuthNeeded() {
     <div className="center-card">
       <h2>Open Spritecrew from your link</h2>
       <p className="muted">
-        The server printed a link with a <code>?token=</code> when it started. Open that link once and this browser will remember it.
+        Open the link the server printed at startup (it ends in <code>?token=…</code>). This browser remembers it after that.
       </p>
     </div>
   );
@@ -612,7 +651,7 @@ function Connectors({ config }) {
         <span className="muted small">{summary}</span>
         {unlocked.length > 0 && <span className="dot warn-dot" aria-label={`${unlocked.length} not locked to the desk`} />}
         <span aria-hidden className="caret">
-          {open ? '▾' : '▸'}
+          {open ? '▾' : '▴'}
         </span>
       </button>
       {adding && <AddConnector config={config} onClose={() => setAdding(false)} />}
@@ -694,9 +733,7 @@ function AddConnector({ config, onClose }) {
       <h2 id="add-conn-title">{pick ? `Add ${pick.name}` : 'Add a connector'}</h2>
       {!pick && (
         <>
-          <p className="muted">
-            Connectors hold the credentials, so your bots never do. New connectors are locked to the approval desk, so every write still needs your OK.
-          </p>
+          <p className="muted">Connectors hold your credentials, so teammates never see them. Every write still needs your OK.</p>
           <input
             className="conn-search"
             type="search"
@@ -706,9 +743,7 @@ function AddConnector({ config, onClose }) {
             onChange={(e) => setQ(e.target.value)}
             autoFocus
           />
-          {catalog && !catalog.live && config.mode === 'sprites' && (
-            <p className="warn small">Couldn't load the live list from Sprites. Showing the built-in ones.</p>
-          )}
+          {catalog && !catalog.live && config.mode === 'sprites' && <p className="warn small">Couldn't reach Sprites. Showing the built-in connectors.</p>}
           {!catalog && !err && <p className="muted">Loading…</p>}
           <div className="catalog">
             {shown.map((c) => (
@@ -739,7 +774,7 @@ function AddConnector({ config, onClose }) {
       )}
       {pick && !done && pick.kind === 'oauth' && (
         <div className="stack">
-          <p className="muted">You'll approve access on {pick.name} in a new tab. Come back here when you're done.</p>
+          <p className="muted">Opens {pick.name} in a new tab. Come back here when you're done.</p>
           {!waitingOAuth ? (
             <button className="primary" disabled={busy} onClick={submit}>
               {busy ? 'Opening…' : `Connect with ${pick.name}`}
@@ -763,7 +798,7 @@ function AddConnector({ config, onClose }) {
               Get a key ↗
             </a>
           )}
-          <p className="muted small">The key goes straight to Fly's connector store. Spritecrew doesn't keep it.</p>
+          <p className="muted small">Stored by Fly, not Spritecrew.</p>
           <button className="primary" type="submit" disabled={busy}>
             {busy ? 'Adding…' : `Add ${pick.name}`}
           </button>
@@ -786,7 +821,7 @@ function AddConnector({ config, onClose }) {
       )}
       {pick && !done && pick.kind === 'dashboard' && (
         <div className="stack">
-          <p>{pick.name} needs credentials the Sprites API doesn't accept from apps yet, so add it in the Sprites dashboard. It shows up here right after.</p>
+          <p>Add {pick.name} in the Sprites dashboard. It shows up here right after.</p>
           <a className="chip-link" href={catalog?.dashboardUrl} target="_blank" rel="noreferrer">
             Open the Sprites dashboard ↗
           </a>
@@ -818,29 +853,29 @@ function AddConnector({ config, onClose }) {
 function Welcome({ config, bots, onAdded, onBuild }) {
   return (
     <div className="welcome">
-      <h1>Hire AI teammates that live on their own Fly Sprite.</h1>
+      <h1>Hire AI teammates that each get their own computer.</h1>
       <p className="lead">
-        Each teammate is a real Linux computer running the coding agent you already use. Message it like a coworker. It can research and code all day, but it
-        can't change anything on GitHub until you say yes.
+        Each one is a Linux machine{config?.mode === 'sprites' ? ' (a Fly Sprite)' : ''} running the coding agent you already use. Message it like a coworker.
+        It asks you before it touches anything outside its machine.
       </p>
       <ol className="steps">
         <li>
           <strong>Hire</strong>
-          <span>Pick a teammate. Spritecrew creates its Sprite.</span>
+          <span>Pick one below, or build your own.</span>
         </li>
         <li>
           <strong>Chat</strong>
-          <span>Give it work in its own thread.</span>
+          <span>Message it like a coworker.</span>
         </li>
         <li>
           <strong>Approve</strong>
-          <span>Every write waits for your OK. Your keys stay in the Connector.</span>
+          <span>You OK everything it does outside.</span>
         </li>
       </ol>
       <h2 className="section">Start with a ready-made teammate</h2>
       <Marketplace config={config} bots={bots} onAdded={onAdded} embedded />
       <button className="ghost" onClick={onBuild}>
-        Or build your own from scratch →
+        Build your own →
       </button>
     </div>
   );
@@ -867,11 +902,10 @@ function NewBot({ config, onCreated, onCancel }) {
   };
   return (
     <form className="newbot" onSubmit={submit}>
-      <h2>Build a teammate</h2>
-      <p className="muted">This creates a new Fly Sprite with its own disk, your role prompt, and a coding agent that runs each time you message it.</p>
+      <h2>New teammate</h2>
       <label>
         Name
-        <input value={form.name} maxLength={40} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Octo" />
+        <input value={form.name} maxLength={40} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Atlas" />
       </label>
       <fieldset className="color-field">
         <legend>Color</legend>
@@ -891,11 +925,11 @@ function NewBot({ config, onCreated, onCancel }) {
           value={form.role}
           maxLength={8000}
           onChange={(e) => setForm({ ...form, role: e.target.value })}
-          placeholder="What is this teammate responsible for? How should it work?"
+          placeholder="What does it own, and how should it work?"
         />
       </label>
       <label>
-        Brain
+        Agent
         <select value={agent} onChange={(e) => setForm({ ...form, agent: e.target.value })}>
           {agents.map((a) => (
             <option key={a.id} value={a.id}>
@@ -917,7 +951,7 @@ function NewBot({ config, onCreated, onCancel }) {
       )}
       <div className="row">
         <button className="primary" type="submit" disabled={busy}>
-          {busy ? 'Creating Sprite…' : 'Create Sprite'}
+          {busy ? 'Hiring…' : form.name.trim() ? `Hire ${form.name.trim()}` : 'Hire'}
         </button>
         {onCancel && (
           <button type="button" className="ghost" onClick={onCancel}>
@@ -1233,7 +1267,7 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
     >
       {pending && (
         <div className="strip">
-          Needs your approval ·{' '}
+          Needs your OK ·{' '}
           {own ? own.title : handoffTo ? `Hand off to ${target?.name || handoffTo}` : `${VERB[r.method] || r.method} on ${providerName(r.provider)}`}
         </div>
       )}
@@ -1284,20 +1318,14 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
       {pending &&
         (handoffTo ? (
           <div className="lock small">
-            {target?.name || handoffTo} gets this as a message and works on it in its own thread. Its reply comes back to {bot.name}.
+            {target?.name || handoffTo} works on it in its own thread. The reply comes back to {bot.name}.
           </div>
         ) : own ? (
           <div className="lock small">{own.note}</div>
-        ) : (
-          <div className="lock small">
-            🔒 Runs through your {providerName(r.provider)} Connector. {bot.name} never sees the token.
-          </div>
-        ))}
+        ) : null)}
       {m.rule && m.state === 'approved' && <div className="rule-note small">⚡ Allowed by your rule: {m.rule.label}</div>}
       {m.preapproved && m.state === 'approved' && (
-        <div className="rule-note small">
-          ⚡ Read from one of {bot.name}'s connectors ({providerName(r.provider)}), no approval needed
-        </div>
+        <div className="rule-note small">⚡ Read from a picked connector ({providerName(r.provider)}), no approval needed</div>
       )}
       {pending && allowing && <AllowForm bot={bot} m={m} onCancel={() => setAllowing(false)} />}
       {pending && !allowing && (
@@ -1318,7 +1346,7 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
             aria-label="Reason for denying (optional)"
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="Reason, if you deny (optional)"
+            placeholder="Reason (optional)"
           />
         </div>
       )}
@@ -1329,7 +1357,7 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
       )}
       {m.state === 'approved' && <Outcome m={m} own={own} handoff={handoffTo ? target?.name || handoffTo : null} />}
       {m.state === 'denied' && <div className="outcome muted">🚫 You denied this{m.note ? `: ${m.note}` : '.'}</div>}
-      {m.state === 'expired' && <div className="outcome muted">⌛ Expired. {m.note || 'Nobody was waiting for the answer any more.'}</div>}
+      {m.state === 'expired' && <div className="outcome muted">⌛ Expired{m.note ? `. ${m.note}` : ''}</div>}
     </section>
   );
 }
@@ -1373,7 +1401,7 @@ function ownChange(r) {
     ].filter(Boolean);
     return { tag: 'ROUTINE', title: 'Change a routine', detail: bits.join('; '), note, noRule: true };
   }
-  if (r.method === 'DELETE') return { tag: 'RULE', title: 'Remove an always-allow rule', note: 'The bot will ask you again for these requests.', noRule: true };
+  if (r.method === 'DELETE') return { tag: 'RULE', title: 'Remove an always-allow rule', note: "It'll ask you again for these.", noRule: true };
   const pins = Object.entries(b.pins || {})
     .map(([k, v]) => `${k}=${v}`)
     .join(', ');
@@ -1411,7 +1439,7 @@ function Outcome({ m, handoff, own }) {
   const url = safeUrl((m.result.preview || '').match(/"html_url"\s*:\s*"([^"]+)"/)?.[1]);
   return (
     <div className={`outcome ${ok ? 'good' : 'err'}`}>
-      {ok ? '✓ Done' : '✗ Provider said no'} <span className="muted">· HTTP {m.result.http_status} · credential added by the Connector</span>
+      {ok ? '✓ Done' : '✗ Failed'} <span className="muted">· HTTP {m.result.http_status}</span>
       {url && (
         <a className="chip-link" href={url} target="_blank" rel="noreferrer">
           View on {new URL(url).hostname.replace(/^www\./, '')} ↗
@@ -1467,48 +1495,46 @@ function Marketplace({ config, bots, onAdded, embedded }) {
         {(items || []).map((t) => (
           <article className="card" key={t.source + t.id} aria-label={t.name}>
             <div className="card-head">
-              <span className="avatar" aria-hidden>
+              <span className="avatar" style={avatarStyle({ id: t.id })} aria-hidden>
                 {initial(t.name)}
               </span>
               <div>
                 <h3>{t.name}</h3>
                 <div className="muted small">
-                  by {t.author || 'unknown'}
+                  {t.author ? `by ${t.author}` : ''}
                   {t.source !== 'built-in' ? ` · ${t.source}` : ''}
                 </div>
               </div>
             </div>
             <p>{t.tagline}</p>
             <div className="chips">
-              <span className="chip">Brain: {AGENT_LABEL[t.agent] || t.agent}</span>
+              {config?.mode === 'sprites' && <span className="chip">{AGENT_LABEL[t.agent] || t.agent}</span>}
               {(t.connectors || []).map((c) => (
                 <span key={c} className={`chip ${have.has(c) ? 'ok' : 'missing'}`}>
-                  {have.has(c) ? '✓' : '!'} {providerName(c)}
-                  {have.has(c) ? '' : ' not connected'}
+                  {have.has(c) ? `✓ ${providerName(c)}` : `Needs ${providerName(c)}`}
                 </span>
               ))}
             </div>
             {t.setup && (
               <div className="setup small">
-                <span className="muted">Runs once on its new Sprite:</span>
+                <span className="muted">Setup:</span>
                 <code>$ {t.setup}</code>
               </div>
             )}
             <details>
-              <summary className="small muted">Read the role prompt</summary>
+              <summary className="small muted">Role prompt</summary>
               <pre>{t.role}</pre>
             </details>
             <button className="primary" disabled={!!busy} onClick={() => add(t)}>
-              {busy === t.id ? 'Creating Sprite…' : hired.has(t.id) ? 'Add another' : 'Add to crew'}
+              {busy === t.id ? 'Hiring…' : hired.has(t.id) ? 'Hire another' : `Hire ${t.name}`}
             </button>
-            {hired.has(t.id) && <div className="muted small">✓ Already in your crew</div>}
           </article>
         ))}
         {!embedded && items && (
           <article className="card publish">
             <h3>Publish yours</h3>
             <p className="muted">
-              Open any teammate, click Export, and send the JSON as a pull request to <code>marketplace/</code>. Or host a registry and add its URL to{' '}
+              Export a teammate (⚙ › Profile) and open a pull request to <code>marketplace/</code>, or host a registry and list it in{' '}
               <code>CREW_REGISTRY_URLS</code>.
             </p>
           </article>
@@ -1520,10 +1546,7 @@ function Marketplace({ config, bots, onAdded, embedded }) {
   return (
     <div className="market">
       <h2>Marketplace</h2>
-      <p className="muted">
-        Teammates other people have already defined. Adding one creates a fresh Sprite with its role. Templates carry no keys: they can only ask for Connectors,
-        and every write still waits for your OK.
-      </p>
+      <p className="muted">Ready-made teammates. Templates carry no keys, and every write still waits for your OK.</p>
       {grid}
     </div>
   );
