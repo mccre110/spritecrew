@@ -242,11 +242,17 @@ export function spritesBackend(token) {
         await retry(() => desk.filesystem().writeFile(tmp, req.body));
         args.push('--data-binary', '@' + tmp);
       }
+      // A cold desk Sprite can drop the first exec WebSocket while it wakes. Wake it with a harmless
+      // command first (safe to retry), so the real request below runs exactly once.
+      await retry(() => desk.execFile('true'));
       // curl exits non-zero on network errors: ExecError carries its output. Anything else is a real failure.
-      const { stdout, stderr } = await desk.execFile('curl', args, { maxBuffer: 10 * 1024 * 1024 }).catch((e) => {
-        if (e && 'exitCode' in e && 'stdout' in e) return e;
-        throw e;
-      });
+      const run = () =>
+        desk.execFile('curl', args, { maxBuffer: 10 * 1024 * 1024 }).catch((e) => {
+          if (e && 'exitCode' in e && 'stdout' in e) return e;
+          throw e;
+        });
+      // Reads are safe to repeat if the exec itself fails; writes are not, so they run once.
+      const { stdout, stderr } = req.method === 'GET' ? await retry(run) : await run();
       const out = String(stdout || '');
       const m = out.match(/\n?__HTTP__(\d+)\s*$/);
       return { http_status: m ? Number(m[1]) : 0, response: m ? out.slice(0, m.index) : out + String(stderr || '') };
