@@ -244,6 +244,9 @@ export default function App() {
             {bots?.length > 0 && (
               <div className="side-label">
                 <span>Teammates</span>
+                <button className={`icon-btn ${view === 'new' ? 'active' : ''}`} aria-label="New teammate" title="New teammate" onClick={() => go('new')}>
+                  +
+                </button>
               </div>
             )}
             {(bots || []).map((b) => {
@@ -276,18 +279,18 @@ export default function App() {
                 </button>
               );
             })}
+            {bots && !bots.length && (
+              <button className={`side-btn new ${view === 'new' ? 'active' : ''}`} onClick={() => go('new')}>
+                + New teammate
+              </button>
+            )}
+            <button className={`side-btn market-btn ${view === 'market' ? 'active' : ''}`} onClick={() => go('market')}>
+              Marketplace
+            </button>
           </nav>
         </div>
-        <div className="side-bottom">
-          <button className={`side-btn new ${view === 'new' ? 'active' : ''}`} onClick={() => go('new')}>
-            + New teammate
-          </button>
-          <button className={`side-btn ${view === 'market' ? 'active' : ''}`} onClick={() => go('market')}>
-            Marketplace
-          </button>
-        </div>
         <div className="side-foot">
-          <MainMenu view={view} go={go} onNewGroup={bots?.length ? () => setEditingGroup('new') : null} />
+          <MainMenu view={view} go={go} />
           <Connectors config={config} />
         </div>
         <div
@@ -369,7 +372,7 @@ function usePopup() {
 }
 
 // Bottom-left menu: settings and the less frequent places.
-function MainMenu({ view, go, onNewGroup }) {
+function MainMenu({ view, go }) {
   const { open, setOpen, box } = usePopup();
   const [notif, setNotif] = useState(() => ('Notification' in window ? Notification.permission : 'unsupported'));
   const pick = (fn) => () => {
@@ -386,11 +389,6 @@ function MainMenu({ view, go, onNewGroup }) {
           <button role="menuitem" className={view === 'activity' ? 'on' : ''} onClick={pick(() => go('activity'))}>
             <span aria-hidden>$</span> Activity &amp; cost
           </button>
-          {onNewGroup && (
-            <button role="menuitem" onClick={pick(onNewGroup)}>
-              <span aria-hidden>#</span> New group
-            </button>
-          )}
           {notif === 'default' && (
             <button
               role="menuitem"
@@ -831,7 +829,7 @@ function Welcome({ config, bots, onAdded, onBuild }) {
 
 function NewBot({ config, onCreated, onCancel }) {
   const agents = config?.agents || [];
-  const [form, setForm] = useState({ name: '', role: '', agent: '', connectors: [] });
+  const [form, setForm] = useState(() => ({ name: '', role: '', agent: '', connectors: [], color: PALETTE[Math.floor(Math.random() * PALETTE.length)] }));
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const agent = form.agent || (config?.mode === 'sprites' ? 'claude' : 'mock');
@@ -856,6 +854,17 @@ function NewBot({ config, onCreated, onCancel }) {
         Name
         <input value={form.name} maxLength={40} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Octo" />
       </label>
+      <fieldset className="color-field">
+        <legend>Color</legend>
+        <div className="row">
+          <span className="avatar" style={avatarStyle({ color: form.color })} aria-hidden>
+            {initial(form.name || '?')}
+          </span>
+          <div className="color-pop inline">
+            <Swatches value={form.color} onChange={(color) => setForm({ ...form, color })} />
+          </div>
+        </div>
+      </fieldset>
       <label>
         Role
         <textarea
@@ -1220,6 +1229,35 @@ function Steps({ steps, live }) {
   );
 }
 
+// Palette swatches plus a custom color and a random pick.
+export function Swatches({ value, onChange }) {
+  return (
+    <>
+      <div className="swatches">
+        {PALETTE.map((c) => (
+          <button
+            type="button"
+            key={c}
+            className={`swatch ${value === c ? 'on' : ''}`}
+            style={{ background: c }}
+            aria-label={c}
+            aria-pressed={value === c}
+            onClick={() => onChange(c)}
+          />
+        ))}
+      </div>
+      <div className="row small">
+        <label className="custom-color">
+          Custom <input type="color" value={value} onChange={(e) => onChange(e.target.value)} />
+        </label>
+        <button type="button" className="ghost small" onClick={() => onChange(PALETTE[Math.floor(Math.random() * PALETTE.length)])}>
+          Random
+        </button>
+      </div>
+    </>
+  );
+}
+
 // Click the avatar to pick the teammate's profile color.
 function ColorPicker({ bot }) {
   const { open, setOpen, box } = usePopup();
@@ -1243,26 +1281,7 @@ function ColorPicker({ bot }) {
       </button>
       {open && (
         <div className="color-pop" role="dialog" aria-label={`${bot.name}'s color`}>
-          <div className="swatches">
-            {PALETTE.map((c) => (
-              <button
-                key={c}
-                className={`swatch ${colorOf(bot) === c ? 'on' : ''}`}
-                style={{ background: c }}
-                aria-label={c}
-                aria-pressed={colorOf(bot) === c}
-                onClick={() => set(c)}
-              />
-            ))}
-          </div>
-          <div className="row small">
-            <label className="custom-color">
-              Custom <input type="color" value={colorOf(bot)} onChange={(e) => set(e.target.value)} />
-            </label>
-            <button className="ghost small" onClick={() => set(PALETTE[Math.floor(Math.random() * PALETTE.length)])}>
-              Random
-            </button>
-          </div>
+          <Swatches value={colorOf(bot)} onChange={set} />
           {err && <div className="err">{err}</div>}
         </div>
       )}

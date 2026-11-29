@@ -28,7 +28,7 @@ test('pending approval expires and the UI recovers after a server restart', asyn
   try {
     await up();
     await page.goto(`http://127.0.0.1:${PORT}/?token=${TOKEN}`);
-    await page.getByRole('button', { name: '+ New teammate' }).click();
+    await page.getByRole('button', { name: /New teammate/ }).click();
     await page.getByLabel('Name').fill('Phoenix');
     await page.getByRole('button', { name: 'Create Sprite' }).click();
     await expect(page.getByText('Phoenix is ready')).toBeVisible();

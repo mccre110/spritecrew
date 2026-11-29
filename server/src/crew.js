@@ -135,7 +135,7 @@ export class Crew extends EventEmitter {
     this.emitBot(store.updateBot(id, { status }));
   }
 
-  async createBot({ name, role = '', agent = 'claude', setup, template, starters, connectors }) {
+  async createBot({ name, role = '', agent = 'claude', setup, template, starters, connectors, color }) {
     name = String(name || '')
       .trim()
       .slice(0, 40);
@@ -155,7 +155,7 @@ export class Crew extends EventEmitter {
       template,
       starters,
       connectors: cleanPicks(connectors),
-      color: pickColor(),
+      color: /^#[0-9a-f]{6}$/i.test(String(color)) ? color.toLowerCase() : pickColor(),
       status: 'provisioning',
       turns: 0,
       created: now(),
