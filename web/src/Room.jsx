@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { Markdown, Inline } from './Markdown.jsx';
+import { avatarStyle } from './colors.js';
 
 const handle = (b) => b.name.replace(/\s+/g, '');
 const initial = (n) => (n || '?').trim()[0]?.toUpperCase() || '?';
 
-// The crew room: one conversation with the whole crew. @mention bots to ask them; their replies land here.
-export function Room({ bots, messages, onOpenBot }) {
+// A group chat (the crew room is the first one). @mention members to ask them; their replies land here.
+export function Room({ group, bots: allBots, messages, onOpenBot, onEdit }) {
+  const bots = group.everyone ? allBots : allBots.filter((b) => group.members.includes(b.id));
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState('');
@@ -41,7 +43,7 @@ export function Room({ bots, messages, onOpenBot }) {
     const t = text.trim();
     if (!t || sending) return;
     setSending(true); setErr('');
-    try { await api.postRoom(t); setText(''); }
+    try { await api.postGroup(group.id, t); setText(''); }
     catch (x) { setErr(`Not sent: ${x.message}`); }
     finally { setSending(false); input.current?.focus(); }
   };
@@ -51,14 +53,20 @@ export function Room({ bots, messages, onOpenBot }) {
     <div className="thread room">
       <header>
         <div className="title">
-          <h2># Crew room</h2>
-          <div className="muted small">Talk to the whole crew. @mention who should answer; each works on its own Sprite and replies here.</div>
+          <h2># {group.name}</h2>
+          <div className="muted small group-members">
+            {group.everyone ? 'Everyone on the crew' : bots.length ? bots.map((b) => b.name).join(', ') : 'No teammates yet'}
+            {' · '}{bots.length === 1 ? `messages go to ${bots[0].name}` : '@mention who should answer'}
+          </div>
+        </div>
+        <div className="actions">
+          <button className="ghost" onClick={onEdit}>Edit group</button>
         </div>
       </header>
       <div className="chat-pane">
-        <div className="messages" role="log" aria-live="polite" aria-label="Crew room">
+        <div className="messages" role="log" aria-live="polite" aria-label={group.name}>
           <div className="column">
-            {messages.length === 0 && (
+            {messages.length === 0 && bots.length > 1 && (
               <div className="muted empty">
                 Try <button className="linkish" onClick={() => { setText(`@all what are you each working on?`); input.current?.focus(); }}>@all what are you each working on?</button>
               </div>
@@ -69,7 +77,7 @@ export function Room({ bots, messages, onOpenBot }) {
                 <div key={m.id} className={`bubble ${m.role}`}>
                   {m.role === 'bot' && (
                     <div className="who room-who">
-                      <span className="avatar tiny" aria-hidden>{initial(m.botName)}</span>
+                      <span className="avatar tiny" style={avatarStyle(allBots.find((b) => b.id === m.botId) || { id: m.botId })} aria-hidden>{initial(m.botName)}</span>
                       <button className="linkish" onClick={() => onOpenBot(m.botId)}>{m.botName}</button>
                     </div>
                   )}
@@ -93,7 +101,7 @@ export function Room({ bots, messages, onOpenBot }) {
           )}
           <textarea
             ref={input}
-            aria-label="Message the crew"
+            aria-label={`Message ${group.name}`}
             value={text}
             onChange={(e) => { setText(e.target.value); setPick(0); }}
             onKeyDown={(e) => {
@@ -102,7 +110,7 @@ export function Room({ bots, messages, onOpenBot }) {
               if (options.length && (e.key === 'Tab' || e.key === 'Enter')) { e.preventDefault(); choose(options[pick] || options[0]); return; }
               if (e.key === 'Enter' && !e.shiftKey) send(e);
             }}
-            placeholder={bots.length ? `@${handle(bots[0])} can you…` : 'Hire a teammate first'}
+            placeholder={!bots.length ? 'Add teammates to this group first' : bots.length === 1 ? `Message ${bots[0].name}` : `@${handle(bots[0])} can you…`}
             rows={1}
             disabled={!bots.length}
           />

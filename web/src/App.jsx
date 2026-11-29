@@ -8,6 +8,7 @@ import { Preview } from './Preview.jsx';
 import { Rules, AllowForm } from './Rules.jsx';
 import { Activity } from './Activity.jsx';
 import { Markdown, Inline, safeUrl } from './Markdown.jsx';
+import { PALETTE, colorOf, avatarStyle } from './colors.js';
 
 const Terminal = lazy(() => import('./Terminal.jsx'));
 
@@ -17,6 +18,8 @@ const providerName = (p) => PROVIDER[p] || p;
 const ROOM = '_room';
 const AGENT_LABEL = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', mock: 'Mock agent' };
 const initial = (name) => (name || '?').trim().charAt(0).toUpperCase() || '?';
+// One-line preview text: Markdown marks stripped.
+const plain = (t) => String(t).replace(/```[\s\S]*?```/g, ' ').replace(/[*_`~#>]+/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\s+/g, ' ').trim();
 const isPending = (m) => m.role === 'approval' && m.state === 'pending';
 
 // A desktop notification when a teammate needs your OK and you're looking elsewhere.
@@ -37,13 +40,17 @@ export default function App() {
   const [bots, setBots] = useState(null);
   const [active, setActive] = useState(null);
   const [threads, setThreads] = useState({});
-  const [view, setView] = useState('thread'); // thread | room | new | market | settings
+  const [view, setView] = useState('thread'); // thread | group | new | market | settings | activity
+  const [groups, setGroups] = useState([]);
+  const [activeGroup, setActiveGroup] = useState(ROOM);
+  const [editingGroup, setEditingGroup] = useState(null); // null | 'new' | group id
+  const [sideW, setSideW] = useState(() => { try { return Number(localStorage.getItem('sideWidth')) || 280; } catch { return 280; } });
   const [drawer, setDrawer] = useState(false);
   const [online, setOnline] = useState(true);
   const [authError, setAuthError] = useState(false);
   const loaded = useRef(new Set());
 
-  const loadThread = useCallback((id) => (id === ROOM ? api.room() : api.messages(id)).then((list) => {
+  const loadThread = useCallback((id) => (id.startsWith('_') ? api.groupMessages(id) : api.messages(id)).then((list) => {
     loaded.current.add(id);
     setThreads((t) => ({ ...t, [id]: list }));
   }).catch(() => {}), []);
@@ -51,11 +58,12 @@ export default function App() {
   // Full resync: on first load and after every event-stream reconnect (e.g. server restart).
   const resync = useCallback(async () => {
     try {
-      const [cfg, list] = await Promise.all([api.config(), api.bots()]);
+      const [cfg, list, gs] = await Promise.all([api.config(), api.bots(), api.groups()]);
       setConfig(cfg);
       setBots(list);
+      setGroups(gs);
       setActive((a) => (a && list.some((b) => b.id === a) ? a : list[0]?.id || null));
-      await Promise.all([...loaded.current].filter((id) => id === ROOM || list.some((b) => b.id === id)).map(loadThread));
+      await Promise.all([...loaded.current].filter((id) => gs.some((g) => g.id === id) || list.some((b) => b.id === id)).map(loadThread));
     } catch (e) {
       if (e.status === 401) setAuthError(true);
     }
@@ -66,6 +74,8 @@ export default function App() {
     if (e.type === 'bot') setBots((bs) => (bs || []).some((b) => b.id === e.bot.id) ? bs.map((b) => (b.id === e.bot.id ? e.bot : b)) : [...(bs || []), e.bot]);
     if (e.type === 'connectors') api.config().then(setConfig).catch(() => {});
     if (e.type === 'bot_removed') setBots((bs) => (bs || []).filter((b) => b.id !== e.botId));
+    if (e.type === 'group') setGroups((gs) => (gs.some((g) => g.id === e.group.id) ? gs.map((g) => (g.id === e.group.id ? e.group : g)) : [...gs, e.group]));
+    if (e.type === 'group_removed') setGroups((gs) => gs.filter((g) => g.id !== e.groupId));
     if (e.type === 'message' && isPending(e.message)) notifyApproval(e.botId, e.message);
     if (e.type === 'message') setThreads((t) => {
       const list = t[e.botId] || [];
@@ -75,14 +85,16 @@ export default function App() {
   }, () => { setOnline(true); resync(); }, () => setOnline(false)), [resync]);
 
   useEffect(() => { if (active && !loaded.current.has(active)) loadThread(active); }, [active, loadThread]);
-  useEffect(() => { if (view === 'room' && !loaded.current.has(ROOM)) loadThread(ROOM); }, [view, loadThread]);
+  useEffect(() => { if (view === 'group' && activeGroup && !loaded.current.has(activeGroup)) loadThread(activeGroup); }, [view, activeGroup, loadThread]);
+  useEffect(() => { try { localStorage.setItem('sideWidth', String(sideW)); } catch { /* private mode */ } }, [sideW]);
   // Every bot's last message feeds the sidebar preview and badges.
   useEffect(() => { for (const b of bots || []) if (!loaded.current.has(b.id)) loadThread(b.id); }, [bots, loadThread]);
 
   if (authError) return <AuthNeeded />;
 
   const bot = (bots || []).find((b) => b.id === active);
-  const go = (v, id) => { setView(v); if (id) setActive(id); setDrawer(false); };
+  const group = groups.find((g) => g.id === activeGroup);
+  const go = (v, id) => { setView(v); if (id) (v === 'group' ? setActiveGroup : setActive)(id); setDrawer(false); };
   const afterDelete = (id) => {
     const rest = (bots || []).filter((b) => b.id !== id);
     setActive(rest[0]?.id || null);
@@ -90,7 +102,7 @@ export default function App() {
 
   let main;
   if (view === 'activity') main = <Activity bots={bots || []} onOpenBot={(id) => go('thread', id)} />;
-  else if (view === 'room') main = <Room bots={bots || []} messages={threads[ROOM] || []} onOpenBot={(id) => go('thread', id)} />;
+  else if (view === 'group' && group) main = <Room key={group.id} group={group} bots={bots || []} messages={threads[group.id] || []} onOpenBot={(id) => go('thread', id)} onEdit={() => setEditingGroup(group.id)} />;
   else if (view === 'settings') main = <Settings onDone={bots?.length ? () => go('thread') : null} />;
   else if (view === 'market') main = <Marketplace config={config} bots={bots || []} onAdded={(b) => go('thread', b.id)} />;
   else if (view === 'new') main = <NewBot config={config} onCreated={(b) => go('thread', b.id)} onCancel={bots?.length ? () => go('thread') : null} />;
@@ -98,8 +110,9 @@ export default function App() {
   else if (bot) main = <Thread key={bot.id} bot={bot} bots={bots || []} onOpenBot={(id) => go('thread', id)} config={config} messages={threads[bot.id] || []} onDeleted={afterDelete} onSettings={() => go('settings')} />;
   else main = <div className="empty muted">Loading…</div>;
 
+  const pendingIn = (id) => (threads[id] || []).filter(isPending).length;
   return (
-    <div className={`app ${drawer ? 'drawer-open' : ''}`}>
+    <div className={`app ${drawer ? 'drawer-open' : ''}`} style={{ '--side': `${sideW}px` }}>
       <button className="hamburger" aria-label="Open menu" aria-expanded={drawer} onClick={() => setDrawer(!drawer)}>☰</button>
       {drawer && <div className="scrim" onClick={() => setDrawer(false)} />}
       <aside className="sidebar" aria-label="Your crew">
@@ -109,37 +122,189 @@ export default function App() {
         </div>
         <div className="tagline">AI teammates on their own Fly Sprites. They can't act without your OK.</div>
         {!online && <div className="offline" role="status">Reconnecting to the server…</div>}
-        {bots?.length > 0 && (
-          <button className={`side-btn room-btn ${view === 'room' ? 'active' : ''}`} aria-current={view === 'room' ? 'page' : undefined} onClick={() => go('room')}>
-            <span aria-hidden>#</span> Crew room
-          </button>
-        )}
-        <nav className="bots">
-          {(bots || []).map((b) => {
-            const list = threads[b.id] || [];
-            const pending = list.filter(isPending).length;
-            const last = [...list].reverse().find((m) => m.role === 'bot' || m.role === 'user');
-            const current = b.id === active && view === 'thread';
-            return (
-              <button key={b.id} className={`botrow ${current ? 'active' : ''}`} aria-current={current ? 'page' : undefined} onClick={() => go('thread', b.id)}>
-                <span className={`avatar ${b.status === 'working' ? 'busy' : ''}`} aria-hidden>{initial(b.name)}</span>
-                <span className="meta">
-                  <span className="name">{b.name}</span>
-                  <span className={`status s-${b.status}`}>{STATUS[b.status] || b.status}{last && b.status === 'idle' ? ` · ${last.text}` : ''}</span>
-                </span>
-                {pending > 0 && <span className="badge" aria-label={`${pending} waiting for approval`}>{pending}</span>}
-              </button>
-            );
-          })}
-        </nav>
-        <button className={`side-btn new ${view === 'new' ? 'active' : ''}`} onClick={() => go('new')}>+ New teammate</button>
-        <button className={`side-btn ${view === 'market' ? 'active' : ''}`} onClick={() => go('market')}>Marketplace</button>
-        <button className={`side-btn ${view === 'activity' ? 'active' : ''}`} onClick={() => go('activity')}>Activity &amp; cost</button>
-        <button className={`side-btn ${view === 'settings' ? 'active' : ''}`} onClick={() => go('settings')}>Settings · Agent keys</button>
-        <Connectors config={config} />
+        <div className="side-scroll">
+          {bots?.length > 0 && (
+            <section className="side-section" aria-label="Groups">
+              <div className="side-label">
+                <span>Groups</span>
+                <button className="icon-btn" aria-label="New group" title="New group" onClick={() => setEditingGroup('new')}>+</button>
+              </div>
+              {groups.map((g) => {
+                const current = view === 'group' && activeGroup === g.id;
+                return (
+                  <button key={g.id} className={`side-btn group-btn ${current ? 'active' : ''}`} aria-current={current ? 'page' : undefined} onClick={() => go('group', g.id)}>
+                    <span aria-hidden className="hash">#</span>
+                    <span className="group-name">{g.name}</span>
+                    <span className="muted small">{g.everyone ? 'all' : g.members.length}</span>
+                  </button>
+                );
+              })}
+              {!groups.length && <div className="muted small">No groups. Add one with +.</div>}
+            </section>
+          )}
+          <nav className="bots side-section" aria-label="Teammates">
+            {bots?.length > 0 && <div className="side-label"><span>Teammates</span></div>}
+            {(bots || []).map((b) => {
+              const list = threads[b.id] || [];
+              const pending = pendingIn(b.id);
+              const last = [...list].reverse().find((m) => m.role === 'bot' || m.role === 'user');
+              const current = b.id === active && view === 'thread';
+              return (
+                <button key={b.id} className={`botrow ${current ? 'active' : ''}`} aria-current={current ? 'page' : undefined} onClick={() => go('thread', b.id)}>
+                  <span className={`avatar ${b.status === 'working' ? 'busy' : ''}`} style={avatarStyle(b)} aria-hidden>{initial(b.name)}</span>
+                  <span className="meta">
+                    <span className="name">{b.name}</span>
+                    <span className={`status s-${b.status}`}>{STATUS[b.status] || b.status}{last && b.status === 'idle' ? ` · ${plain(last.text)}` : ''}</span>
+                  </span>
+                  {pending > 0 && <span className="badge" aria-label={`${pending} waiting for approval`}>{pending}</span>}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+        <div className="side-bottom">
+          <button className={`side-btn new ${view === 'new' ? 'active' : ''}`} onClick={() => go('new')}>+ New teammate</button>
+          <button className={`side-btn ${view === 'market' ? 'active' : ''}`} onClick={() => go('market')}>Marketplace</button>
+        </div>
+        <div className="side-foot">
+          <MainMenu view={view} go={go} onNewGroup={bots?.length ? () => setEditingGroup('new') : null} />
+          <Connectors config={config} />
+        </div>
+        <div className="resizer" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" tabIndex={0}
+          aria-valuemin={SIDE_MIN} aria-valuemax={SIDE_MAX} aria-valuenow={sideW}
+          onPointerDown={(e) => startResize(e, sideW, setSideW)}
+          onDoubleClick={() => setSideW(280)}
+          onKeyDown={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setSideW((w) => clampSide(w + (e.key === 'ArrowLeft' ? -20 : 20))); } }} />
       </aside>
       <main className="main">{main}</main>
+      {editingGroup && (
+        <GroupDialog bots={bots || []} group={editingGroup === 'new' ? null : groups.find((g) => g.id === editingGroup)}
+          onClose={() => setEditingGroup(null)}
+          onSaved={(g) => { setGroups((gs) => (gs.some((x) => x.id === g.id) ? gs.map((x) => (x.id === g.id ? g : x)) : [...gs, g])); go('group', g.id); }}
+          onDeleted={(id) => { setGroups((gs) => gs.filter((g) => g.id !== id)); if (activeGroup === id) go('thread'); }} />
+      )}
     </div>
+  );
+}
+
+const SIDE_MIN = 220, SIDE_MAX = 480;
+const clampSide = (w) => Math.max(SIDE_MIN, Math.min(SIDE_MAX, Math.round(w)));
+function startResize(e, from, set) {
+  e.preventDefault();
+  const x0 = e.clientX;
+  const move = (ev) => set(clampSide(from + ev.clientX - x0));
+  const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); document.body.classList.remove('resizing'); };
+  document.body.classList.add('resizing');
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+}
+
+// A pop-up menu that closes on outside click or Escape.
+function usePopup() {
+  const [open, setOpen] = useState(false);
+  const box = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e) => { if (!box.current?.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  return { open, setOpen, box };
+}
+
+// Bottom-left menu: settings and the less frequent places.
+function MainMenu({ view, go, onNewGroup }) {
+  const { open, setOpen, box } = usePopup();
+  const [notif, setNotif] = useState(() => ('Notification' in window ? Notification.permission : 'unsupported'));
+  const pick = (fn) => () => { setOpen(false); fn(); };
+  return (
+    <div className="main-menu" ref={box}>
+      {open && (
+        <div className="menu-pop" role="menu" aria-label="Menu">
+          <button role="menuitem" className={view === 'settings' ? 'on' : ''} onClick={pick(() => go('settings'))}>
+            <span aria-hidden>⚙</span> Agent keys
+          </button>
+          <button role="menuitem" className={view === 'activity' ? 'on' : ''} onClick={pick(() => go('activity'))}>
+            <span aria-hidden>$</span> Activity &amp; cost
+          </button>
+          {onNewGroup && <button role="menuitem" onClick={pick(onNewGroup)}><span aria-hidden>#</span> New group</button>}
+          {notif === 'default' && (
+            <button role="menuitem" onClick={pick(() => Notification.requestPermission().then(setNotif).catch(() => {}))}>
+              <span aria-hidden>🔔</span> Turn on notifications
+            </button>
+          )}
+          {notif === 'denied' && <div className="menu-note muted small">Notifications are blocked in this browser's site settings.</div>}
+          <hr />
+          <a role="menuitem" href="https://github.com/mccre110/spritecrew#readme" target="_blank" rel="noreferrer"><span aria-hidden>?</span> Help &amp; docs ↗</a>
+        </div>
+      )}
+      <button className={`icon-btn menu-btn ${open || view === 'settings' || view === 'activity' ? 'active' : ''}`} aria-label="Menu" title="Settings and more" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>☰</button>
+    </div>
+  );
+}
+
+function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
+  const dlg = useRef(null);
+  const [name, setName] = useState(group?.name || '');
+  const [members, setMembers] = useState(() => new Set(group ? (group.everyone ? bots.map((b) => b.id) : group.members) : []));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  useEffect(() => { dlg.current?.showModal(); }, []);
+  const toggle = (id) => setMembers((m) => { const n = new Set(m); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const save = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true); setErr('');
+    try {
+      const list = bots.map((b) => b.id).filter((id) => members.has(id));
+      const unchanged = group?.everyone && list.length === bots.length;
+      const g = group
+        ? await api.updateGroup(group.id, { name, ...(unchanged ? {} : { members: list }) })
+        : await api.createGroup({ name, members: list });
+      onSaved(g);
+      dlg.current.close();
+    } catch (x) { setErr(x.message); setBusy(false); }
+  };
+  const del = async () => {
+    setBusy(true); setErr('');
+    try { await api.deleteGroup(group.id); onDeleted(group.id); dlg.current.close(); }
+    catch (x) { setErr(x.message); setBusy(false); }
+  };
+  return (
+    <dialog ref={dlg} className="modal" onClose={onClose} aria-labelledby="group-title">
+      <form method="dialog" className="modal-x"><button aria-label="Close">✕</button></form>
+      <h2 id="group-title">{group ? `Edit ${group.name}` : 'New group'}</h2>
+      <form className="stack" onSubmit={save}>
+        <label>Name<input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Launch team" autoFocus required /></label>
+        <fieldset className="member-picks">
+          <legend className="small muted">Members</legend>
+          {bots.map((b) => (
+            <label key={b.id} className="member-pick">
+              <input type="checkbox" checked={members.has(b.id)} onChange={() => toggle(b.id)} />
+              <span className="avatar tiny" style={avatarStyle(b)} aria-hidden>{initial(b.name)}</span>
+              {b.name}
+            </label>
+          ))}
+          {!bots.length && <div className="muted small">Hire a teammate first.</div>}
+          {group?.everyone && <div className="muted small">Everyone is in this group, and new hires join it. Unticking anyone turns that off.</div>}
+        </fieldset>
+        {err && <div className="err" role="alert">{err}</div>}
+        <div className="row">
+          <button className="primary" type="submit" disabled={busy || !name.trim()}>{group ? 'Save' : 'Create group'}</button>
+          {group && !confirmDelete && <button type="button" className="ghost danger" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete group</button>}
+          {group && confirmDelete && (
+            <>
+              <span className="small">Delete {group.name} and its messages?</span>
+              <button type="button" className="ghost danger" disabled={busy} onClick={del}>Yes, delete</button>
+              <button type="button" className="ghost" onClick={() => setConfirmDelete(false)}>Keep</button>
+            </>
+          )}
+        </div>
+      </form>
+    </dialog>
   );
 }
 
@@ -154,18 +319,9 @@ function AuthNeeded() {
 
 // Sidebar shows one compact button; the connected list lives in a pop-up menu above it.
 function Connectors({ config }) {
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, box } = usePopup();
   const [adding, setAdding] = useState(false);
   const [err, setErr] = useState('');
-  const box = useRef(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e) => { if (!box.current?.contains(e.target)) setOpen(false); };
-    const esc = (e) => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('mousedown', away);
-    document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
-  }, [open]);
   if (!config) return null;
   const list = Array.isArray(config.connectors) ? config.connectors : [];
   const unlocked = list.filter((c) => config.unlocked?.includes(c.provider));
@@ -452,6 +608,7 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onDeleted, onSett
   return (
     <div className="thread">
       <header>
+        <ColorPicker bot={bot} />
         <div className="title">
           <h2>{bot.name}</h2>
           <div className="pill">
@@ -554,6 +711,32 @@ function Steps({ steps, live }) {
   );
 }
 
+// Click the avatar to pick the teammate's profile color.
+function ColorPicker({ bot }) {
+  const { open, setOpen, box } = usePopup();
+  const [err, setErr] = useState('');
+  const set = (c) => api.setColor(bot.id, c).then(() => setErr('')).catch((x) => setErr(x.message));
+  return (
+    <div className="color-pick" ref={box}>
+      <button className="avatar avatar-btn" style={avatarStyle(bot)} aria-label={`Change ${bot.name}'s color`} title="Change color" aria-expanded={open} onClick={() => setOpen(!open)}>{initial(bot.name)}</button>
+      {open && (
+        <div className="color-pop" role="dialog" aria-label={`${bot.name}'s color`}>
+          <div className="swatches">
+            {PALETTE.map((c) => (
+              <button key={c} className={`swatch ${colorOf(bot) === c ? 'on' : ''}`} style={{ background: c }} aria-label={c} aria-pressed={colorOf(bot) === c} onClick={() => set(c)} />
+            ))}
+          </div>
+          <div className="row small">
+            <label className="custom-color">Custom <input type="color" value={colorOf(bot)} onChange={(e) => set(e.target.value)} /></label>
+            <button className="ghost small" onClick={() => set(PALETTE[Math.floor(Math.random() * PALETTE.length)])}>Random</button>
+          </div>
+          {err && <div className="err">{err}</div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Message({ bot, bots = [], onOpenBot, m, onSettings }) {
   if (m.role === 'tool') return <div className="tool">{m.text}</div>;
   if (m.role === 'system' && m.kind === 'needs-key') return (
@@ -563,9 +746,9 @@ function Message({ bot, bots = [], onOpenBot, m, onSettings }) {
   if (m.role === 'approval') return m.state === 'auto' ? <AutoRead m={m} /> : <Approval bot={bot} bots={bots} onOpenBot={onOpenBot} m={m} />;
   return (
     <div className={`bubble ${m.role}`}>
-      {m.role === 'bot' && <div className="who">{bot.name}</div>}
+      {m.role === 'bot' && <div className="who"><span className="who-dot" style={{ background: colorOf(bot) }} aria-hidden />{bot.name}</div>}
       {m.routine && <div className="who routine-tag">⏰ Routine: {m.routine.name}</div>}
-      {m.room && <div className="who room-tag"># From the crew room</div>}
+      {(m.group || m.room) && <div className="who room-tag"># From {m.group?.name || 'the crew room'}</div>}
       {m.handoff && (
         <div className="who handoff-tag">
           {m.handoff.reply ? '↩ Reply from ' : '↪ Handed off by '}

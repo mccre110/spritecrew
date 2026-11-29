@@ -21,7 +21,7 @@ const now = () => new Date().toISOString();
 const AUTH_FAIL = /not logged in|please run \/login|invalid api key|authentication_error|OAuth token has expired|OPENAI_API_KEY|GEMINI_API_KEY is not set|please set an auth method/i;
 
 const MEMORY_MAX = 32_000;
-const ROLE_VERSION = createHash('sha256').update(asset('ROLE_TEMPLATE.md') + asset('sbot')).digest('hex').slice(0, 12);
+const ROLE_VERSION = createHash('sha256').update(asset('ROLE_TEMPLATE.md') + asset('sbot') + asset('mock-agent.mjs')).digest('hex').slice(0, 12);
 const json = (http_status, o) => ({ http_status, response: JSON.stringify(o) });
 
 // @octo, @Patch, @all. Matches a bot's id or its name without spaces, case-insensitively.
@@ -30,6 +30,15 @@ export function mentioned(text, bots) {
   if (tags.some((t) => ['all', 'crew', 'everyone'].includes(t))) return bots.filter((b) => b.status !== 'error');
   return bots.filter((b) => tags.includes(b.id) || tags.includes(b.name.toLowerCase().replace(/\s+/g, '')));
 }
+// Profile colors: new hires get one the crew isn't using yet, picked at random.
+export const PALETTE = ['#7c3aed', '#db2777', '#ea580c', '#ca8a04', '#16a34a', '#0d9488', '#0284c7', '#4f46e5', '#c026d3', '#dc2626', '#65a30d', '#475569'];
+function pickColor() {
+  const used = new Set(store.bots().map((b) => b.color));
+  const free = PALETTE.filter((c) => !used.has(c));
+  if (free.length) return free[Math.floor(Math.random() * free.length)];
+  return `#${Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0')}`;
+}
+
 function cleanName(name) {
   name = String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
   if (!name) throw new Error('Give the group a name.');
@@ -87,7 +96,7 @@ export class Crew extends EventEmitter {
     starters = Array.isArray(starters) ? starters.slice(0, 6).map((x) => String(x).slice(0, 200)) : undefined;
     let id = slug(name);
     while (store.bot(id)) id = `${slug(name)}-${Math.random().toString(36).slice(2, 5)}`;
-    const bot = store.addBot({ id, name, role, agent, setup, template, starters, status: 'provisioning', turns: 0, created: now() });
+    const bot = store.addBot({ id, name, role, agent, setup, template, starters, color: pickColor(), status: 'provisioning', turns: 0, created: now() });
     this.emitBot(bot);
     this.provision(bot).catch((e) => {
       this.say(id, { role: 'system', text: `Could not set up this bot's Sprite: ${e.message}` });
@@ -102,8 +111,6 @@ export class Crew extends EventEmitter {
     Object.assign(bot, store.updateBot(bot.id, { spriteName, home }));
     await this.writeRoleDocs(bot);
     await this.backend.writeFile(bot, 'work/MEMORY.md', MEMORY_SEED);
-    await this.backend.writeFile(bot, '.crew/bin/sbot', asset('sbot'), 0o755);
-    await this.backend.writeFile(bot, '.crew/mock-agent.mjs', asset('mock-agent.mjs'), 0o755);
     if (bot.setup) {
       this.say(bot.id, { role: 'tool', text: '$ ' + bot.setup });
       const p = this.backend.spawnTurn(bot, bot.setup);
@@ -128,7 +135,16 @@ export class Crew extends EventEmitter {
     // Claude Code imports @files from CLAUDE.md, so memory lands in its context without a tool call.
     await this.backend.writeFile(bot, 'work/CLAUDE.md', `${roleDoc}\n@MEMORY.md\n`);
     await this.backend.writeFile(bot, '.crew/bin/sbot', asset('sbot'), 0o755);
+    await this.backend.writeFile(bot, '.crew/mock-agent.mjs', asset('mock-agent.mjs'), 0o755);
     store.updateBot(bot.id, { roleVersion: ROLE_VERSION });
+  }
+
+  setColor(id, color) {
+    if (!store.bot(id)) throw new Error('No such bot');
+    if (!/^#[0-9a-fA-F]{6}$/.test(String(color))) throw new Error('Pick a color like #7c3aed.');
+    const bot = store.updateBot(id, { color: color.toLowerCase() });
+    this.emitBot(bot);
+    return bot;
   }
 
   async getMemory(id) {

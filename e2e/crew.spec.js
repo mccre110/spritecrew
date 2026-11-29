@@ -323,7 +323,7 @@ test('crew room: @mention autocomplete, only mentioned bots answer, replies link
   await hire(page, b);
   await page.getByRole('button', { name: 'Crew room' }).click();
   await expect(page.getByRole('heading', { name: '# Crew room' })).toBeVisible();
-  const box = page.getByRole('textbox', { name: 'Message the crew' });
+  const box = page.getByRole('textbox', { name: 'Message Crew room' });
   await box.fill(`@${a.slice(0, 5).toLowerCase()}`);
   const menu = page.getByRole('listbox', { name: 'Mention a teammate' });
   await expect(menu.getByRole('option')).toHaveCount(1);
@@ -333,11 +333,11 @@ test('crew room: @mention autocomplete, only mentioned bots answer, replies link
   await box.press('Enter');
   const log = page.getByRole('log', { name: 'Crew room' });
   await expect(log.locator('.bubble.user').last()).toHaveText(`@${a} status please`);
-  await expect(log.locator('.bubble.bot').last()).toContainText(`crew room) I got: "@${a} status please"`);
+  await expect(log.locator('.bubble.bot').last()).toContainText(`group Crew room) I got: "@${a} status please"`);
   await expect(log.locator('.bubble.bot')).toHaveCount(1); // the other bot stayed quiet
   await log.locator('.bubble.bot').last().getByRole('button', { name: a }).click();
   await expect(page.getByRole('heading', { name: a })).toBeVisible();
-  await expect(page.locator('.bubble.user').last()).toContainText('# From the crew room');
+  await expect(page.locator('.bubble.user').last()).toContainText('# From Crew room');
 });
 
 test('preview: a page the bot serves shows up live', async ({ page }) => {
@@ -384,7 +384,8 @@ test('activity: turns, cost and calls show up per teammate', async ({ page }) =>
   await hire(page, name);
   await send(page, 'research sprites');
   await expect(page.locator('.bubble.bot').last()).toContainText('Kagi found');
-  await page.getByRole('button', { name: 'Activity & cost' }).click();
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('menuitem', { name: 'Activity & cost' }).click();
   await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible();
   const row = page.getByRole('table', { name: 'Activity per teammate' }).getByRole('row').filter({ hasText: name });
   await expect(row.getByRole('cell').nth(0)).toHaveText('1'); // turns
@@ -394,4 +395,76 @@ test('activity: turns, cost and calls show up per teammate', async ({ page }) =>
   await expect(row).toBeVisible();
   await row.getByRole('button', { name }).click();
   await expect(page.getByRole('heading', { name })).toBeVisible();
+});
+
+test('groups: create one with chosen members, only they answer, rename and delete it', async ({ page }) => {
+  const a = uniq('Gale'), b = uniq('Hugo');
+  await hire(page, a);
+  await hire(page, b);
+  await page.getByRole('button', { name: 'New group' }).click();
+  const dlg = page.getByRole('dialog', { name: 'New group' });
+  await dlg.getByLabel('Name').fill('Ops');
+  await dlg.getByRole('checkbox', { name: a }).check();
+  await dlg.getByRole('button', { name: 'Create group' }).click();
+  await expect(page.getByRole('heading', { name: '# Ops' })).toBeVisible();
+  // One member: no @mention needed.
+  const box = page.getByRole('textbox', { name: 'Message Ops' });
+  await box.fill('morning');
+  await box.press('Enter');
+  const log = page.getByRole('log', { name: 'Ops' });
+  await expect(log.locator('.bubble.bot').last()).toContainText('group Ops) I got: "morning"');
+  await page.getByRole('button', { name: 'Edit group' }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit Ops' });
+  await edit.getByLabel('Name').fill('Ops crew');
+  await edit.getByRole('checkbox', { name: b }).check();
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('heading', { name: '# Ops crew' })).toBeVisible();
+  await expect(page.getByRole('log', { name: 'Ops crew' })).toContainText(`Renamed to Ops crew. Added ${b}.`);
+  await page.getByRole('button', { name: 'Edit group' }).click();
+  await page.getByRole('button', { name: 'Delete group' }).click();
+  await page.getByRole('button', { name: 'Yes, delete' }).click();
+  await expect(page.getByRole('button', { name: /Ops crew/ })).toHaveCount(0);
+});
+
+test('chat renders Markdown and folds tool calls; a direct message is framed as direct', async ({ page }) => {
+  const name = uniq('Mara');
+  await hire(page, name);
+  const box = page.getByRole('textbox', { name: `Message ${name}` });
+  await box.fill('show me some markdown');
+  await box.press('Enter');
+  const reply = page.locator('.bubble.bot').last();
+  await expect(reply.locator('strong', { hasText: 'Scheduling:' })).toBeVisible();
+  await expect(reply.locator('li')).toHaveCount(5);
+  await expect(reply).not.toContainText('**');
+  await expect(page.getByRole('button', { name: /2 steps/ })).toBeVisible();
+  await box.fill('hello');
+  await box.press('Enter');
+  await expect(page.locator('.bubble.bot').last()).toContainText('(mock agent, direct) I got: "hello"');
+});
+
+test('a bot asks to add a routine; approving puts it in the Routines tab', async ({ page }) => {
+  const name = uniq('Remy');
+  await hire(page, name);
+  const box = page.getByRole('textbox', { name: `Message ${name}` });
+  await box.fill('check the weather every day at 09:00');
+  await box.press('Enter');
+  const card = page.getByRole('alert').filter({ hasText: 'Add a routine' });
+  await expect(card).toContainText('every day at 09:00');
+  await expect(card.getByRole('button', { name: 'Always allow…' })).toHaveCount(0);
+  await card.getByRole('button', { name: 'Approve' }).click();
+  await expect(page.locator('.bubble.bot').last()).toContainText('runs every day at 09:00');
+  await page.getByRole('tab', { name: /Routines/ }).click();
+  await expect(page.getByText('check the weather', { exact: false }).first()).toBeVisible();
+});
+
+test('profile color: pick one from the avatar, and the sidebar resizes', async ({ page }) => {
+  const name = uniq('Nico');
+  await hire(page, name);
+  await page.getByRole('button', { name: `Change ${name}'s color` }).click();
+  await page.getByRole('button', { name: '#16a34a' }).click();
+  await expect(page.getByRole('button', { name: `Change ${name}'s color` })).toHaveCSS('background-image', /22, 163, 74/);
+  const bar = page.getByRole('separator', { name: 'Resize sidebar' });
+  await bar.focus();
+  await bar.press('ArrowRight');
+  await expect(bar).toHaveAttribute('aria-valuenow', '300');
 });

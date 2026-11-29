@@ -65,6 +65,10 @@ if (/^[^\n]{1,60} replied:/.test(prompt)) {
   const task = prompt.replace(/every day at \d{2}:\d{2}/i, '').replace(/^[\s,]*(please|can you)?\s*/i, '').trim() || 'Check in';
   const r = sbot(['crew', 'POST', '/routines', JSON.stringify({ name: task.slice(0, 40), prompt: task, schedule: { kind: 'daily', time } }), '--why', `Do "${task.slice(0, 60)}" every day at ${time}`]);
   say(r.code === 0 ? `Done. **${r.json?.name}** runs ${r.json?.when?.toLowerCase()} (${r.json?.schedule?.tz}). You'll find it in the Routines tab.` : `I didn't add the routine. ${r.out}`);
+} else if (p.includes('markdown')) {
+  // A reply with the formatting real agents use, so the chat's rendering can be checked.
+  tool('ToolSearch-like lookup'); emit({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'WebSearch', input: { query: 'denver weather' } }] } });
+  say("Partly. Here's how it would work:\n\n- **Scheduling:** a routine in the app, every day at 9am.\n- **Weather:** searched through `kagi`.\n  - falls back to *any* forecast page\n\n1. First step\n2. Second step\n\n```\nsbot crew GET /routines\n```\n\nShould I go ahead?");
 } else if (p.includes('slack')) {
   const r = sbot(['slack_bot', 'POST', '/chat.postMessage', JSON.stringify({ channel: '#general', text: 'Hello from a Spritecrew bot' }), '--why', 'Post a hello in #general']);
   say(r.code === 0 ? 'Posted to #general.' : `Didn't post. ${r.out}`);

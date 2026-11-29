@@ -5,6 +5,7 @@ if (params.get('token')) {
   params.delete('token');
   history.replaceState(null, '', location.pathname + (params.size ? `?${params}` : '') + location.hash);
 }
+const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } };
 const token = () => localStorage.getItem('crewToken') || '';
 
 export class ApiError extends Error {
@@ -39,10 +40,17 @@ export const api = {
   deleteBot: (id) => call(`/api/bots/${id}`, { method: 'DELETE' }),
   exportBot: (id) => call(`/api/bots/${id}/export`),
   messages: (id) => call(`/api/bots/${id}/messages`),
-  send: (id, text) => post(`/api/bots/${id}/messages`, { text }),
+  send: (id, text) => post(`/api/bots/${id}/messages`, { text, tz: tz() }),
+  setColor: (id, color) => call(`/api/bots/${id}`, { method: 'PATCH', body: JSON.stringify({ color }) }),
+  groups: () => call('/api/groups'),
+  createGroup: (g) => post('/api/groups', g),
+  updateGroup: (id, patch) => call(`/api/groups/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  deleteGroup: (id) => call(`/api/groups/${id}`, { method: 'DELETE' }),
+  groupMessages: (id) => call(`/api/groups/${id}/messages`),
+  postGroup: (id, text) => post(`/api/groups/${id}/messages`, { text, tz: tz() }),
   activity: (days) => call(`/api/activity?days=${days}`),
   room: () => call('/api/room/messages'),
-  postRoom: (text) => post('/api/room/messages', { text }),
+  postRoom: (text) => post('/api/room/messages', { text, tz: tz() }),
   addRule: (id, rule) => post(`/api/bots/${id}/rules`, rule),
   deleteRule: (id, rid) => call(`/api/bots/${id}/rules/${rid}`, { method: 'DELETE' }),
   preview: (id) => call(`/api/bots/${id}/preview`),

@@ -111,6 +111,7 @@ app.get('/api/bots/:id/export', (req, res) => {
 });
 app.get('/api/bots', (_req, res) => res.json(store.bots()));
 app.post('/api/bots', wrap(async (req, res) => res.json(await crew.createBot(req.body))));
+app.patch('/api/bots/:id', wrap(async (req, res) => res.json(crew.setColor(req.params.id, req.body.color))));
 app.delete('/api/bots/:id', wrap(async (req, res) => { await crew.deleteBot(req.params.id); res.json({ ok: true }); }));
 app.get('/api/bots/:id/messages', (req, res) => (store.bot(req.params.id) ? res.json(store.messages(req.params.id)) : res.status(404).json({ error: 'No such bot' })));
 // The browser reports its time zone with each message, so bots can schedule routines in your local time.
