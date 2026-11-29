@@ -103,7 +103,11 @@ test('names are unique: a typed duplicate is refused, a second marketplace hire 
 test('a failed agent run says so plainly, with the raw output tucked into details', async () => {
   const crew = new Crew(localBackend());
   const bot = await readyBot(crew, 'Failing');
-  const proc = { onLine: (f) => setTimeout(() => f('boom: something broke', 'stderr'), 5), wait: () => new Promise((r) => setTimeout(() => r(3), 20)), kill() {} };
+  const proc = {
+    onLine: (f) => setTimeout(() => f('boom: something broke', 'stderr'), 5),
+    wait: () => new Promise((r) => setTimeout(() => r(3), 20)),
+    kill() {},
+  };
   crew.backend.spawnTurn = () => proc;
   await crew.runTurn(store.bot(bot.id), 'hello');
   const note = msgs(bot.id).findLast((m) => m.kind === 'error');
