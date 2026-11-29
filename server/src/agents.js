@@ -6,7 +6,9 @@ const P = '"$(cat ~/.crew/prompt.txt)"';
 export const AGENTS = {
   claude: {
     label: 'Claude Code',
-    cmd: ({ turns }) => `claude -p ${P} --output-format stream-json --verbose --dangerously-skip-permissions${turns > 0 ? ' --continue' : ''}`,
+    // Claude Code's own cron tools live only inside one session and expire, so they're off:
+    // bots schedule work as Spritecrew routines instead (see ROLE_TEMPLATE.md).
+    cmd: ({ turns }) => `claude -p ${P} --output-format stream-json --verbose --dangerously-skip-permissions --disallowedTools CronCreate,CronDelete,CronList${turns > 0 ? ' --continue' : ''}`,
   },
   codex: {
     label: 'Codex',
@@ -57,8 +59,21 @@ export function parseLine(line) {
   return [];
 }
 
-function describeTool(name, input = {}) {
+// One short, readable line per tool call. The chat groups these under a "steps" toggle.
+const short = (v, n = 120) => { const t = String(v ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+export function describeTool(name, input = {}) {
   if (name === 'Bash') return '$ ' + input.command;
+  if (name === 'Read') return `Read ${input.file_path}`;
+  if (name === 'Write') return `Wrote ${input.file_path}`;
+  if (name === 'Edit' || name === 'MultiEdit') return `Edited ${input.file_path}`;
+  if (name === 'NotebookEdit') return `Edited ${input.notebook_path}`;
+  if (name === 'Grep') return `Searched files for "${short(input.pattern, 60)}"`;
+  if (name === 'Glob') return `Listed files ${short(input.pattern, 60)}`;
+  if (name === 'WebSearch') return `Searched the web for "${short(input.query, 80)}"`;
+  if (name === 'WebFetch') return `Opened ${short(input.url, 100)}`;
+  if (name === 'ToolSearch') return 'Looked up a tool';
+  if (name === 'TodoWrite') return 'Updated its to-do list';
+  if (name === 'Task' || name === 'Agent') return `Started a helper: ${short(input.description, 80)}`;
   if (input.file_path) return `${name} ${input.file_path}`;
-  return `${name} ${JSON.stringify(input).slice(0, 160)}`;
+  return `${name} ${short(JSON.stringify(input), 120)}`;
 }

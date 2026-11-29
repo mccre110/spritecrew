@@ -244,9 +244,9 @@ test('handoff to an unknown teammate or to yourself fails cleanly; listing teamm
   const crew = new Crew(localBackend());
   const a = await readyBot(crew, 'Lonely');
   const req = (path, body = '') => ({ id: 'x', provider: 'crew', method: path === '/bots' ? 'GET' : 'POST', path, body, why: '' });
-  assert.equal(crew.crewRequest(store.bot(a.id), req('/handoff/nobody', '{"message":"hi"}')).http_status, 404);
-  assert.equal(crew.crewRequest(store.bot(a.id), req(`/handoff/${a.id}`, '{"message":"hi"}')).http_status, 404);
-  const list = JSON.parse(crew.crewRequest(store.bot(a.id), req('/bots')).response);
+  assert.equal((await crew.crewRequest(store.bot(a.id), req('/handoff/nobody', '{"message":"hi"}'))).http_status, 404);
+  assert.equal((await crew.crewRequest(store.bot(a.id), req(`/handoff/${a.id}`, '{"message":"hi"}'))).http_status, 404);
+  const list = JSON.parse((await crew.crewRequest(store.bot(a.id), req('/bots'))).response);
   assert.ok(list.length > 0 && !list.some((b) => b.id === a.id));
   assert.ok(isSafeRead({ provider: 'crew', method: 'GET', path: '/bots' }));
   assert.ok(!isSafeRead({ provider: 'crew', method: 'POST', path: '/handoff/x' }));
@@ -273,13 +273,13 @@ test('crew room: mentioned bots get the message with context, replies land in th
   await until(() => msgs(ROOM).some((m) => m.role === 'bot' && m.botId === a.id));
   const reply = msgs(ROOM).find((m) => m.role === 'bot' && m.botId === a.id);
   assert.equal(reply.botName, 'Roomie A');
-  assert.match(reply.text, /crew room\) I got: "@roomie-a hello room"/); // the agent got the room framing
+  assert.match(reply.text, /group Crew room\) I got: "@roomie-a hello room"/); // the agent got the group framing
   const own = msgs(a.id).find((m) => m.role === 'user');
   assert.equal(own.text, `@${a.id} hello room`);
-  assert.equal(own.room, true);
+  assert.deepEqual(own.group, { id: ROOM, name: 'Crew room' });
   assert.ok(!msgs(b.id).some((m) => m.role === 'user'), 'B was not mentioned');
   // A bot reply mentioning another bot does not trigger it.
-  assert.ok(!msgs(b.id).some((m) => m.room));
+  assert.ok(!msgs(b.id).some((m) => m.group));
   await until(() => store.bot(a.id).status === 'idle');
   crew.postToRoom('@all second round');
   await until(() => msgs(ROOM).filter((m) => m.role === 'bot').length >= 3);
@@ -336,6 +336,98 @@ test('activity: turns, tokens, cost and connector calls are counted per bot and 
   assert.equal(row.daily.length, 7);
   assert.equal(row.daily.at(-1).turns, 2);
   assert.ok(s.totals.turns >= 2);
+});
+
+test('a direct message is framed as direct, never as the group', async () => {
+  const crew = new Crew(localBackend());
+  const bot = await readyBot(crew, 'Directo');
+  crew.postToRoom(`@${bot.id} hi all`);
+  await until(() => msgs(ROOM).some((m) => m.botId === bot.id));
+  await until(() => store.bot(bot.id).status === 'idle');
+  crew.send(bot.id, 'just us');
+  await until(() => msgs(bot.id).filter((m) => m.role === 'bot').length >= 2);
+  assert.match(msgs(bot.id).filter((m) => m.role === 'bot').at(-1).text, /\(mock agent, direct\) I got: "just us"/);
+  assert.equal(msgs(ROOM).filter((m) => m.botId === bot.id).length, 1, 'the direct reply stays out of the room');
+});
+
+test('groups: create, rename, members, mentions only reach members, delete', async () => {
+  const crew = new Crew(localBackend());
+  const a = await readyBot(crew, 'Grp A');
+  const b = await readyBot(crew, 'Grp B');
+  assert.throws(() => crew.createGroup({ name: ' ', members: [] }), /name/);
+  assert.throws(() => crew.createGroup({ name: 'x', members: ['nope'] }), /No teammate/);
+  const g = crew.createGroup({ name: 'Launch', members: [a.id] });
+  assert.ok(g.id.startsWith('_g'));
+  // One-bot group: no @mention needed.
+  assert.deepEqual(crew.postToGroup(g.id, 'status?'), [a.id]);
+  await until(() => msgs(g.id).some((m) => m.role === 'bot'));
+  assert.match(msgs(g.id).find((m) => m.role === 'bot').text, /group Launch\) I got: "status\?"/);
+  assert.deepEqual(msgs(a.id).find((m) => m.role === 'user').group, { id: g.id, name: 'Launch' });
+  await until(() => store.bot(a.id).status === 'idle');
+  // B isn't a member, so mentioning B does nothing.
+  crew.updateGroup(g.id, { name: 'Launch team' });
+  assert.deepEqual(crew.postToGroup(g.id, `@${b.id} hello`), []);
+  crew.updateGroup(g.id, { members: [a.id, b.id] });
+  assert.match(msgs(g.id).filter((m) => m.role === 'system').map((m) => m.text).join(' '), /Renamed to Launch team.*Added Grp B/);
+  assert.deepEqual(crew.postToGroup(g.id, `@${b.id} hello`), [b.id]);
+  await until(() => msgs(g.id).some((m) => m.role === 'bot' && m.botId === b.id));
+  await until(() => store.bot(b.id).status === 'idle');
+  crew.updateGroup(g.id, { members: [b.id] });
+  assert.match(msgs(g.id).at(-1).text, /Removed Grp A/);
+  await crew.deleteBot(b.id);
+  assert.deepEqual(store.group(g.id).members, []);
+  crew.deleteGroup(g.id);
+  assert.equal(store.group(g.id), undefined);
+  assert.deepEqual(store.messages(g.id), []);
+});
+
+test('bots manage their own routines and rules through sbot crew, with your OK', async () => {
+  const { Routines } = await import('../src/routines.js');
+  const { guardsRules } = await import('../src/rules.js');
+  const crew = new Crew(localBackend());
+  crew.routines = new Routines({ crew, store });
+  const bot = await readyBot(crew, 'Planner');
+  store.setPref('tz', 'America/Denver');
+  const call = async (method, path, body) => {
+    const r = await crew.crewRequest(store.bot(bot.id), { id: 'x', provider: 'crew', method, path, body: body ? JSON.stringify(body) : '', why: '' });
+    return { status: r.http_status, body: JSON.parse(r.response) };
+  };
+  // Reads run without a card; writes don't.
+  assert.ok(isSafeRead({ provider: 'crew', method: 'GET', path: '/routines' }));
+  assert.ok(isSafeRead({ provider: 'crew', method: 'GET', path: '/rules' }));
+  assert.ok(!isSafeRead({ provider: 'crew', method: 'POST', path: '/routines' }));
+  const made = await call('POST', '/routines', { name: 'Weather', prompt: 'Check the weather', schedule: { kind: 'daily', time: '09:00' } });
+  assert.equal(made.status, 201);
+  assert.equal(made.body.schedule.tz, 'America/Denver', 'defaults to your time zone');
+  assert.equal(made.body.when, 'Every day at 09:00');
+  assert.match(msgs(bot.id).at(-1).text, /Added routine "Weather"/);
+  assert.equal((await call('POST', '/routines', { prompt: 'x', schedule: { kind: 'daily', time: '9am' } })).status, 400);
+  const listed = await call('GET', '/routines');
+  assert.equal(listed.body.time_zone, 'America/Denver');
+  assert.equal(listed.body.routines.length, 1);
+  assert.equal((await call('PATCH', `/routines/${made.body.id}`, { enabled: false })).body.enabled, false);
+  assert.equal((await call('DELETE', `/routines/${made.body.id}`)).status, 200);
+  assert.equal(crew.routines.list(bot.id).length, 0);
+  // Rules: a bot can propose one (you approve the card), never one over rules themselves.
+  const rule = await call('POST', '/rules', { provider: 'slack_bot', method: 'POST', path: '/chat.postMessage', pins: { channel: '#standup' } });
+  assert.equal(rule.status, 201);
+  assert.match(msgs(bot.id).at(-1).text, /Planner asked, you approved/);
+  assert.equal((await call('POST', '/rules', { provider: 'crew', method: 'POST', path: '/rules' })).status, 400);
+  assert.equal((await call('POST', '/rules', { provider: 'crew', method: 'POST', path: '/*' })).status, 400);
+  assert.ok(guardsRules({ provider: 'crew', method: 'POST', path: '/rules' }));
+  assert.equal((await call('GET', '/rules')).body.length, 1);
+  assert.equal((await call('DELETE', `/rules/${rule.body.id}`)).status, 200);
+  assert.equal(store.bot(bot.id).rules.length, 0);
+});
+
+test('existing bots get a fresh role doc and sbot when the template changes', async () => {
+  const crew = new Crew(localBackend());
+  const bot = await readyBot(crew, 'Oldtimer');
+  store.updateBot(bot.id, { roleVersion: 'old' });
+  await crew.backend.writeFile(store.bot(bot.id), 'work/CLAUDE.md', 'stale');
+  crew.send(bot.id, 'hello');
+  await until(() => store.bot(bot.id).roleVersion !== 'old' && store.bot(bot.id).status === 'idle');
+  assert.match(await crew.backend.readFile(store.bot(bot.id), 'work/CLAUDE.md'), /sbot crew POST \/routines/);
 });
 
 test('picked connectors pre-approve reads only; writes always ask; picks can change', async () => {
