@@ -99,7 +99,13 @@ export default function Terminal({ bot, config, active, onLeave }) {
         <span>{state === 'open' ? `Shell on ${where}` : state === 'closed' ? `Disconnected${reason ? `: ${reason}` : ''}` : 'Connecting…'}</span>
         <span className="muted">
           {' '}
-          · Press <kbd>F6</kbd> to leave the terminal. Run <code>claude</code> once here to sign {bot.name} in.
+          · Press <kbd>F6</kbd> to leave the terminal.
+          {bot.agent === 'claude' && (
+            <>
+              {' '}
+              Run <code>claude</code> once here to sign {bot.name} in.
+            </>
+          )}
         </span>
         {state === 'closed' && (
           <button className="ghost small" onClick={() => setAttempt((n) => n + 1)}>

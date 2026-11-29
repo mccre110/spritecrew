@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { whenDay, hhmm } from './time.js';
 import { ConfirmButton, toast } from './Confirm.jsx';
@@ -29,13 +29,21 @@ export function describe(s) {
 }
 const when = (ms) => (ms ? whenDay(ms) : '—');
 
-export function Routines({ bot, onRan, tz: crewTz }) {
+export function Routines({ bot, onRan, tz: crewTz, onDirty }) {
   const list = bot.routines || [];
   const [form, setForm] = useState({ name: '', prompt: '', kind: 'weekdays', time: '09:00', day: 'mon', every: 4 });
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
   const prompt = useRef(null);
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const set = (k) => (e) => {
+    setForm({ ...form, [k]: e.target.value });
+    if (err) setErr('');
+  };
+  const dirty = !!(form.prompt.trim() || form.name.trim());
+  useEffect(() => {
+    onDirty?.(dirty);
+    return () => onDirty?.(false);
+  }, [dirty, onDirty]);
   const zone = crewTz || localTz();
 
   const add = async (e) => {
@@ -56,6 +64,7 @@ export function Routines({ bot, onRan, tz: crewTz }) {
       await api.addRoutine(bot.id, { name: form.name, prompt: form.prompt, schedule });
       setForm({ ...form, name: '', prompt: '' });
       toast('Routine added.');
+      setTimeout(() => prompt.current?.focus(), 0);
     } catch (x) {
       setErr(x.message);
     } finally {
@@ -98,7 +107,7 @@ export function Routines({ bot, onRan, tz: crewTz }) {
                     onChange={(e) => act(() => api.updateRoutine(bot.id, r.id, { enabled: e.target.checked }))}
                     aria-label={`${r.name} enabled`}
                   />
-                  On
+                  {r.enabled ? 'On' : 'Off'}
                 </label>
                 <button
                   className="ghost"

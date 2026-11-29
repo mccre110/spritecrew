@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon.jsx';
 import { lazy, Suspense } from 'react';
-import { api } from './api.js';
+import { api, deletedHere, OFFLINE } from './api.js';
 import { Room } from './Room.jsx';
 import { Preview } from './Preview.jsx';
 import { AllowForm } from './Rules.jsx';
@@ -10,7 +10,7 @@ import { PALETTE, colorOf, avatarStyle } from './colors.js';
 import { PickList } from './ConnectorPicks.jsx';
 import { Swatches } from './Swatches.jsx';
 import { SettingsDialog, versionLabel } from './SettingsDialog.jsx';
-import { TeammateSettings } from './TeammateSettings.jsx';
+import { TeammateSettings, TEAMMATE_SECTIONS } from './TeammateSettings.jsx';
 import { Tabs, panelId, tabId } from './Tabs.jsx';
 import { ConfirmButton, Toasts, toast } from './Confirm.jsx';
 import { setCrewTz, hhmm } from './time.js';
@@ -56,7 +56,14 @@ function parseHash(h = location.hash) {
   const [path, q = ''] = h.replace(/^#\/?/, '').split('?');
   const p = path.split('/').filter(Boolean).map(decodeURIComponent);
   const qs = new URLSearchParams(q);
-  const r = { view: 'thread', id: null, tab: 'chat', settings: qs.get('settings'), mate: qs.get('mate'), groupEdit: qs.get('group') };
+  const r = {
+    view: 'thread',
+    id: null,
+    tab: 'chat',
+    settings: qs.get('settings'),
+    mate: qs.get('mate') && (TEAMMATE_SECTIONS.some(([k]) => k === qs.get('mate')) ? qs.get('mate') : 'profile'),
+    groupEdit: qs.get('group'),
+  };
   if (p[0] === 't') {
     r.id = p[1] || null;
     r.tab = TABS.includes(p[2]) ? p[2] : 'chat';
@@ -205,6 +212,7 @@ export default function App() {
         },
         () => {
           setOnline(true);
+          window.dispatchEvent(new Event('crew:online'));
           // The first connect happens right after the initial load, which already fetched everything.
           if (opened.current) resync();
           opened.current = true;
@@ -222,7 +230,8 @@ export default function App() {
   useEffect(() => {
     if (!bots) return;
     if (route.view === 'thread' && route.id !== active) {
-      if (route.id) toast(`There's no teammate called “${route.id}” any more. Showing ${bots.find((b) => b.id === active)?.name || 'the crew'} instead.`);
+      if (route.id && !deletedHere.has(route.id))
+        toast(`There's no teammate called “${route.id}” any more. Showing ${bots.find((b) => b.id === active)?.name || 'the crew'} instead.`);
       nav({ id: active, tab: 'chat', mate: null }, { replace: true });
     }
     if (route.view === 'group' && groups.length && !groups.some((g) => g.id === route.id)) nav({ view: 'group', id: ROOM }, { replace: true });
@@ -372,8 +381,14 @@ export default function App() {
       const i = list.findIndex((b) => b.id === active);
       const order = [...list.slice(i + 1), ...list.slice(0, i + 1)];
       const next = order.find((b) => pendingIn(b.id) > 0);
-      if (next) go('thread', next.id);
-      else toast('Nothing is waiting for your OK.');
+      if (!next) return toast('Nothing is waiting for your OK.');
+      go('thread', next.id);
+      // Land on the waiting card's Approve button, not the composer.
+      setTimeout(() => {
+        const card = [...document.querySelectorAll('main .approval.pending')].at(0);
+        card?.scrollIntoView({ block: 'nearest' });
+        card?.querySelector('.buttons .primary')?.focus();
+      }, 120);
       return;
     }
     const i = view === 'thread' ? list.findIndex((b) => b.id === active) : dir > 0 ? -1 : 0;
@@ -428,6 +443,7 @@ export default function App() {
       <button
         ref={hamburger}
         className="hamburger"
+        inert={phone && drawer ? true : undefined}
         aria-label={waiting ? `Open menu, ${waiting} waiting for your OK` : 'Open menu'}
         aria-expanded={drawer}
         onClick={() => setDrawer(!drawer)}
@@ -659,11 +675,18 @@ function usePopup() {
       setOpen(false);
       box.current?.querySelector('[aria-haspopup]')?.focus();
     };
+    // Tabbing out closes it too, so it never covers what has focus.
+    const left = (e) => {
+      if (e.relatedTarget && !box.current?.contains(e.relatedTarget)) setOpen(false);
+    };
+    const el = box.current;
     document.addEventListener('mousedown', away);
     document.addEventListener('keydown', esc);
+    el?.addEventListener('focusout', left);
     return () => {
       document.removeEventListener('mousedown', away);
       document.removeEventListener('keydown', esc);
+      el?.removeEventListener('focusout', left);
     };
   }, [open]);
   return { open, setOpen, box };
@@ -862,20 +885,27 @@ function Connectors({ config }) {
               return (
                 <li key={c.id} className="conn">
                   <span className={`dot ${isUnlocked ? 'warn-dot' : 'ok'}`} aria-hidden />
-                  <span className="conn-name">{c.name && c.name !== c.provider ? c.name : providerName(c.provider)}</span>
-                  {isUnlocked ? (
-                    <button className="linkish small lock-btn" onClick={() => lock(c.id)} title="Route it through Spritecrew, so every write asks you first">
-                      Make writes ask me
-                    </button>
-                  ) : (
-                    <span className="muted small">writes ask you</span>
-                  )}
+                  <span className="conn-text">
+                    <span className="conn-name">{c.name && c.name !== c.provider ? c.name : providerName(c.provider)}</span>
+                    {isUnlocked ? (
+                      <button className="linkish small lock-btn" onClick={() => lock(c.id)} title="Route it through Spritecrew, so every write asks you first">
+                        Make writes ask me
+                      </button>
+                    ) : (
+                      <span className="muted small">Writes ask you first</span>
+                    )}
+                  </span>
                 </li>
               );
             })}
           </ul>
           {!list.length && !config.connectors?.error && <div className="muted small">None yet.</div>}
           {err && <div className="err">{err}</div>}
+          {config.mode === 'sprites' && list.length > 0 && (
+            <a className="small" href="https://sprites.dev/account" target="_blank" rel="noreferrer">
+              Remove or revoke one in the Sprites dashboard ↗
+            </a>
+          )}
           <button
             className="primary add-conn"
             onClick={() => {
@@ -928,7 +958,15 @@ function AddConnector({ config, onClose }) {
   const have = new Set((Array.isArray(config.connectors) ? config.connectors : []).map((c) => c.provider));
   const providers = catalog?.providers || [];
   const needle = q.trim().toLowerCase();
-  const shown = needle ? providers.filter((c) => `${c.name} ${c.provider} ${c.blurb} ${c.categories.join(' ')}`.toLowerCase().includes(needle)) : providers;
+  // Substring on name and description, or letters in order on the name, so "linar" still finds Linear.
+  const inOrder = (s) => {
+    let i = 0;
+    for (const ch of s.toLowerCase()) if (ch === needle[i]) i++;
+    return i === needle.length;
+  };
+  const shown = needle
+    ? providers.filter((c) => `${c.name} ${c.provider} ${c.blurb} ${c.categories.join(' ')}`.toLowerCase().includes(needle) || inOrder(c.name))
+    : providers;
 
   const submit = async (e, extra = {}) => {
     e?.preventDefault();
@@ -943,6 +981,7 @@ function AddConnector({ config, onClose }) {
       } else setDone(true);
     } catch (x) {
       setErr(x.message);
+      setTimeout(() => dlg.current?.querySelector('[aria-invalid=true]')?.focus(), 0);
     } finally {
       setBusy(false);
     }
@@ -960,12 +999,32 @@ function AddConnector({ config, onClose }) {
       setBusy(false);
     }
   };
-  const field = (k, label, props = {}) => (
-    <label>
-      {label}
-      <input value={form[k] || ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} autoComplete="off" {...props} />
-    </label>
-  );
+  // An error about a key or a URL shows under that field, linked to it; anything else shows at the bottom.
+  let claimed = false;
+  const field = (k, label, props = {}) => {
+    const isUrl = /url/i.test(k);
+    const mine = !!err && !claimed && (/url/i.test(err) ? isUrl : props.type === 'password');
+    if (mine) claimed = true;
+    return (
+      <label>
+        {label}
+        <input
+          value={form[k] || ''}
+          onChange={(e) => setForm({ ...form, [k]: e.target.value })}
+          autoComplete="off"
+          {...(isUrl ? { type: 'url', inputMode: 'url' } : {})}
+          {...props}
+          aria-invalid={mine || undefined}
+          aria-describedby={mine ? 'conn-err' : undefined}
+        />
+        {mine && (
+          <span className="err" id="conn-err" role="alert">
+            {err}
+          </span>
+        )}
+      </label>
+    );
+  };
   const choose = (c) => {
     setPick(c);
     setForm({});
@@ -1002,9 +1061,13 @@ function AddConnector({ config, onClose }) {
                 <strong>{c.name}</strong>
                 <span className="muted small">{c.blurb}</span>
                 <span className="row small">
-                  {have.has(c.provider) && <span className="chip ok">✓ connected</span>}
-                  {c.kind === 'oauth' && <span className="chip">sign in</span>}
-                  {c.kind === 'dashboard' && <span className="chip">dashboard</span>}
+                  {have.has(c.provider) ? (
+                    <span className="ok-text">✓ Connected</span>
+                  ) : c.kind === 'oauth' ? (
+                    <span className="muted">Signs in with {c.name}</span>
+                  ) : c.kind === 'dashboard' ? (
+                    <span className="muted">Added in the Sprites dashboard</span>
+                  ) : null}
                 </span>
               </button>
             ))}
@@ -1081,7 +1144,7 @@ function AddConnector({ config, onClose }) {
           </button>
         </div>
       )}
-      {err && (
+      {err && !claimed && (
         <div className="err" role="alert">
           {err}
         </div>
@@ -1484,7 +1547,8 @@ function Message({ bot, bots = [], onOpenBot, m, onSettings }) {
   if (m.role === 'system') return <div className="system">{m.text}</div>;
   if (m.role === 'approval') return m.state === 'auto' ? <AutoRead m={m} /> : <Approval bot={bot} bots={bots} onOpenBot={onOpenBot} m={m} />;
   return (
-    <div className={`bubble ${m.role}`}>
+    // A handoff arrives as input to this bot, but another teammate wrote it, so it isn't styled as yours.
+    <div className={`bubble ${m.role}${m.role === 'user' && m.handoff ? ' from-mate' : ''}`}>
       {m.role === 'bot' && (
         <div className="who">
           <span className="who-dot" style={{ background: colorOf(bot) }} aria-hidden />
@@ -1492,9 +1556,10 @@ function Message({ bot, bots = [], onOpenBot, m, onSettings }) {
           {m.ts && <Stamp ts={m.ts} />}
         </div>
       )}
-      {m.role === 'user' && m.ts && (
+      {m.role === 'user' && !m.handoff && (
         <div className="who you">
-          <Stamp ts={m.ts} />
+          You
+          {m.ts && <Stamp ts={m.ts} />}
         </div>
       )}
       {m.routine && <div className="who routine-tag">⏰ Routine: {m.routine.name}</div>}
@@ -1526,6 +1591,12 @@ const HEAD = { pending: 'wants to', approved: 'did', denied: 'was blocked from',
 const VERB = { GET: 'Read', POST: 'Create', PUT: 'Update', PATCH: 'Update', DELETE: 'Delete' };
 
 function Approval({ bot, bots = [], onOpenBot, m }) {
+  // A "can't reach the server" error is stale once the connection is back.
+  useEffect(() => {
+    const back = () => setErr((e) => (e === OFFLINE ? '' : e));
+    window.addEventListener('crew:online', back);
+    return () => window.removeEventListener('crew:online', back);
+  }, []);
   const r = m.request;
   const handoffTo = r.provider === 'crew' && r.method === 'POST' && r.path.startsWith('/handoff/') ? r.path.slice(9) : null;
   const target = handoffTo && bots.find((b) => b.id === handoffTo);
@@ -1673,13 +1744,13 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
               Always allow…
             </button>
           )}
-          <button className="ghost" disabled={sending} onClick={() => decide('deny')}>
-            Deny
-          </button>
           <label className="note">
             <span className="small muted">Reason if you deny (optional)</span>
             <input value={note} onChange={(e) => setNote(e.target.value)} />
           </label>
+          <button className="ghost" disabled={sending} onClick={() => decide('deny')}>
+            Deny
+          </button>
         </div>
       )}
       {pending && <AlertsOffer />}
@@ -1943,7 +2014,7 @@ function Switcher({ bots, groups, pendingIn, onClose, onGo }) {
       bot: b,
       waiting: pendingIn(b.id),
     })),
-    ...groups.map((g) => ({ key: `g:${g.id}`, view: 'group', id: g.id, name: `# ${g.name}`, note: 'Group', waiting: 0 })),
+    ...groups.map((g) => ({ key: `g:${g.id}`, view: 'group', id: g.id, name: g.name, note: 'Group', waiting: 0 })),
   ];
   const needle = q.trim().toLowerCase().replace(/^#\s*/, '');
   // Letters in order, so "ad" finds Ada and "lnch" finds Launch.

@@ -22,6 +22,8 @@ export class ApiError extends Error {
 }
 
 // A request that never reached the server says so in plain words, wherever it was made.
+// Teammates deleted from this tab: their link going stale is expected, not news.
+export const deletedHere = new Set();
 export const OFFLINE = "Can't reach Spritecrew. Check your connection and try again.";
 async function call(url, init = {}) {
   let r;
@@ -54,7 +56,7 @@ export const api = {
   },
   bots: () => call('/api/bots'),
   createBot: (b) => post('/api/bots', b),
-  deleteBot: (id) => call(`/api/bots/${id}`, { method: 'DELETE' }),
+  deleteBot: (id) => (deletedHere.add(id), call(`/api/bots/${id}`, { method: 'DELETE' })),
   exportBot: (id) => call(`/api/bots/${id}/export`),
   messages: (id) => call(`/api/bots/${id}/messages`),
   send: (id, text) => post(`/api/bots/${id}/messages`, { text, tz: tz() }),

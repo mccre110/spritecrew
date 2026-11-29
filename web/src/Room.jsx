@@ -103,6 +103,20 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
       <div className="chat-pane">
         <div className="messages" role="log" aria-live="polite" aria-label={group.name}>
           <div className="column">
+            {bots.length === 0 && (
+              <div className="empty stack">
+                <p className="muted">{group.everyone ? 'No teammates yet. Hire one and they join the Crew room.' : `${group.name} has no members yet.`}</p>
+                {group.everyone ? (
+                  <button className="primary" onClick={() => (location.hash = '#/new')}>
+                    Hire a teammate
+                  </button>
+                ) : (
+                  <button className="primary" onClick={() => onEdit?.()}>
+                    Add members
+                  </button>
+                )}
+              </div>
+            )}
             {messages.length === 0 && bots.length > 1 && (
               <div className="muted empty">
                 Try{' '}
@@ -137,9 +151,10 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
                       {m.ts && <Stamp ts={m.ts} />}
                     </div>
                   )}
-                  {m.role === 'user' && m.ts && (
+                  {m.role === 'user' && (
                     <div className="who you">
-                      <Stamp ts={m.ts} />
+                      You
+                      {m.ts && <Stamp ts={m.ts} />}
                     </div>
                   )}
                   <div className="text">{m.role === 'bot' ? <Markdown text={m.text} /> : <Inline text={m.text} />}</div>
@@ -185,9 +200,7 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
           <textarea
             ref={input}
             aria-label={`Message ${group.name}`}
-            role="combobox"
             aria-autocomplete="list"
-            aria-expanded={options.length > 0}
             aria-controls={options.length ? 'mention-list' : undefined}
             aria-activedescendant={options.length ? `mention-${pick}` : undefined}
             aria-describedby={err ? 'room-err' : undefined}

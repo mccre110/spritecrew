@@ -4,7 +4,7 @@ import { when } from './time.js';
 import { ConfirmButton, toast } from './Confirm.jsx';
 
 // Memory: the bot's ~/work/MEMORY.md, which it reads every turn. Checkpoints: snapshots of its machine.
-export function Memory({ bot, onRolledBack }) {
+export function Memory({ bot, onRolledBack, onDirty }) {
   const [text, setText] = useState(null);
   const [saved, setSaved] = useState(null);
   const [cps, setCps] = useState(null);
@@ -70,6 +70,10 @@ export function Memory({ bot, onRolledBack }) {
       onRolledBack?.();
     });
   const dirty = text !== null && text !== saved;
+  useEffect(() => {
+    onDirty?.(dirty);
+    return () => onDirty?.(false);
+  }, [dirty, onDirty]);
 
   return (
     <div className="routines-pane">

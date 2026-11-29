@@ -4,6 +4,14 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 
 ## Unreleased
 
+- Fixed: on a landscape phone the menu button was missing, so you couldn't reach other teammates or Settings.
+- Unsaved edits to a teammate's profile, memory or a new routine ask before closing, even on a second Esc.
+- Confirmations ("Saved.", "Routine added.") show and are read out over open windows, at the top of the screen so they never cover the composer.
+- Your messages say "You"; a reply handed off from another teammate is shown as theirs.
+- Clearer selected tab and teammate, readable paused routines, and the usage cards fit on a 320px screen.
+- Connector errors show under the field they're about. Connector search finds near misses ("linar" finds Linear). The connector list says which reads always run without asking, and links to where you remove a connector.
+- Alt+A lands on the waiting card's Approve button. The deny reason comes before Deny. Menus close when you Tab away.
+- An empty Crew room or group offers to hire or add members.
 - Fixed: deleting a teammate while it waited for your OK could blank the page. A page error now shows a Reload button instead of a blank screen.
 - Group chats say when a mentioned teammate is waiting for your OK, with a button to open it, and show message times.
 - Unsaved profile edits ask before Esc or ✕ throws them away. Esc on an inline confirm means Keep.
