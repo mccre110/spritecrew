@@ -114,6 +114,8 @@ test('memory and checkpoints: edit, snapshot, roll back, undo', async () => {
   // The agent writes memory itself during a turn.
   await fetch(base + '/api/bots/mem-bot/messages', { method: 'POST', headers: auth, body: JSON.stringify({ text: 'remember the standup is at 9' }) });
   await until(async () => (await (await fetch(mem, { headers: auth })).json()).text.includes('the standup is at 9'));
+  // The memory lands mid-turn; a checkpoint waits for the turn to end.
+  await until(async () => (await (await fetch(base + '/api/bots', { headers: auth })).json()).find((b) => b.id === 'mem-bot')?.status === 'idle');
   assert.equal((await fetch(cps, { method: 'POST', headers: auth, body: JSON.stringify({ comment: 'good state' }) })).status, 200);
   assert.equal((await fetch(mem, { method: 'PUT', headers: auth, body: JSON.stringify({ text: 'oops' }) })).status, 200);
   assert.equal((await (await fetch(mem, { headers: auth })).json()).text, 'oops');
