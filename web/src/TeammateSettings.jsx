@@ -7,7 +7,7 @@ import { Rules } from './Rules.jsx';
 import { BotPicks } from './ConnectorPicks.jsx';
 import { Swatches } from './Swatches.jsx';
 import { Tabs, panelId, tabId } from './Tabs.jsx';
-import { ConfirmButton, toast } from './Confirm.jsx';
+import { Announcer, ConfirmButton, toast } from './Confirm.jsx';
 import { colorOf, avatarStyle } from './colors.js';
 import { day } from './time.js';
 
@@ -46,6 +46,23 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
   const anyUnsaved = () => Object.values(dirtyNow.current).some(Boolean);
   const [leaving, setLeaving] = useState(false);
   const keep = useRef(null);
+  const lastField = useRef(null);
+  const [seen, setSeen] = useState(() => new Set([section]));
+  useEffect(() => {
+    setSeen((s) => (s.has(section) ? s : new Set([...s, section])));
+  }, [section]);
+  // While edits are unsaved, Back, links and shortcuts ask first too (App checks this before it navigates).
+  useEffect(() => {
+    window.crewGuard = () => {
+      if (discarding.current || !anyUnsaved()) return false;
+      setLeaving(true);
+      setTimeout(() => keep.current?.focus(), 0);
+      return true;
+    };
+    return () => {
+      window.crewGuard = null;
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const tryClose = (e) => {
     if (anyUnsaved()) {
       e?.preventDefault();
@@ -93,6 +110,7 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
       }}
       aria-labelledby="mate-title"
     >
+      <Announcer />
       <div className="drawer-head">
         <span className="avatar" style={avatarStyle(bot)} aria-hidden>
           {initial(bot.name)}
@@ -116,7 +134,16 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
           >
             Discard and close
           </button>
-          <button className="ghost small" data-autofocus onClick={() => setLeaving(false)} ref={keep}>
+          <button
+            className="ghost small"
+            data-autofocus
+            onClick={() => {
+              setLeaving(false);
+              // Back to where you were typing.
+              setTimeout(() => (lastField.current?.isConnected ? lastField.current : tab.current)?.focus(), 0);
+            }}
+            ref={keep}
+          >
             Keep editing
           </button>
         </div>
@@ -135,33 +162,48 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
           title: k === 'memory' && !ready ? `Available once ${bot.name} is set up` : undefined,
         }))}
       />
-      <div className="drawer-body" role="tabpanel" id={panelId(base, section)} aria-labelledby={tabId(base, section)}>
-        {section === 'profile' && <Profile bot={bot} onDeleted={onDeleted} onDirty={onDirty.profile} />}
-        {section === 'access' && (
-          <>
-            <div className="drawer-section">
-              <h3>Connectors</h3>
-              <BotPicks key={bot.id} bot={bot} config={config} />
-            </div>
-            <div className="drawer-section">
-              <h3>Always-allow rules</h3>
-              <Rules bot={bot} />
-            </div>
-          </>
-        )}
-        {section === 'routines' && (
-          <Routines
-            bot={bot}
-            tz={tz}
-            onDirty={onDirty.routines}
-            onRan={() => {
-              dlg.current?.close();
-              onRan?.();
+      {/* Sections you've visited stay mounted (just hidden), so switching tabs never throws away an edit. */}
+      {TEAMMATE_SECTIONS.map(([k]) =>
+        seen.has(k) ? (
+          <div
+            key={k}
+            className="drawer-body"
+            role="tabpanel"
+            id={panelId(base, k)}
+            aria-labelledby={tabId(base, k)}
+            hidden={k !== section}
+            onFocus={(e) => {
+              if (e.target.matches('input, textarea, select')) lastField.current = e.target;
             }}
-          />
-        )}
-        {section === 'memory' && <Memory bot={bot} onDirty={onDirty.memory} />}
-      </div>
+          >
+            {k === 'profile' && <Profile bot={bot} onDeleted={onDeleted} onDirty={onDirty.profile} />}
+            {k === 'access' && (
+              <>
+                <div className="drawer-section">
+                  <h3>Connectors</h3>
+                  <BotPicks key={bot.id} bot={bot} config={config} />
+                </div>
+                <div className="drawer-section">
+                  <h3>Always-allow rules</h3>
+                  <Rules bot={bot} />
+                </div>
+              </>
+            )}
+            {k === 'routines' && (
+              <Routines
+                bot={bot}
+                tz={tz}
+                onDirty={onDirty.routines}
+                onRan={() => {
+                  dlg.current?.close();
+                  onRan?.();
+                }}
+              />
+            )}
+            {k === 'memory' && ready && <Memory bot={bot} onDirty={onDirty.memory} />}
+          </div>
+        ) : null,
+      )}
     </dialog>
   );
 }
@@ -227,6 +269,17 @@ function Profile({ bot, onDeleted, onDirty }) {
     }
   };
   const nameErr = err && /name/i.test(err);
+  // Say what else goes with it, so nothing disappears by surprise.
+
+  const routines = (bot.routines || []).length;
+  const rules = (bot.rules || []).length;
+  const lose = [
+    bot.status === 'waiting' && 'its request waiting for your OK',
+    routines && `${routines} routine${routines === 1 ? '' : 's'}`,
+    rules && `${rules} always-allow rule${rules === 1 ? '' : 's'}`,
+  ]
+    .filter(Boolean)
+    .join(', ');
   return (
     <div className="stack drawer-section">
       <form className="stack" onSubmit={save} noValidate>
@@ -254,9 +307,11 @@ function Profile({ bot, onDeleted, onDirty }) {
         </fieldset>
         <label>
           Role
-          <textarea rows={7} value={role} maxLength={8000} onChange={(e) => setRole(e.target.value)} />
-          <span className="muted small">What {bot.name} owns and how it should work. Changes apply from the next message.</span>
+          <textarea rows={7} value={role} maxLength={8000} onChange={(e) => setRole(e.target.value)} aria-describedby="role-hint" />
         </label>
+        <span className="muted small field-hint" id="role-hint">
+          What {bot.name} owns and how it should work. Changes apply from the next message.
+        </span>
         {err && (
           <div className="err" role="alert" id="profile-err">
             {err}
@@ -303,7 +358,7 @@ function Profile({ bot, onDeleted, onDirty }) {
         </button>
         <ConfirmButton
           label={`Delete ${bot.name}…`}
-          question={`Delete ${bot.name} and its computer? This can't be undone.`}
+          question={`Delete ${bot.name} and its computer${lose ? `, with ${lose}` : ''}? This can't be undone.`}
           yes="Yes, delete"
           onConfirm={del}
         />

@@ -27,6 +27,17 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' });
   }, [messages.length]);
+  // "/" puts you in the composer, as in a one-to-one chat.
+  useEffect(() => {
+    const k = (e) => {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.closest?.('dialog')) return;
+      e.preventDefault();
+      input.current?.focus();
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, []);
   useEffect(() => {
     if (online) setErr('');
   }, [online]);
@@ -225,7 +236,15 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
               }
               if (e.key === 'Enter' && !e.shiftKey) send(e);
             }}
-            placeholder={!bots.length ? 'Add teammates to this group first' : bots.length === 1 ? `Message ${bots[0].name}` : `@${handle(bots[0])} can you…`}
+            placeholder={
+              !bots.length
+                ? group.everyone
+                  ? 'Hire a teammate first'
+                  : 'Add teammates to this group first'
+                : bots.length === 1
+                  ? `Message ${bots[0].name}`
+                  : `@${handle(bots[0])} can you…`
+            }
             rows={1}
             disabled={!bots.length}
           />

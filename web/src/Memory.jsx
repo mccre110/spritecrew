@@ -155,6 +155,7 @@ export function Memory({ bot, onRolledBack, onDirty }) {
                     <ConfirmButton
                       className="ghost"
                       label={busy === c.id ? 'Rolling back…' : 'Roll back'}
+                      name={`Roll back to ${c.id}`}
                       question={`Put ${bot.name}'s files back to ${when(c.created)}?`}
                       yes="Yes, roll back"
                       disabled={!idle || !!busy}

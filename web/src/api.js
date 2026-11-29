@@ -25,12 +25,19 @@ export class ApiError extends Error {
 // Teammates deleted from this tab: their link going stale is expected, not news.
 export const deletedHere = new Set();
 export const OFFLINE = "Can't reach Spritecrew. Check your connection and try again.";
+// After a request fails to reach the server, the next one that does tells the app it's back (crew:online).
+let unreachable = false;
 async function call(url, init = {}) {
   let r;
   try {
     r = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', 'X-Crew-Token': token(), ...init.headers } });
   } catch {
+    unreachable = true;
     throw new ApiError(OFFLINE, 0);
+  }
+  if (unreachable) {
+    unreachable = false;
+    window.dispatchEvent(new Event('crew:online'));
   }
   const b = await r.json().catch(() => ({}));
   if (!r.ok) throw new ApiError(b.error || r.statusText, r.status);

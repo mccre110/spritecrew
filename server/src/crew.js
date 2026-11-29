@@ -119,6 +119,10 @@ export const desktopReady = (bot) => bot?.desktop?.on && bot.desktop.state === '
 const DESKTOP_NOTE = `\n## Your screen\n\nYou have a desktop: an X display at \`DISPLAY=${DISPLAY}\` (${SCREEN.width}x${SCREEN.height}, already set in your shell), with Google Chrome (\`google-chrome\`) and \`xdotool\` installed. Anything you open there shows up live in the human's **Desktop** tab, and they can take control of the mouse and keyboard. Start GUI apps in the background (\`nohup google-chrome --no-first-run https://example.com >/dev/null 2>&1 &\`) so your turn can end, and say in your reply what you left open. Headed browser automation (Playwright with \`headless: false\`) also shows up there.\n`;
 const MEMORY_SEED = `# Memory\n\nNotes this teammate keeps between conversations. You can edit them too.\n\n`;
 
+// A name needs at least one letter or digit, so it can be @mentioned and turned into a computer name.
+const NAME_HAS_WORD = /[\p{L}\p{N}]/u;
+const NAME_WORD_ERR = 'Use at least one letter or number in the name.';
+
 export class Crew extends EventEmitter {
   constructor(backend) {
     super();
@@ -151,6 +155,7 @@ export class Crew extends EventEmitter {
       .trim()
       .slice(0, 40);
     if (!name) throw new Error('Give your teammate a name.');
+    if (!NAME_HAS_WORD.test(name)) throw new Error(NAME_WORD_ERR);
     if (nameTaken(name)) {
       // A second copy of a marketplace teammate gets a number; a name you typed is yours to change.
       if (!template) throw new Error(`You already have a teammate called ${name}. Pick another name.`);
@@ -241,6 +246,7 @@ export class Crew extends EventEmitter {
     if (name !== undefined) {
       name = String(name).replace(/\s+/g, ' ').trim().slice(0, 40);
       if (!name) throw new Error('Give your teammate a name.');
+      if (!NAME_HAS_WORD.test(name)) throw new Error(NAME_WORD_ERR);
       if (nameTaken(name, id)) throw new Error(`You already have a teammate called ${name}. Pick another name.`);
       if (name !== bot.name) patch.name = name;
     }

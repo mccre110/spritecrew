@@ -3,7 +3,7 @@ import { Icon } from './Icon.jsx';
 import { api } from './api.js';
 import { Activity } from './Activity.jsx';
 import { Inline } from './Markdown.jsx';
-import { ConfirmButton } from './Confirm.jsx';
+import { Announcer, ConfirmButton, toast } from './Confirm.jsx';
 import { when } from './time.js';
 
 export const SECTIONS = [
@@ -32,6 +32,7 @@ export function SettingsDialog({ section, onSection, onClose, config, bots, pref
   const label = SECTIONS.find(([k]) => k === section)?.[1] || 'General';
   return (
     <dialog ref={dlg} className="modal settings-modal" onClose={onClose} aria-labelledby="settings-title">
+      <Announcer />
       <h2 id="settings-title" className="sr-only">
         Settings
       </h2>
@@ -88,6 +89,7 @@ function General({ prefs, onPrefs }) {
       .then((p) => {
         setErr('');
         onPrefs(p);
+        toast(p.tzPinned ? `Time zone set to ${p.tz.replaceAll('_', ' ')}.` : 'Time zone follows your browser now.');
       })
       .catch((x) => setErr(x.message));
   const value = prefs?.tzPinned ? prefs.tz : '';
@@ -191,24 +193,29 @@ function AgentKeys({ allMock }) {
       {allMock && <p className="muted small">Your teammates all use the mock agent, which doesn't need keys.</p>}
       {!keys && !err && <div className="muted">Loading…</div>}
       {(keys || []).map((k) => (
-        <label key={k.key}>
-          <span>
-            {k.label} {k.set ? <span className="ok-chip">set</span> : <span className="muted small">not set</span>}
-          </span>
-          <input
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            value={draft[k.key] || ''}
-            placeholder={k.set ? '••••••••' : 'Paste the key'}
-            onChange={(e) => setDraft({ ...draft, [k.key]: e.target.value })}
-            aria-label={k.label}
-          />
-          <span className="muted small">
+        <div key={k.key} className="stack key-field">
+          <label>
+            <span>
+              {k.label} {k.set ? <span className="ok-chip">set</span> : <span className="muted small">not set</span>}
+            </span>
+            <input
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              value={draft[k.key] || ''}
+              placeholder={k.set ? '••••••••' : 'Paste the key'}
+              onChange={(e) => setDraft({ ...draft, [k.key]: e.target.value })}
+              aria-label={k.label}
+              aria-describedby={`hint-${k.key}`}
+            />
+          </label>
+          <span className="muted small" id={`hint-${k.key}`}>
             <Inline text={k.hint || ''} />{' '}
-            {k.set && <ConfirmButton small label="Remove" question={`Remove the ${k.label}?`} yes="Yes, remove" onConfirm={() => save({ [k.key]: '' })} />}
+            {k.set && (
+              <ConfirmButton small label={`Remove ${k.label}`} question={`Remove the ${k.label}?`} yes="Yes, remove" onConfirm={() => save({ [k.key]: '' })} />
+            )}
           </span>
-        </label>
+        </div>
       ))}
       {err && (
         <div className="err" role="alert">

@@ -814,3 +814,35 @@ test('desktop: the hire form can turn it on, and it fits a phone', async ({ page
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
 });
+
+test('unsaved edits survive a tab switch, and Back or a shortcut asks first', async ({ page }) => {
+  const name = uniq('Ivy');
+  await hire(page, name);
+  const d = await mate(page, name, 'Profile');
+  await d.getByLabel('Role').fill('Half-written role');
+  await d.getByRole('tab', { name: /^Routines/ }).click();
+  await d.getByRole('tab', { name: /^Profile/ }).click();
+  await expect(d.getByLabel('Role')).toHaveValue('Half-written role');
+  // Shortcuts don't jump out from under the drawer.
+  await page.keyboard.press('Control+,');
+  await expect(page.getByRole('dialog', { name: 'Settings', exact: true })).toHaveCount(0);
+  // Back asks instead of closing.
+  await page.goBack();
+  await expect(d.getByRole('alertdialog', { name: 'Unsaved changes' })).toBeVisible();
+  await expect(d.getByLabel('Role')).toHaveValue('Half-written role');
+  await d.getByRole('button', { name: 'Discard and close' }).click();
+  await expect(d).toHaveCount(0);
+});
+
+test('a half-written message waits for you when you come back to a teammate', async ({ page }) => {
+  const a = uniq('Jo');
+  const b = uniq('Kim');
+  await hire(page, a);
+  await hire(page, b);
+  await page.locator('.botrow', { hasText: a }).click();
+  await page.getByRole('textbox', { name: `Message ${a}` }).fill('draft for later');
+  await page.locator('.botrow', { hasText: b }).click();
+  await expect(page.getByRole('textbox', { name: `Message ${b}` })).toHaveValue('');
+  await page.locator('.botrow', { hasText: a }).click();
+  await expect(page.getByRole('textbox', { name: `Message ${a}` })).toHaveValue('draft for later');
+});

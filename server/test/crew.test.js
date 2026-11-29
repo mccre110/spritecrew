@@ -96,6 +96,8 @@ test('names are unique: a typed duplicate is refused, a second marketplace hire 
   assert.notEqual(a.id, b.id);
   const other = await readyBot(crew, 'Other');
   assert.throws(() => crew.updateProfile(other.id, { name: 'SAME' }), /already have a teammate called SAME/);
+  await assert.rejects(crew.createBot({ name: '!!!', agent: 'mock' }), /at least one letter or number/);
+  assert.throws(() => crew.updateProfile(other.id, { name: '---' }), /at least one letter or number/);
   assert.equal(crew.updateProfile(other.id, { name: 'Other' }).name, 'Other');
   await assert.rejects(crew.createBot({ name: 'x', agent: 'nope' }), /Unknown agent/);
 });

@@ -64,7 +64,7 @@ export function Activity({ bots, onOpenBot, embedded }) {
           <span className="muted small">{t.denied} denied</span>
         </div>
       </div>
-      <div className="table-wrap">
+      <div className="table-wrap" tabIndex={0} role="region" aria-label="Activity per teammate, scrolls sideways on small screens">
         <table className="activity" aria-label="Activity per teammate">
           <thead>
             <tr>
