@@ -73,6 +73,10 @@ The **Routines** tab schedules messages to a bot: every day, weekdays, once a we
 
 Each bot keeps long-term notes in `~/work/MEMORY.md`: its role doc tells it to read the file every turn and add what it learns (Claude Code also imports it via `@MEMORY.md` in `CLAUDE.md`). The **Memory** tab shows the file so you can correct or teach it. **Checkpoints** snapshot the bot's whole machine (files, installs, memory) using Sprite checkpoints, or a copy of the bot's folder in local/Docker mode. **Roll back** restores one, after first saving the current state so the roll back can be undone. Chat history is left as it is.
 
+### Handoffs between teammates
+
+A bot can hand work to another bot: `sbot handoff <teammate-id> "message" --why "..."` (or `sbot crew GET /bots` to see who's on the crew). You get an approval card showing exactly what will be sent and to whom. Once approved, the teammate gets it as a message tagged with who sent it, works in its own thread, and its reply goes back to the first bot when the turn ends. Replies never trigger another reply, and every new handoff needs your OK, so bots can't ping-pong on their own.
+
 ## Security model
 
 - Bots hold no GitHub/Slack credentials. In real mode, `npm run setup -- --lock` restricts the Connectors to the desk Sprite, so a bot Sprite can't call the gateway even if it tries.

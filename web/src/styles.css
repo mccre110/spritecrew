@@ -220,3 +220,6 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent2); te
 .memory-text { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 1.5; resize: vertical; }
 .row-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .row-actions input { flex: 1; min-width: 180px; }
+.handoff-tag { color: var(--accent2); }
+.handoff-tag .linkish, .approval .target .linkish { font: inherit; color: inherit; text-decoration: underline; padding: 0; background: none; border: none; cursor: pointer; }
+.handoff-msg { margin: 8px 0 0; padding: 8px 12px; border-left: 3px solid var(--edge); background: #100d0b; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }

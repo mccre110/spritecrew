@@ -22,7 +22,9 @@ const sbot = (args) => {
 await sleep(400);
 const p = prompt.toLowerCase();
 const repo = (prompt.match(/([\w.-]+\/[\w.-]+)/) || [])[1] || 'octocat/hello-world';
-if (p.includes('issue')) {
+if (/^[^\n]{1,60} replied:/.test(prompt)) {
+  say(`Thanks. Passing it on: ${prompt.split('\n').filter(Boolean).slice(1).join(' ').slice(0, 300)}`);
+} else if (p.includes('issue')) {
   say(`Looking at open issues on ${repo} first.`);
   sbot(['github', 'GET', `/repos/${repo}/issues?state=open`]);
   await sleep(300);
@@ -33,6 +35,10 @@ if (p.includes('issue')) {
   const q = prompt.replace(/^.*?(research|search)( for)?/i, '').trim() || 'fly.io sprites';
   const r = sbot(['kagi', 'POST', '/search', JSON.stringify({ query: q, limit: 3, format: 'json', workflow: 'search' })]);
   say(r.code === 0 ? `Here's what Kagi found for "${q}". (mock results)` : `Search failed. ${r.out}`);
+} else if (/^\s*hand ?off to /i.test(prompt)) {
+  const [, to, msg] = prompt.match(/^\s*hand ?off to ([\w-]+):?\s*([\s\S]*)/i);
+  const r = sbot(['handoff', to.toLowerCase(), msg.trim() || 'Please take a look.', '--why', `Ask ${to} to take this`]);
+  say(r.code === 0 ? `Handed it to ${to}. I'll pass on the reply.` : `Couldn't hand off. ${r.out}`);
 } else if (/^\s*remember\b/i.test(prompt)) {
   // Real agents keep notes in ~/work/MEMORY.md (see ROLE_TEMPLATE.md); the mock does too.
   const fact = prompt.replace(/^\s*remember( that)?/i, '').trim();

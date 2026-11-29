@@ -295,3 +295,24 @@ test('memory: the bot keeps notes, you can edit them, and checkpoints roll back'
   await page.getByRole('tab', { name: 'Chat' }).click();
   await expect(page.locator('.system').last()).toContainText('Rolled');
 });
+
+test('handoff: one bot asks another, you approve, the reply comes back', async ({ page }) => {
+  const patch = uniq('Patch'), octo = uniq('Octo');
+  await hire(page, patch);
+  await hire(page, octo);
+  await send(page, `hand off to ${patch.toLowerCase()}: please fix the flaky login test`);
+  const card = page.getByRole('alert').filter({ hasText: 'Needs your approval' });
+  await expect(card).toContainText(`Hand off to ${patch}`);
+  await expect(card.locator('.handoff-msg')).toHaveText('please fix the flaky login test');
+  await card.getByRole('button', { name: 'Approve' }).click();
+  await expect(page.locator('.approval.handoff .outcome')).toHaveText(`✓ Handed to ${patch}`);
+  // The reply lands back in this thread, tagged.
+  const reply = page.locator('.bubble.user', { hasText: `${patch} replied:` });
+  await expect(reply).toContainText(`↩ Reply from ${patch}`);
+  await expect(page.locator('.bubble.bot').last()).toContainText('Thanks. Passing it on');
+  // And the teammate's own thread shows who sent the work.
+  await reply.getByRole('button', { name: patch }).click();
+  await expect(page.getByRole('heading', { name: patch })).toBeVisible();
+  await expect(page.locator('.bubble.user').first()).toContainText(`↪ Handed off by ${octo}`);
+  await expect(page.locator('.bubble.user').first()).toContainText('please fix the flaky login test');
+});
