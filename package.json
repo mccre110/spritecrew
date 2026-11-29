@@ -5,8 +5,7 @@
   "description": "An open alternative to Grok Bot: a crew of always-on agents, each living on its own Fly.io Sprite.",
   "workspaces": [
     "server",
-    "web",
-    "site"
+    "web"
   ],
   "scripts": {
     "dev": "concurrently -n server,web -c blue,magenta \"npm run dev -w server\" \"npm run dev -w web\"",
@@ -18,9 +17,7 @@
     "test:e2e": "playwright test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "release": "node scripts/release.mjs",
-    "build:site": "npm run build -w site",
-    "dev:site": "npm run dev -w site"
+    "release": "node scripts/release.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

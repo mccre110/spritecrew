@@ -6,7 +6,7 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 
 - A landing page in `docs/`, published to GitHub Pages by a new `Pages` workflow on every push to `main` that touches it.
 - The README shows screenshots of the approval card, the phone view and the first-run screen.
-- The landing page is rebuilt with shadcn/ui components and the app's theme, as a small Vite + React app in `site/`. Screenshots and the demo video stay in `docs/img/` and are listed in `site/src/media.js`; the `Pages` workflow builds the site before publishing, and CI checks that it builds.
+- The landing page borrows from the app's shadcn/ui look while staying a single HTML file: the app's colors, lucide icons, shadcn-style buttons and cards, a Tour link, screenshots that open full size, and deploy tabs for Sprites or a local mock run.
 
 ## 0.4.1 - 2026-11-29
 

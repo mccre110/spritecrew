@@ -1,10 +1,10 @@
 name: Pages
 
-# Builds the landing page in site/ (React + shadcn/ui, images from docs/) and publishes it to GitHub Pages.
+# Publishes the landing page in docs/ to GitHub Pages.
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'docs/**', 'package-lock.json', '.github/workflows/pages.yml']
+    paths: ['docs/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -20,21 +20,15 @@ jobs:
   deploy:
     name: Deploy
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run build:site
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site/dist
+          path: docs
       - id: deployment
         uses: actions/deploy-pages@v4
