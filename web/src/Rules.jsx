@@ -50,6 +50,7 @@ export function Rules({ bot }) {
                 <div className="routine-actions">
                   <ConfirmButton
                     label="Remove"
+                    name={`Remove rule: ${r.label || 'this rule'}`}
                     question="Ask every time again?"
                     yes="Yes, remove"
                     onConfirm={() =>
@@ -100,7 +101,15 @@ export function AllowForm({ bot, m, onCancel }) {
       : ' with any body'
   }`;
 
+  const pathRef = useRef(null);
   const go = async () => {
+    // Check the path here first, so the error sits on the field and says what to do.
+    const p = path.trim();
+    if (!p || !p.startsWith('/')) {
+      setErr(!p ? 'Enter a path, e.g. /repos/acme/*/issues.' : 'The path starts with /, e.g. /repos/acme/*/issues.');
+      pathRef.current?.focus();
+      return;
+    }
     setBusy(true);
     setErr('');
     try {
@@ -112,8 +121,10 @@ export function AllowForm({ bot, m, onCancel }) {
     } catch (x) {
       setErr(x.message);
       setBusy(false);
+      if (/path/i.test(x.message)) setTimeout(() => pathRef.current?.focus(), 0);
     }
   };
+  const pathErr = /path/i.test(err);
   const box = useRef(null);
   useEffect(() => {
     // Focus first without scrolling, then bring the whole form (its buttons too) into view.
@@ -135,8 +146,23 @@ export function AllowForm({ bot, m, onCancel }) {
     >
       <label className="small">
         Path <span className="muted">(* matches one part, e.g. /repos/acme/*/issues)</span>
-        <input value={path} onChange={(e) => setPath(e.target.value)} aria-label="Rule path" />
+        <input
+          ref={pathRef}
+          value={path}
+          onChange={(e) => {
+            setPath(e.target.value);
+            if (err) setErr('');
+          }}
+          aria-label="Rule path"
+          aria-invalid={pathErr || undefined}
+          aria-describedby={pathErr ? `path-err-${m.id}` : undefined}
+        />
       </label>
+      {pathErr && (
+        <div className="err small" role="alert" id={`path-err-${m.id}`}>
+          {err}
+        </div>
+      )}
       {fields.length > 0 && (
         <fieldset>
           <legend className="small">Only if</legend>
@@ -151,7 +177,7 @@ export function AllowForm({ bot, m, onCancel }) {
       <div className="small">
         {bot.name} may always: <code>{summary}</code>
       </div>
-      {err && (
+      {err && !pathErr && (
         <div className="err" role="alert">
           {err}
         </div>

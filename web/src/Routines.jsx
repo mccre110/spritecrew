@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { whenDay, hhmm } from './time.js';
 import { ConfirmButton, toast } from './Confirm.jsx';
@@ -40,7 +40,8 @@ export function Routines({ bot, onRan, tz: crewTz, onDirty }) {
     if (err) setErr('');
   };
   const dirty = !!(form.prompt.trim() || form.name.trim());
-  useEffect(() => {
+  // A layout effect, so the drawer knows before the next key press (an Esc right after typing).
+  useLayoutEffect(() => {
     onDirty?.(dirty);
     return () => onDirty?.(false);
   }, [dirty, onDirty]);
@@ -111,6 +112,7 @@ export function Routines({ bot, onRan, tz: crewTz, onDirty }) {
                 </label>
                 <button
                   className="ghost"
+                  aria-label={`Run now: ${r.name}`}
                   disabled={bot.status === 'provisioning'}
                   onClick={() =>
                     act(async () => {
@@ -123,6 +125,7 @@ export function Routines({ bot, onRan, tz: crewTz, onDirty }) {
                 </button>
                 <ConfirmButton
                   label="Delete"
+                  name={`Delete “${r.name}”`}
                   question={`Delete “${r.name}”?`}
                   yes="Yes, delete"
                   onConfirm={() => act(() => api.deleteRoutine(bot.id, r.id).then(() => toast(`Deleted the routine “${r.name}”.`)))}

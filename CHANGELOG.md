@@ -6,6 +6,11 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 
 - Eight more marketplace teammates: Pixel (QA on its own desktop), Quill (docs), Juno (Linear project manager), Warden (security review), Tally (data analysis), Echo (copywriting), Sage (code tutor) and Beacon (CI on-call), across Claude Code, Codex and Gemini. Templates can set a profile `color` and turn on `desktop`.
 - Optional desktop per teammate: turn on **Desktop** in its settings, or when you hire it, to give it a screen with Chrome and a **Desktop** tab where you can watch it work or take control. Off by default. The view goes through Spritecrew, never the Sprite's public link.
+- Unsaved edits in a teammate's settings survive switching tabs, and Back or a shortcut asks before throwing them away. A half-written message waits for you when you switch teammates.
+- Confirmations over a settings window sit at its bottom edge and are read out by screen readers.
+- Clearer errors: the Always-allow path is checked on the spot, network errors aren't pinned on a field, and names need a letter or number. Deleting a teammate says what goes with it.
+- Keyboard: / works in group chats, a new page puts focus on its heading, and list buttons say which routine, rule or checkpoint they act on.
+- Phones: 44px approval and confirm buttons, 16px fields so the page doesn't zoom, and the view tabs stay on one row.
 - Fixed: on a landscape phone the menu button was missing, so you couldn't reach other teammates or Settings.
 - Unsaved edits to a teammate's profile, memory or a new routine ask before closing, even on a second Esc.
 - Confirmations ("Saved.", "Routine added.") show and are read out over open windows, at the top of the screen so they never cover the composer.

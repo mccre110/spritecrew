@@ -2599,3 +2599,43 @@ label.desktop-toggle .block {
   display: block;
   margin-top: var(--sp-1);
 }
+
+/* Over a dialog, toasts sit at its bottom edge, clear of its title and close button. */
+dialog .toasts {
+  top: auto;
+  bottom: 16px;
+}
+.drawer .toasts {
+  left: auto;
+  right: 16px;
+  transform: none;
+  max-width: calc(min(560px, 100vw) - 32px);
+}
+
+/* Touch: bigger targets for the buttons you press most, and 16px fields so phones don't zoom on focus. */
+@media (pointer: coarse) {
+  .approval .buttons button,
+  .leave-bar button,
+  .offline-bar button,
+  .confirm button {
+    min-height: 44px;
+  }
+  input,
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
+}
+/* Narrow phones: the view tabs stay on one row. */
+@media (max-width: 400px) {
+  .thread header .tabs button {
+    padding: 4px 8px;
+  }
+  .thread header .tabs {
+    flex-wrap: nowrap;
+  }
+}
+.field-err,
+.field-hint {
+  margin-top: -4px;
+}

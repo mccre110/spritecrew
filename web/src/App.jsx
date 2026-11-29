@@ -12,7 +12,7 @@ import { Swatches } from './Swatches.jsx';
 import { SettingsDialog, versionLabel } from './SettingsDialog.jsx';
 import { TeammateSettings, TEAMMATE_SECTIONS } from './TeammateSettings.jsx';
 import { Tabs, panelId, tabId } from './Tabs.jsx';
-import { ConfirmButton, Toasts, toast } from './Confirm.jsx';
+import { Announcer, ConfirmButton, Toasts, toast } from './Confirm.jsx';
 import { setCrewTz, hhmm } from './time.js';
 import { Stamp, withDays, DayDivider } from './Chat.jsx';
 
@@ -74,6 +74,8 @@ function parseHash(h = location.hash) {
   } else if (p[0] === 'new' || p[0] === 'market') r.view = p[0];
   return r;
 }
+// Does going from route a to b close (or swap) the teammate drawer?
+const leavesDrawer = (a, b) => !!a.mate && (!b.mate || b.id !== a.id || b.view !== a.view);
 function formatRoute(r) {
   let path = '';
   if (r.view === 'group') path = `g/${encodeURIComponent(r.id || ROOM)}`;
@@ -120,6 +122,7 @@ export default function App() {
   routeRef.current = route;
   const nav = useCallback((patch, { replace = false } = {}) => {
     const next = { ...routeRef.current, ...patch };
+    if (leavesDrawer(routeRef.current, next) && window.crewGuard?.()) return;
     const url = formatRoute(next);
     const parsed = parseHash(url);
     routeRef.current = parsed;
@@ -140,7 +143,16 @@ export default function App() {
     [nav],
   );
   useEffect(() => {
-    const on = () => setRoute(parseHash());
+    const on = () => {
+      const next = parseHash();
+      // Back with unsaved edits in the teammate drawer: stay put and ask instead.
+      if (leavesDrawer(routeRef.current, next) && window.crewGuard?.()) {
+        history.pushState({ overlay: true }, '', formatRoute(routeRef.current));
+        return;
+      }
+      routeRef.current = next;
+      setRoute(next);
+    };
     window.addEventListener('popstate', on);
     window.addEventListener('hashchange', on);
     return () => {
@@ -232,10 +244,15 @@ export default function App() {
     if (!bots) return;
     if (route.view === 'thread' && route.id !== active) {
       if (route.id && !deletedHere.has(route.id))
-        toast(`There's no teammate called “${route.id}” any more. Showing ${bots.find((b) => b.id === active)?.name || 'the crew'} instead.`);
+        toast(
+          `That teammate link is out of date (the teammate was deleted or renamed). Showing ${bots.find((b) => b.id === active)?.name || 'the crew'} instead.`,
+        );
       nav({ id: active, tab: 'chat', mate: null }, { replace: true });
     }
-    if (route.view === 'group' && groups.length && !groups.some((g) => g.id === route.id)) nav({ view: 'group', id: ROOM }, { replace: true });
+    if (route.view === 'group' && groups.length && !groups.some((g) => g.id === route.id)) {
+      toast('That group link is out of date (the group was deleted). Showing the Crew room instead.');
+      nav({ view: 'group', id: ROOM }, { replace: true });
+    }
   }, [bots, groups, route, active, nav]);
   useEffect(() => {
     if (active && !loaded.current.has(active)) loadThread(active);
@@ -262,13 +279,16 @@ export default function App() {
     const key = (e) => {
       const mod = e.metaKey || e.ctrlKey;
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable || e.target.closest?.('.xterm');
+      // Inside a settings window or another modal, its own keys win; nothing jumps out from under it.
+      if (document.querySelector('dialog[open]:modal')) return;
       if (mod && e.key === ',') {
         e.preventDefault();
         if (!routeRef.current.settings) nav({ settings: 'general', mate: null });
       } else if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setSwitcher(true);
-      } else if (e.altKey && !mod && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      } else if (e.altKey && !mod && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && !(typing && e.target.value)) {
+        // (With text in the field, Alt/Option+arrows move the caret instead.)
         e.preventDefault();
         jumpRef.current?.(e.key === 'ArrowUp' ? -1 : 1);
       } else if (e.altKey && !mod && e.code === 'KeyA') {
@@ -354,6 +374,15 @@ export default function App() {
     return () => window.removeEventListener('keydown', esc);
   }, [drawer]);
 
+  // A new view gets focus on its heading when nothing else claimed it (e.g. after picking from a menu).
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const a = document.activeElement;
+      if (document.querySelector('dialog[open]')) return;
+      if (!a || a === document.body || !a.isConnected) document.querySelector('main h1')?.focus();
+    }, 60);
+    return () => clearTimeout(t);
+  }, [view, route.id]);
   if (authError) return <AuthNeeded />;
 
   const bot = (bots || []).find((b) => b.id === active);
@@ -792,6 +821,7 @@ function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
   };
   return (
     <dialog ref={dlg} className="modal" onClose={onClose} aria-labelledby="group-title">
+      <Announcer />
       <form method="dialog" className="modal-x">
         <button aria-label="Close">
           <Icon name="close" />
@@ -1004,26 +1034,29 @@ function AddConnector({ config, onClose }) {
   let claimed = false;
   const field = (k, label, props = {}) => {
     const isUrl = /url/i.test(k);
-    const mine = !!err && !claimed && (/url/i.test(err) ? isUrl : props.type === 'password');
+    // A network failure isn't about any one field.
+    const mine = !!err && err !== OFFLINE && !claimed && (/url/i.test(err) ? isUrl : props.type === 'password');
     if (mine) claimed = true;
     return (
-      <label>
-        {label}
-        <input
-          value={form[k] || ''}
-          onChange={(e) => setForm({ ...form, [k]: e.target.value })}
-          autoComplete="off"
-          {...(isUrl ? { type: 'url', inputMode: 'url' } : {})}
-          {...props}
-          aria-invalid={mine || undefined}
-          aria-describedby={mine ? 'conn-err' : undefined}
-        />
+      <>
+        <label>
+          {label}
+          <input
+            value={form[k] || ''}
+            onChange={(e) => setForm({ ...form, [k]: e.target.value })}
+            autoComplete="off"
+            {...(isUrl ? { type: 'url', inputMode: 'url' } : {})}
+            {...props}
+            aria-invalid={mine || undefined}
+            aria-describedby={mine ? 'conn-err' : undefined}
+          />
+        </label>
         {mine && (
-          <span className="err" id="conn-err" role="alert">
+          <span className="err field-err" id="conn-err" role="alert">
             {err}
           </span>
         )}
-      </label>
+      </>
     );
   };
   const choose = (c) => {
@@ -1036,6 +1069,7 @@ function AddConnector({ config, onClose }) {
 
   return (
     <dialog ref={dlg} className="modal" onClose={onClose} aria-labelledby="add-conn-title">
+      <Announcer />
       <form method="dialog" className="modal-x">
         <button aria-label="Close">
           <Icon name="close" />
@@ -1168,7 +1202,7 @@ function AddConnector({ config, onClose }) {
 function Welcome({ config, bots, onAdded, onBuild }) {
   return (
     <div className="welcome">
-      <h1>Hire AI teammates that each get their own computer.</h1>
+      <h1 tabIndex={-1}>Hire AI teammates that each get their own computer.</h1>
       <p className="lead">
         Each one is a Linux machine{config?.mode === 'sprites' ? ' (a Fly Sprite)' : ''} running the coding agent you already use. Message it like a coworker.
         It asks you before it touches anything outside its machine.
@@ -1245,12 +1279,13 @@ function NewBot({ config, onCreated, onCancel }) {
           aria-invalid={nameErr || undefined}
           aria-describedby={nameErr ? 'newbot-err' : undefined}
         />
-        {err && nameErr && (
-          <span className="err" role="alert" id="newbot-err">
-            {err}
-          </span>
-        )}
       </label>
+      {/* Outside the label, so the field's name stays "Name" and the error is read once, as its description. */}
+      {err && nameErr && (
+        <span className="err field-err" role="alert" id="newbot-err">
+          {err}
+        </span>
+      )}
       <fieldset className="color-field">
         <legend>Color</legend>
         <div className="row">
@@ -1316,6 +1351,7 @@ function NewBot({ config, onCreated, onCancel }) {
 
 const DEFAULT_STARTERS = ['What can you do?', "What's on your computer so far?", 'Read your memory and tell me what you know about us.'];
 
+const drafts = new Map();
 function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMate, tab = 'chat', onTab, online = true }) {
   const setTab = onTab;
   const [termOpened, setTermOpened] = useState(tab === 'terminal');
@@ -1336,7 +1372,13 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMat
     if (tab === 'chat' && matchMedia('(pointer: fine)').matches && !document.querySelector('dialog[open]')) input.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const [text, setText] = useState('');
+  // A half-written message waits for you when you come back to this teammate.
+  const [text, setTextState] = useState(() => drafts.get(bot.id) || '');
+  const setText = (t) => {
+    if (t) drafts.set(bot.id, t);
+    else drafts.delete(bot.id);
+    setTextState(t);
+  };
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState('');
   const end = useRef(null);
@@ -1349,6 +1391,12 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMat
   useEffect(() => {
     if (online) setErr('');
   }, [online]);
+  // The event stream can survive a failed send, so also clear a stale "can't reach" error once the server answers again.
+  useEffect(() => {
+    const back = () => setErr((e) => (e === OFFLINE ? '' : e));
+    window.addEventListener('crew:online', back);
+    return () => window.removeEventListener('crew:online', back);
+  }, []);
   // "/" puts you in the composer from anywhere in the thread.
   useEffect(() => {
     const k = (e) => {
@@ -1604,6 +1652,7 @@ function Message({ bot, bots = [], onOpenBot, m, onSettings }) {
           <button className="linkish" onClick={() => onOpenBot?.(m.handoff.from)}>
             {m.handoff.fromName}
           </button>
+          {m.role === 'user' && m.ts && <Stamp ts={m.ts} />}
         </div>
       )}
       <div className="text">{m.role === 'bot' ? <Markdown text={m.text} /> : <Inline text={m.text} />}</div>
@@ -1668,6 +1717,8 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
   }
   const decide = async (decision) => {
     if (sending) return;
+    // Disabling the button you pressed would drop focus to the page, so hold it on the card first.
+    if (card.current?.contains(document.activeElement)) card.current.focus();
     setSending(true);
     setErr('');
     decided.current = true;
@@ -2031,7 +2082,7 @@ function Marketplace({ config, bots, onAdded, embedded }) {
   if (embedded) return grid;
   return (
     <div className="market">
-      <h1>Marketplace</h1>
+      <h1 tabIndex={-1}>Marketplace</h1>
       <p className="muted">Ready-made teammates. Templates carry no keys, and every write still waits for your OK.</p>
       {grid}
     </div>
@@ -2075,6 +2126,7 @@ function Switcher({ bots, groups, pendingIn, onClose, onGo }) {
   };
   return (
     <dialog ref={dlg} className="modal switcher" onClose={onClose} aria-label="Go to">
+      <Announcer />
       <input
         autoFocus
         role="combobox"
@@ -2140,12 +2192,13 @@ function Shortcuts({ onClose }) {
   }, []);
   return (
     <dialog ref={dlg} className="modal" onClose={onClose} aria-labelledby="keys-title">
+      <Announcer />
+      <h2 id="keys-title">Keyboard shortcuts</h2>
       <form method="dialog" className="modal-x">
         <button aria-label="Close">
           <Icon name="close" />
         </button>
       </form>
-      <h2 id="keys-title">Keyboard shortcuts</h2>
       <dl className="facts keys">
         {SHORTCUTS.map(([k, what]) => (
           <div key={k} className="key-row">

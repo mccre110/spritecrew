@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 
 // The one way to confirm something you can't undo: the button turns into a question with
 // "Yes, …" and "Keep", in place. Focus moves to Keep so Enter never deletes by accident.
-export function ConfirmButton({ label, question, yes, onConfirm, disabled, className = 'ghost danger', small }) {
+export function ConfirmButton({ label, name, question, yes, onConfirm, disabled, className = 'ghost danger', small }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const keep = useRef(null);
@@ -26,7 +26,7 @@ export function ConfirmButton({ label, question, yes, onConfirm, disabled, class
   const size = small ? ' small' : '';
   if (!asking)
     return (
-      <button type="button" ref={first} className={className + size} disabled={disabled} onClick={() => setAsking(true)}>
+      <button type="button" ref={first} className={className + size} disabled={disabled} aria-label={name} onClick={() => setAsking(true)}>
         {label}
       </button>
     );
@@ -77,8 +77,9 @@ export function Toasts() {
     return () => host.removeEventListener('close', gone);
   }, [host]);
   const live = host?.isConnected && host.open ? host : null;
+  // Inside a dialog its own Announcer (always there, so screen readers notice the change) reads the toast out.
   const box = (
-    <div className="toasts" role="status" aria-live="polite">
+    <div className="toasts" {...(live ? { 'aria-hidden': true } : { role: 'status', 'aria-live': 'polite' })}>
       {list.map((t) => (
         <div key={t.id} className="toast">
           {t.text}
@@ -87,4 +88,25 @@ export function Toasts() {
     </div>
   );
   return live ? createPortal(box, live) : box;
+}
+
+// A screen-reader-only live region that sits in a dialog from the moment it opens, and speaks
+// toasts raised while its dialog is the one in front.
+export function Announcer() {
+  const ref = useRef(null);
+  const [text, setText] = useState('');
+  useEffect(() => {
+    const on = (e) => {
+      const mine = ref.current?.closest('dialog');
+      const top = [...document.querySelectorAll('dialog[open]')].filter((d) => d.matches(':modal')).at(-1);
+      if (mine && mine === top) setText(e.detail);
+    };
+    window.addEventListener('crew:toast', on);
+    return () => window.removeEventListener('crew:toast', on);
+  }, []);
+  return (
+    <div ref={ref} className="sr-only" role="status" aria-live="polite">
+      {text}
+    </div>
+  );
 }
