@@ -170,6 +170,44 @@ test('marketplace: a template brings its color and desktop', async ({ page }) =>
   await expect(page.getByRole('button', { name: "Pixel 2's profile" })).not.toHaveCSS('background-image', teal);
 });
 
+test('marketplace: add a registry in Settings, its teammates show up, remove it', async ({ page }) => {
+  const { createServer } = await import('node:http');
+  const srv = createServer((_req, res) =>
+    res
+      .writeHead(200, { 'Content-Type': 'application/json' })
+      .end(JSON.stringify([{ id: 'outsider', name: 'Outsider', tagline: 'From afar', role: 'r', agent: 'claude' }])),
+  );
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${srv.address().port}/crew.json`;
+  try {
+    await market(page);
+    await expect(page.locator('.card', { hasText: 'Herald' })).toBeVisible();
+    await expect(page.locator('.card', { hasText: 'Outsider' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Add a registry' }).click();
+    const dlg = page.getByRole('dialog', { name: 'Settings' });
+    await expect(dlg.getByRole('heading', { name: 'Marketplace' })).toBeVisible();
+    const field = dlg.getByLabel('Add a registry');
+    await field.fill('ftp://nope.example/x.json');
+    await dlg.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(dlg.getByRole('alert')).toContainText('https');
+    await field.fill(url);
+    await dlg.getByRole('button', { name: 'Add', exact: true }).click();
+    const row = dlg.getByRole('list', { name: 'Registries' }).getByRole('listitem').filter({ hasText: url });
+    await expect(row).toContainText('1 teammate');
+    await expect(field).toHaveValue('');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.card', { hasText: 'Outsider' })).toContainText('127.0.0.1');
+    await page.getByRole('button', { name: 'Add a registry' }).click();
+    await row.getByRole('button', { name: 'Remove' }).click();
+    await row.getByRole('button', { name: 'Yes, remove' }).click();
+    await expect(row).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.card', { hasText: 'Outsider' })).toHaveCount(0);
+  } finally {
+    srv.close();
+  }
+});
+
 test('long names and paths do not break the layout', async ({ page }) => {
   const long = 'L' + 'o'.repeat(36) + 'ng' + Date.now().toString(36).slice(-1); // 40 chars, the max
   await hire(page, long);

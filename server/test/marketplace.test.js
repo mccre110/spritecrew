@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { listTemplates } from '../src/marketplace.js';
+import { listTemplates, registries, parseRegistryUrl } from '../src/marketplace.js';
 import { AGENTS } from '../src/agents.js';
 
 test('built-in templates are complete and valid', async () => {
@@ -28,6 +28,7 @@ test('built-in templates are complete and valid', async () => {
 test('remote registries are merged and bad entries skipped', async (t) => {
   const realFetch = globalThis.fetch;
   globalThis.fetch = async () => ({
+    ok: true,
     json: async () => [
       { id: 'remote', name: 'R', role: 'r', agent: 'codex', extra: 'dropped', color: '#ABCDEF', desktop: true },
       { id: 'odd', name: 'O', role: 'o', color: 'red; background: url(x)', desktop: 'yes' },
@@ -49,4 +50,26 @@ test('remote registries are merged and bad entries skipped', async (t) => {
   assert.equal(remote[0].desktop, true);
   assert.equal(remote[1].color, undefined, 'a color that is not #rrggbb is dropped');
   assert.equal(remote[1].desktop, undefined, 'desktop must be a boolean');
+});
+
+test('registries: the env var comes first, saved ones follow, duplicates once', () => {
+  process.env.CREW_REGISTRY_URLS = 'https://a.example/x.json, https://b.example/y.json';
+  try {
+    assert.deepEqual(registries(['https://b.example/y.json', 'https://c.example/z.json']), [
+      { url: 'https://a.example/x.json', from: 'env' },
+      { url: 'https://b.example/y.json', from: 'env' },
+      { url: 'https://c.example/z.json', from: 'settings' },
+    ]);
+  } finally {
+    delete process.env.CREW_REGISTRY_URLS;
+  }
+  assert.deepEqual(registries(), []);
+});
+
+test('registry URLs are checked and normalised', () => {
+  assert.equal(parseRegistryUrl('  https://Example.com/crew.json '), 'https://example.com/crew.json');
+  assert.throws(() => parseRegistryUrl(''), /Paste/);
+  assert.throws(() => parseRegistryUrl('file:///etc/passwd'), /https/);
+  assert.throws(() => parseRegistryUrl('https://me:pw@example.com/x'), /password/);
+  assert.throws(() => parseRegistryUrl('https://x.example/' + 'a'.repeat(600)), /too long/);
 });

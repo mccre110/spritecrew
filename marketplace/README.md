@@ -1,8 +1,9 @@
 # Spritecrew marketplace
 
 Each `*.json` file here is a teammate anyone can add to their crew in one click.
-To share yours, open a PR adding a file, or host a JSON array of these and set
-`CREW_REGISTRY_URLS` (comma-separated) so the app lists it too.
+To share yours, open a PR adding a file, or host a JSON array of these as a
+registry. Anyone can add its URL under **Settings › Marketplace**, or the server
+can list it in `CREW_REGISTRY_URLS` (comma-separated).
 
 | field | |
 |---|---|

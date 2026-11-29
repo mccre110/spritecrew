@@ -8,7 +8,7 @@ import { store, DATA_DIR, ROOM } from './store.js';
 import { Crew } from './crew.js';
 import { AGENTS } from './agents.js';
 import { secrets } from './secrets.js';
-import { listTemplates } from './marketplace.js';
+import { listTemplates, registries, registryStatus, parseRegistryUrl, fetchRegistry, MAX_REGISTRIES } from './marketplace.js';
 import { buildCatalog, parseAddRequest, FALLBACK_PROVIDERS, DASHBOARD_URL } from './connectors.js';
 import { attachTerminals } from './terminal.js';
 import { Routines, validTz } from './routines.js';
@@ -153,7 +153,43 @@ app.put(
 );
 app.get(
   '/api/marketplace',
-  wrap(async (_req, res) => res.json(await listTemplates())),
+  wrap(async (_req, res) => res.json(await listTemplates(store.prefs().registries))),
+);
+// Extra registries added in Settings › Marketplace, on top of CREW_REGISTRY_URLS. Saved only once they load.
+const saved = () => store.prefs().registries || [];
+app.get(
+  '/api/registries',
+  wrap(async (_req, res) => res.json(await registryStatus(saved()))),
+);
+app.post(
+  '/api/registries',
+  wrap(async (req, res) => {
+    const url = parseRegistryUrl(req.body?.url);
+    if (registries(saved()).some((r) => r.url === url)) throw new Error('That registry is already listed');
+    if (saved().length >= MAX_REGISTRIES) throw new Error(`You can add up to ${MAX_REGISTRIES} registries`);
+    let count;
+    try {
+      count = (await fetchRegistry(url)).length;
+    } catch (e) {
+      throw new Error(`Couldn't load it: ${e.message}`);
+    }
+    if (!count) throw new Error('No teammates found there. A registry is a JSON array of templates.');
+    store.setPref('registries', [...saved(), url]);
+    res.json(await registryStatus(saved()));
+  }),
+);
+app.delete(
+  '/api/registries',
+  wrap(async (req, res) => {
+    const url = String(req.body?.url || '');
+    if (!saved().includes(url))
+      throw new Error(registries(saved()).some((r) => r.url === url) ? 'That one is set on the server in CREW_REGISTRY_URLS' : 'No such registry');
+    store.setPref(
+      'registries',
+      saved().filter((u) => u !== url),
+    );
+    res.json(await registryStatus(saved()));
+  }),
 );
 app.get('/api/bots/:id/export', (req, res) => {
   const b = store.bot(req.params.id);

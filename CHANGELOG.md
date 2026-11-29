@@ -4,6 +4,7 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 
 ## Unreleased
 
+- Add marketplace registries under **Settings › Marketplace**: paste a link to a JSON list of teammates and they show up in the Marketplace. `CREW_REGISTRY_URLS` still works and shows as set on the server.
 - Eight more marketplace teammates: Pixel (QA on its own desktop), Quill (docs), Juno (Linear project manager), Warden (security review), Tally (data analysis), Echo (copywriting), Sage (code tutor) and Beacon (CI on-call), across Claude Code, Codex and Gemini. Templates can set a profile `color` and turn on `desktop`.
 - Optional desktop per teammate: turn on **Desktop** in its settings, or when you hire it, to give it a screen with Chrome and a **Desktop** tab where you can watch it work or take control. Off by default. The view goes through Spritecrew, never the Sprite's public link.
 - Unsaved edits in a teammate's settings survive switching tabs, and Back or a shortcut asks before throwing them away. A half-written message waits for you when you switch teammates.

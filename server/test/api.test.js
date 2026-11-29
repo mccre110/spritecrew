@@ -176,3 +176,38 @@ test('PATCH a teammate renames it, edits its role and color, and rejects bad val
   const msgs = await (await fetch(base + `/api/bots/${bot.id}/messages`, { headers: auth })).json();
   assert.ok(msgs.some((m) => m.role === 'system' && m.text.includes('Renamed from Before to After')));
 });
+
+test('registries: add one from Settings, it shows in the marketplace, remove it', async (t) => {
+  const { createServer } = await import('node:http');
+  const routes = {
+    '/crew.json': [{ id: 'reg-mate', name: 'Reg Mate', tagline: 't', role: 'r', agent: 'claude', connectors: [] }],
+    '/empty.json': [{ name: 'no id' }],
+  };
+  const srv = createServer((req, res) => {
+    const body = routes[req.url];
+    res.writeHead(body ? 200 : 404, { 'Content-Type': 'application/json' }).end(JSON.stringify(body || {}));
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  t.after(() => srv.close());
+  const at = (p) => `http://127.0.0.1:${srv.address().port}${p}`;
+  const send = (method, url) => fetch(base + '/api/registries', { method, headers: auth, body: JSON.stringify({ url }) });
+  const error = async (r) => (assert.equal(r.status, 400), (await r.json()).error);
+
+  assert.deepEqual(await (await fetch(base + '/api/registries', { headers: auth })).json(), []);
+  assert.match(await error(await send('POST', 'ftp://x.example/a.json')), /https/);
+  assert.match(await error(await send('POST', 'not a url')), /isn't a URL/);
+  assert.match(await error(await send('POST', at('/missing.json'))), /Couldn't load it: got HTTP 404/);
+  assert.match(await error(await send('POST', at('/empty.json'))), /No teammates found/);
+
+  const added = await (await send('POST', at('/crew.json'))).json();
+  assert.deepEqual(added, [{ url: at('/crew.json'), from: 'settings', count: 1 }]);
+  assert.match(await error(await send('POST', at('/crew.json'))), /already listed/);
+  const market = await (await fetch(base + '/api/marketplace', { headers: auth })).json();
+  assert.equal(market.find((m) => m.id === 'reg-mate')?.source, `127.0.0.1:${srv.address().port}`);
+
+  delete routes['/crew.json'];
+  assert.match((await (await fetch(base + '/api/registries', { headers: auth })).json())[0].error, /HTTP 404/);
+
+  assert.deepEqual(await (await send('DELETE', at('/crew.json'))).json(), []);
+  assert.match(await error(await send('DELETE', at('/crew.json'))), /No such registry/);
+});

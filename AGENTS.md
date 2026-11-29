@@ -7,7 +7,7 @@ Notes for coding agents working on this repo. See `README.md` for what Spritecre
 - `server/` Node 24 Express + WebSocket server (ES modules, no build step). `src/crew.js` runs bots and the approval queue; `src/backends/` has the `sprites`, `docker` and `local` backends.
 - `web/` React 19 + Vite chat UI. `npm run build` writes `web/dist`, which the server serves.
 - `bot/` files copied onto each bot: `sbot` (the only way out), `ROLE_TEMPLATE.md`, and `mock-agent.mjs` for local mode.
-- `e2e/` Playwright tests, `server/test/` `node:test` tests, `marketplace/` teammate templates, `desktop/` Electron wrapper, `docker/` the Sprite stand-in image.
+- `e2e/` Playwright tests, `server/test/` `node:test` tests, `marketplace/` built-in teammate templates (extra registries come from Settings › Marketplace and `CREW_REGISTRY_URLS`, see `server/src/marketplace.js`), `desktop/` Electron wrapper, `docker/` the Sprite stand-in image.
 
 ## Run
 

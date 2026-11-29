@@ -446,7 +446,8 @@ export default function App() {
         online={online}
       />
     );
-  else if (view === 'market') main = <Marketplace config={config} bots={bots || []} onAdded={(b) => go('thread', b.id)} />;
+  else if (view === 'market')
+    main = <Marketplace config={config} bots={bots || []} onAdded={(b) => go('thread', b.id)} onRegistries={() => setSettings('marketplace')} />;
   else if (view === 'new') main = <NewBot config={config} onCreated={(b) => go('thread', b.id)} onCancel={bots?.length ? () => go('thread') : null} />;
   else if (bots && !bots.length) main = <Welcome config={config} bots={bots} onAdded={(b) => go('thread', b.id)} onBuild={() => go('new')} />;
   else if (bot)
@@ -1979,15 +1980,19 @@ function Outcome({ m, handoff, own }) {
   );
 }
 
-function Marketplace({ config, bots, onAdded, embedded }) {
+function Marketplace({ config, bots, onAdded, embedded, onRegistries }) {
   const [items, setItems] = useState(null);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   useEffect(() => {
-    api
-      .marketplace()
-      .then(setItems)
-      .catch((e) => setErr(e.message));
+    const load = () =>
+      api
+        .marketplace()
+        .then((l) => (setItems(l), setErr('')))
+        .catch((e) => setErr(e.message));
+    load();
+    window.addEventListener('crew:registries', load);
+    return () => window.removeEventListener('crew:registries', load);
   }, []);
   const have = new Set((Array.isArray(config?.connectors) ? config.connectors : []).map((c) => c.provider));
   const hired = new Set(bots.map((b) => b.template).filter(Boolean));
@@ -2072,8 +2077,13 @@ function Marketplace({ config, bots, onAdded, embedded }) {
           <article className="card publish">
             <h2 className="card-title">Publish yours</h2>
             <p className="muted">
-              Export a teammate from its settings (Profile › Export template) and share the file. The README explains how to list it here.
+              Export a teammate from its settings (Profile › Export template) and share the file. Or host a list of them, and anyone can add it as a registry.
             </p>
+            {onRegistries && (
+              <button className="link" onClick={onRegistries}>
+                Add a registry
+              </button>
+            )}
           </article>
         )}
       </div>
