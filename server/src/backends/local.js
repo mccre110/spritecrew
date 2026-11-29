@@ -7,6 +7,7 @@ import { createInterface } from 'node:readline';
 import { DATA_DIR } from '../store.js';
 import { FALLBACK_PROVIDERS } from '../connectors.js';
 import { fileURLToPath } from 'node:url';
+import { fakeDesktop } from '../desktop.js';
 
 const PTY = fileURLToPath(new URL('./pty-helper.py', import.meta.url));
 // Mock connectors added from the app in local/Docker mode (nothing leaves your machine).
@@ -141,6 +142,14 @@ export function localBackend() {
     },
     async setPreviewPublic() {
       throw new Error('Sharing a public link needs Sprites mode.');
+    },
+    // Local mode draws a stand-in desktop in-process instead of installing anything on your machine.
+    async enableDesktop() {
+      await new Promise((r) => setTimeout(r, 300));
+    },
+    async disableDesktop() {},
+    openDesktop(bot) {
+      return fakeDesktop({ name: `${bot.name} (stand-in desktop)`, inputLog: join(homeOf(bot), '.crew', 'desktop-input.log') });
     },
     // Checkpoints: a copy of the bot's home folder, like a Sprite's filesystem checkpoint.
     async checkpoints(bot) {

@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { localBackend, wrapChild, ptyTerminal, probe } from './local.js';
+import { INSTALL_SCRIPT, START_SCRIPT, STOP_SCRIPT, VNC_PORT, DISPLAY } from '../desktop.js';
 
 const run = promisify(execFile);
 const IMAGE = process.env.CREW_DOCKER_IMAGE || 'spritecrew-sprite:latest';
@@ -17,8 +18,8 @@ const q = (s) => `'${String(s).replaceAll("'", `'\\''`)}'`;
 
 export function dockerBackend() {
   const name = (bot) => `crew-${bot.id}`;
-  const sh = async (bot, script, input) => {
-    const p = spawn('docker', ['exec', '-i', name(bot), 'bash', '-c', script]);
+  const sh = async (bot, script, input, user) => {
+    const p = spawn('docker', ['exec', '-i', ...(user ? ['-u', user, '-e', `HOME=${HOME}`] : []), name(bot), 'bash', '-c', script]);
     let out = '',
       err = '';
     p.stdout.on('data', (d) => (out += d));
@@ -51,7 +52,8 @@ export function dockerBackend() {
     async lockNew() {},
     providerCatalog: localBackend().providerCatalog,
     openTerminal(bot, { cols, rows }) {
-      return ptyTerminal(['docker', 'exec', '-it', '-e', 'TERM=xterm-256color', '-w', `${HOME}/work`, name(bot), 'bash', '-l'], {}, cols, rows);
+      const display = bot.desktop?.state === 'ready' ? ['-e', `DISPLAY=${DISPLAY}`] : [];
+      return ptyTerminal(['docker', 'exec', '-it', '-e', 'TERM=xterm-256color', ...display, '-w', `${HOME}/work`, name(bot), 'bash', '-l'], {}, cols, rows);
     },
     async createBot(bot) {
       await run('docker', ['rm', '-f', name(bot)]).catch(() => {});
@@ -107,6 +109,28 @@ export function dockerBackend() {
     async setPreviewPublic() {
       throw new Error('Sharing a public link needs Sprites mode.');
     },
+    // Desktop: packages installed as root (the image has no sudo), processes started as the sprite user.
+    // A restarted container loses them, so opening the Desktop tab starts whatever isn't running.
+    async enableDesktop(bot, log = () => {}) {
+      const out = await sh(bot, 'SUDO= bash -s', INSTALL_SCRIPT, 'root');
+      await sh(bot, `chown -R sprite:sprite ${HOME}/.config`, '', 'root');
+      for (const l of out.split('\n')) if (/could not be installed/.test(l)) log(l);
+      await sh(bot, 'bash -s', START_SCRIPT);
+    },
+    async disableDesktop(bot) {
+      await sh(bot, 'bash -s', STOP_SCRIPT);
+    },
+    openDesktop(bot) {
+      const p = spawn('docker', [
+        'exec',
+        '-i',
+        name(bot),
+        'bash',
+        '-c',
+        `bash -s >/dev/null 2>&1 <<'EOF'\n${START_SCRIPT}EOF\nexec 3<>/dev/tcp/127.0.0.1/${VNC_PORT} || exit 1; cat <&3 & cat >&3; kill $! 2>/dev/null`,
+      ]);
+      return pipeStream(p);
+    },
     // Checkpoints: a tarball of the home folder kept inside the container.
     async checkpoints(bot) {
       const out = await sh(bot, 'cat /var/tmp/crew-cp/*.json 2>/dev/null || true');
@@ -133,5 +157,26 @@ export function dockerBackend() {
     async deleteBot(bot) {
       await run('docker', ['rm', '-f', name(bot)]).catch(() => {});
     },
+  };
+}
+
+// A child process whose stdin/stdout carry the desktop's bytes.
+export function pipeStream(p) {
+  let closeCb = () => {};
+  let closed = false;
+  const finish = (why) => {
+    if (closed) return;
+    closed = true;
+    p.kill();
+    closeCb(why);
+  };
+  p.on('close', (code) => finish(code ? 'desktop not reachable' : 'desktop closed'));
+  p.on('error', () => finish('desktop not reachable'));
+  p.stdin.on('error', () => finish());
+  return {
+    onData: (cb) => p.stdout.on('data', cb),
+    onClose: (cb) => (closeCb = cb),
+    write: (d) => !closed && p.stdin.write(d),
+    close: () => finish(),
   };
 }

@@ -283,6 +283,7 @@ function Profile({ bot, onDeleted, onDirty }) {
           </>
         )}
       </dl>
+      <DesktopSetting bot={bot} />
       <div className="danger-zone">
         <button className="ghost" onClick={exportIt} title="Download as a marketplace template">
           Export template
@@ -295,5 +296,80 @@ function Profile({ bot, onDeleted, onDirty }) {
         />
       </div>
     </div>
+  );
+}
+
+// Off by default. Turning it on installs a virtual screen and a browser on the teammate's computer and adds the Desktop tab.
+// Turning it off closes whatever is open there, so it asks first.
+function DesktopSetting({ bot }) {
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const d = bot.desktop;
+  const working = d?.state === 'installing' || d?.state === 'removing';
+  const ready = bot.status !== 'provisioning' && bot.status !== 'error';
+  const set = async (on) => {
+    setBusy(true);
+    setErr('');
+    try {
+      await api.setDesktop(bot.id, on);
+      toast(on ? `Setting up ${bot.name}'s desktop.` : `Turning off ${bot.name}'s desktop.`);
+    } catch (x) {
+      setErr(x.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const status =
+    d?.state === 'installing'
+      ? 'Setting up. This can take a couple of minutes.'
+      : d?.state === 'removing'
+        ? 'Turning off…'
+        : d?.state === 'error'
+          ? `It didn't work: ${d.error || 'unknown error'}`
+          : d?.on
+            ? 'On. Open the Desktop tab to watch or take control.'
+            : 'Off.';
+  return (
+    <fieldset className="color-field desktop-field" aria-describedby="desktop-state">
+      <legend>Desktop</legend>
+      <p className="small muted">
+        A screen with a browser on {bot.name}'s computer, in a <strong>Desktop</strong> tab where you can watch it work or take control. It uses a bit more
+        memory.
+      </p>
+      <div id="desktop-state" className={`small desktop-state${d?.state === 'error' ? ' err' : ''}`} aria-live="polite">
+        {status}
+      </div>
+      <div className="row">
+        {d?.on && d.state !== 'error' ? (
+          <ConfirmButton
+            label="Turn off desktop…"
+            question={`Close everything open on ${bot.name}'s screen and turn the desktop off?`}
+            yes="Yes, turn off"
+            disabled={busy || working || !ready}
+            onConfirm={() => set(false)}
+          />
+        ) : (
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy || working || !ready}
+            onClick={() => set(true)}
+            aria-describedby={err ? 'desktop-err' : undefined}
+          >
+            {d?.state === 'error' && d.on ? 'Try again' : 'Turn on desktop'}
+          </button>
+        )}
+        {d?.state === 'error' && d.on && (
+          <button type="button" className="ghost" disabled={busy} onClick={() => set(false)}>
+            Turn off
+          </button>
+        )}
+      </div>
+      {err && (
+        <div className="err small" role="alert" id="desktop-err">
+          {err}
+        </div>
+      )}
+    </fieldset>
   );
 }

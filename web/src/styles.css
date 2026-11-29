@@ -2533,3 +2533,69 @@ label.custom-color {
 .ok-text {
   color: var(--ok);
 }
+
+/* Desktop */
+.desktop-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.desktop-pane:fullscreen {
+  background: var(--field);
+}
+.desktop-host {
+  flex: 1;
+  min-height: 0;
+  background: var(--field);
+  overflow: hidden;
+  box-shadow: inset 0 0 0 2px transparent;
+}
+.desktop-host.in-control {
+  box-shadow: inset 0 0 0 2px var(--accent2);
+}
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.seg button {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: var(--sp-1) var(--sp-3);
+  font-size: var(--fs-sm);
+}
+.seg button + button {
+  border-left: 1px solid var(--edge);
+}
+.seg button.on {
+  background: var(--panel2);
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--accent2);
+}
+@media (pointer: coarse) {
+  .seg button {
+    min-height: 44px;
+  }
+}
+.desktop-field {
+  gap: var(--sp-2);
+}
+.desktop-field p {
+  margin: 0;
+}
+label.desktop-toggle {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+label.desktop-toggle .block {
+  display: block;
+  margin-top: var(--sp-1);
+}

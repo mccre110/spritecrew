@@ -54,6 +54,13 @@ export const api = {
     u.search = new URLSearchParams({ token: token(), cols, rows });
     return u.href;
   },
+  desktopUrl: (id) => {
+    const u = new URL(`/api/bots/${id}/desktop`, location.href);
+    u.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    u.search = new URLSearchParams({ token: token() });
+    return u.href;
+  },
+  setDesktop: (id, enabled) => post(`/api/bots/${id}/desktop`, { enabled }),
   bots: () => call('/api/bots'),
   createBot: (b) => post('/api/bots', b),
   deleteBot: (id) => (deletedHere.add(id), call(`/api/bots/${id}`, { method: 'DELETE' })),

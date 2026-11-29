@@ -12,6 +12,7 @@ import { AGENTS, parseLine } from './agents.js';
 import { describe as describeSchedule } from './routines.js';
 import { validateRequest, isSafeRead } from './requests.js';
 import { secrets } from './secrets.js';
+import { DISPLAY, SCREEN } from './desktop.js';
 
 const BOT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'bot');
 const asset = (f) => readFileSync(join(BOT_DIR, f), 'utf8');
@@ -113,6 +114,9 @@ export function frame(text, meta = {}) {
   else head = `[Direct message] The human is messaging you directly, one to one, in your own thread. This is not a group chat; only the human sees your reply.`;
   return `${head}${tzNote()}\n\nMessage:\n\n${text}`;
 }
+// Desktops are optional: bot.desktop is { on, state: installing | ready | removing | error, error? } once you've used one.
+export const desktopReady = (bot) => bot?.desktop?.on && bot.desktop.state === 'ready';
+const DESKTOP_NOTE = `\n## Your screen\n\nYou have a desktop: an X display at \`DISPLAY=${DISPLAY}\` (${SCREEN.width}x${SCREEN.height}, already set in your shell), with Google Chrome (\`google-chrome\`) and \`xdotool\` installed. Anything you open there shows up live in the human's **Desktop** tab, and they can take control of the mouse and keyboard. Start GUI apps in the background (\`nohup google-chrome --no-first-run https://example.com >/dev/null 2>&1 &\`) so your turn can end, and say in your reply what you left open. Headed browser automation (Playwright with \`headless: false\`) also shows up there.\n`;
 const MEMORY_SEED = `# Memory\n\nNotes this teammate keeps between conversations. You can edit them too.\n\n`;
 
 export class Crew extends EventEmitter {
@@ -141,7 +145,7 @@ export class Crew extends EventEmitter {
     this.emitBot(store.updateBot(id, { status }));
   }
 
-  async createBot({ name, role = '', agent = 'claude', setup, template, starters, connectors, color }) {
+  async createBot({ name, role = '', agent = 'claude', setup, template, starters, connectors, color, desktop }) {
     name = String(name || '')
       .replace(/\s+/g, ' ')
       .trim()
@@ -175,14 +179,14 @@ export class Crew extends EventEmitter {
       created: now(),
     });
     this.emitBot(bot);
-    this.provision(bot).catch((e) => {
+    this.provision(bot, { desktop: desktop === true }).catch((e) => {
       this.say(id, { role: 'system', kind: 'error', text: `Couldn't set up ${name}'s computer.`, detail: e.message });
       this.setStatus(id, 'error');
     });
     return bot;
   }
 
-  async provision(bot) {
+  async provision(bot, { desktop = false } = {}) {
     this.say(bot.id, { role: 'system', text: `Setting up ${bot.name}'s computer…` });
     const { spriteName, home } = await this.backend.createBot(bot);
     Object.assign(bot, store.updateBot(bot.id, { spriteName, home }));
@@ -198,6 +202,10 @@ export class Crew extends EventEmitter {
     this.say(bot.id, { role: 'system', text: `${bot.name} is ready, running ${AGENTS[bot.agent].label}.` });
     this.setStatus(bot.id, 'idle');
     this.drain(bot.id);
+    if (desktop)
+      this.setDesktop(bot.id, true).catch((e) =>
+        this.say(bot.id, { role: 'system', kind: 'error', text: `Couldn't set up ${bot.name}'s desktop.`, detail: e.message }),
+      );
   }
 
   // The role docs come from ROLE_TEMPLATE.md. When the template changes (a new Spritecrew version),
@@ -207,7 +215,8 @@ export class Crew extends EventEmitter {
     const roleDoc = asset('ROLE_TEMPLATE.md')
       .replaceAll('{{name}}', bot.name)
       .replaceAll('{{role}}', bot.role || 'A helpful generalist teammate.')
-      .replaceAll('{{providers}}', providerLine([...new Set(providers)], bot.connectors || []));
+      .replaceAll('{{providers}}', providerLine([...new Set(providers)], bot.connectors || []))
+      .replaceAll('{{desktop}}', desktopReady(store.bot(bot.id) || bot) ? DESKTOP_NOTE : '');
     for (const f of ['AGENTS.md', 'GEMINI.md']) await this.backend.writeFile(bot, `work/${f}`, roleDoc);
     // Claude Code imports @files from CLAUDE.md, so memory lands in its context without a tool call.
     await this.backend.writeFile(bot, 'work/CLAUDE.md', `${roleDoc}\n@MEMORY.md\n`);
@@ -312,6 +321,41 @@ export class Crew extends EventEmitter {
     const p = await this.backend.preview(bot);
     this.say(id, { role: 'system', text: on ? `You made ${bot.name}'s app public: anyone with ${p.url} can open it.` : `${bot.name}'s app is private again.` });
     return p;
+  }
+
+  // Turning the desktop on installs it in the background (a minute or two on a fresh Sprite); off removes it.
+  // Either way the role docs are rewritten before the next turn, so the bot knows whether it has a screen.
+  async setDesktop(id, on) {
+    const bot = this.ready(id);
+    if (!this.backend.enableDesktop) throw new Error("Desktops aren't available in this mode.");
+    const d = bot.desktop || {};
+    if (d.state === 'installing' || d.state === 'removing')
+      throw new Error(`${bot.name}'s desktop is still ${d.state === 'installing' ? 'being set up' : 'turning off'}. Try again in a minute.`);
+    on = !!on;
+    if (on === !!d.on && d.state === 'ready') return bot;
+    if (!on && !d.on) return bot;
+    this.emitBot(store.updateBot(id, { desktop: { on, state: on ? 'installing' : 'removing' } }));
+    this.say(id, {
+      role: 'system',
+      text: on ? `Setting up a desktop on ${bot.name}'s computer. This can take a couple of minutes.` : `Turning off ${bot.name}'s desktop.`,
+    });
+    const job = (async () => {
+      try {
+        if (on) await this.backend.enableDesktop(bot, (text) => this.say(id, { role: 'system', text }));
+        else await this.backend.disableDesktop(bot);
+        this.emitBot(store.updateBot(id, { desktop: on ? { on: true, state: 'ready' } : null, roleVersion: null }));
+        this.say(id, {
+          role: 'system',
+          text: on ? `${bot.name}'s desktop is ready. Open the Desktop tab to watch, or take control.` : `${bot.name}'s desktop is off.`,
+        });
+      } catch (e) {
+        this.emitBot(store.updateBot(id, { desktop: { on, state: 'error', error: String(e.message).slice(0, 600) } }));
+        this.say(id, { role: 'system', kind: 'error', text: `Couldn't ${on ? 'set up' : 'turn off'} ${bot.name}'s desktop.`, detail: e.message });
+      }
+    })();
+    this.jobs = (this.jobs || new Set()).add(job);
+    job.finally(() => this.jobs.delete(job));
+    return store.bot(id);
   }
 
   // Checkpoints snapshot the bot's machine (files, installs, memory). The chat history stays.
@@ -454,6 +498,7 @@ export class Crew extends EventEmitter {
       );
       cmd = `. ~/.crew/agent.env; rm -f ~/.crew/agent.env; ${cmd}`;
     }
+    if (desktopReady(store.bot(bot.id))) env.DISPLAY = DISPLAY;
     const proc = this.backend.spawnTurn(bot, cmd, env);
     const poll = setInterval(() => this.checkOutbox(bot).catch(() => {}), 1000);
     this.running.set(bot.id, { proc, poll });

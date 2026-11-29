@@ -738,3 +738,79 @@ test('phone landscape keeps the menu button', async ({ page }) => {
   await page.getByRole('button', { name: /^Open menu/ }).click();
   await expect(page.locator('.sidebar')).toBeInViewport();
 });
+
+// The pixel at the middle of the desktop canvas, in framebuffer coordinates.
+const deskPixel = (page) =>
+  page.locator('.desktop-host canvas').evaluate((c) => [
+    ...c
+      .getContext('2d')
+      .getImageData(c.width / 2, c.height / 2, 1, 1)
+      .data.slice(0, 3),
+  ]);
+
+test('desktop: off by default, turn it on in settings, watch, take control, F6 out, turn it off', async ({ page }) => {
+  const name = uniq('Pixel');
+  await hire(page, name);
+  await expect(page.getByRole('tab', { name: 'Desktop' })).toHaveCount(0);
+  const d = await mate(page, name, 'Profile');
+  await expect(d.getByText('Off.', { exact: true })).toBeVisible();
+  await d.getByRole('button', { name: 'Turn on desktop' }).click();
+  await expect(page.getByRole('status').filter({ hasText: `Setting up ${name}'s desktop.` })).toBeVisible();
+  await expect(d.getByText('On. Open the Desktop tab to watch or take control.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByText(`${name}'s desktop is ready`)).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Desktop' }).click();
+  await expect(page).toHaveURL(/\/desktop$/);
+  await expect(page.getByRole('status').filter({ hasText: `Watching ${name}'s screen` })).toBeVisible();
+  const canvas = page.locator('.desktop-host canvas');
+  await expect(canvas).toBeVisible();
+  await expect.poll(() => deskPixel(page)).toEqual([241, 233, 225]);
+  // Watching sends no input: a click changes nothing.
+  await canvas.click();
+  await page.waitForTimeout(300);
+  expect(await deskPixel(page)).toEqual([241, 233, 225]);
+  // Take control, click, and the stand-in desktop paints a dot where you clicked.
+  await page.getByRole('button', { name: 'Take control' }).click();
+  await expect(page.getByRole('status').filter({ hasText: `You're in control of ${name}'s screen` })).toContainText('Press F6');
+  await canvas.click();
+  await expect.poll(() => deskPixel(page)).toEqual([219, 39, 119]);
+  // The screen takes the keyboard; F6 gives it back to the tabs.
+  await page.keyboard.press('F6');
+  await expect(page.getByRole('tab', { name: 'Desktop' })).toBeFocused();
+  // The link keeps the tab across a reload.
+  await page.reload();
+  await expect(page.getByRole('tab', { name: 'Desktop' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.desktop-host canvas')).toBeVisible();
+  await page.getByRole('tab', { name: 'Chat' }).click();
+  await expect(page.getByText('You opened the desktop on this computer.').first()).toBeVisible();
+
+  // Turning it off asks first, then the tab goes away.
+  const d2 = await mate(page, name, 'Profile');
+  await d2.getByRole('button', { name: 'Turn off desktop…' }).click();
+  await expect(d2.getByRole('button', { name: 'Keep' })).toBeFocused();
+  await d2.getByRole('button', { name: 'Yes, turn off' }).click();
+  await expect(d2.getByText('Off.', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('tab', { name: 'Desktop' })).toHaveCount(0);
+});
+
+test('desktop: the hire form can turn it on, and it fits a phone', async ({ page }) => {
+  const name = uniq('Easel');
+  await openNew(page);
+  await page.getByLabel('Name').fill(name);
+  await page.getByLabel('Give it a desktop').check();
+  await page.getByRole('button', { name: /^Hire/ }).click();
+  await expect(page.getByText(`${name}'s desktop is ready`)).toBeVisible();
+  await page.getByRole('tab', { name: 'Desktop' }).click();
+  await expect(page.locator('.desktop-host canvas')).toBeVisible();
+  for (const [width, height] of [
+    [390, 844],
+    [844, 390],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(page.locator('.desktop-host canvas')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Take control' })).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});

@@ -4,6 +4,7 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 
 ## Unreleased
 
+- Optional desktop per teammate: turn on **Desktop** in its settings, or when you hire it, to give it a screen with Chrome and a **Desktop** tab where you can watch it work or take control. Off by default. The view goes through Spritecrew, never the Sprite's public link.
 - Fixed: on a landscape phone the menu button was missing, so you couldn't reach other teammates or Settings.
 - Unsaved edits to a teammate's profile, memory or a new routine ask before closing, even on a second Esc.
 - Confirmations ("Saved.", "Routine added.") show and are read out over open windows, at the top of the screen so they never cover the composer.
