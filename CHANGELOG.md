@@ -4,6 +4,8 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 
 ## Unreleased
 
+## 0.2.0 - 2026-11-29
+
 - Settings open in a window over the current view (⚙ or Ctrl/Cmd+,): General, Agent keys, Usage & cost and About.
 - Pick your time zone in Settings › General; once picked, other browsers no longer change it.
 - Teammate settings panel (⚙ in the thread header): rename, color, edit the role, connectors and rules, routines, memory, export and delete. Threads now have Chat, Preview and Terminal tabs.
