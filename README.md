@@ -4,7 +4,15 @@
 
 You "hire" a teammate, give it a role, and message it like a coworker. Each teammate is a real Linux computer (a Sprite) running the coding agent you already pay for (Claude Code, Codex or Gemini CLI). It can clone repos, run code and keep files between messages. When it wants to touch the outside world (open a GitHub issue, post to Slack) it **stops and asks you first**.
 
-Built for [Fly.io Hacksgiving 2026](https://fly.io/hacksgiving/).
+Built for [Fly.io Hacksgiving 2026](https://fly.io/hacksgiving/). Landing page: [mccre110.github.io/spritecrew](https://mccre110.github.io/spritecrew/) (source in `docs/`).
+
+<p align="center">
+  <img src="docs/screenshots/approval.png" alt="A teammate asks before filing a GitHub issue: the approval card shows the request and Approve, Always allow and Deny buttons" width="66%">
+  <img src="docs/screenshots/phone.png" alt="The same thread on a phone after approving, with a link to the new issue" width="22%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/welcome.png" alt="First run: hire a ready-made teammate from the marketplace or build your own" width="66%">
+</p>
 
 ## Why it's different
 

@@ -5,6 +5,8 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 ## Unreleased
 
 - The web app is rebuilt on [shadcn/ui](https://ui.shadcn.com) and Tailwind: the same features, screens and keyboard behavior, with shadcn's buttons, fields, switches, checkboxes, menus, dialogs and the teammate side panel, in a warm dark theme.
+- A landing page in `docs/`, published to GitHub Pages by a new `Pages` workflow on every push to `main` that touches it.
+- The README shows screenshots of the approval card, the phone view and the first-run screen.
 
 ## 0.4.1 - 2026-11-29
 
