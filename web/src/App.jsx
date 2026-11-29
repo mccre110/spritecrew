@@ -20,7 +20,7 @@ const Terminal = lazy(() => import('./Terminal.jsx'));
 const Desktop = lazy(() => import('./Desktop.jsx'));
 
 const STATUS = { provisioning: 'Setting up…', idle: 'Idle', working: 'Working…', waiting: 'Needs your OK', error: 'Error' };
-const PROVIDER = { github: 'GitHub', kagi: 'Kagi', slack_bot: 'Slack', slack: 'Slack', openrouter: 'OpenRouter' };
+const PROVIDER = { github: 'GitHub', kagi: 'Kagi', slack_bot: 'Slack', slack: 'Slack', openrouter: 'OpenRouter', linear: 'Linear', openai: 'OpenAI' };
 const providerName = (p) => PROVIDER[p] || p;
 const ROOM = '_room';
 const AGENT_LABEL = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', mock: 'Mock agent' };
@@ -1953,6 +1953,9 @@ function Marketplace({ config, bots, onAdded, embedded }) {
           setup: t.setup,
           starters: t.starters,
           template: t.id,
+          // The template's color, unless a teammate already wears it (then the server picks a free one).
+          color: t.color && !bots.some((b) => b.color === t.color) ? t.color : undefined,
+          desktop: t.desktop === true,
           agent: config?.mode === 'sprites' ? t.agent : 'mock',
           connectors: (t.connectors || []).filter((p) => have.has(p)),
         }),
@@ -1974,7 +1977,7 @@ function Marketplace({ config, bots, onAdded, embedded }) {
         {(items || []).map((t) => (
           <article className="card" key={t.source + t.id} aria-label={t.name}>
             <div className="card-head">
-              <span className="avatar" style={avatarStyle({ id: t.id })} aria-hidden>
+              <span className="avatar" style={avatarStyle({ id: t.id, color: t.color })} aria-hidden>
                 {initial(t.name)}
               </span>
               <div>
@@ -1988,6 +1991,11 @@ function Marketplace({ config, bots, onAdded, embedded }) {
             <p>{t.tagline}</p>
             <div className="chips">
               {config?.mode === 'sprites' && <span className="chip">{AGENT_LABEL[t.agent] || t.agent}</span>}
+              {t.desktop && (
+                <span className="chip" title="Gets a screen with a browser when hired">
+                  Desktop
+                </span>
+              )}
               {(t.connectors || []).map((c) => (
                 <span key={c} className={`chip ${have.has(c) ? 'ok' : 'missing'}`}>
                   {have.has(c) ? `✓ ${providerName(c)}` : `Needs ${providerName(c)}`}

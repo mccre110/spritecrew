@@ -5,8 +5,14 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'marketplace');
-const FIELDS = ['id', 'name', 'tagline', 'author', 'agent', 'connectors', 'role', 'setup', 'starters'];
-const clean = (t, source) => ({ ...Object.fromEntries(FIELDS.filter((k) => t[k] != null).map((k) => [k, t[k]])), source });
+const FIELDS = ['id', 'name', 'tagline', 'author', 'agent', 'color', 'desktop', 'connectors', 'role', 'setup', 'starters'];
+// A template's color must be a #rrggbb hex and desktop a real boolean; anything else is dropped, not guessed at.
+const VALID = { color: (v) => /^#[0-9a-f]{6}$/i.test(String(v)), desktop: (v) => typeof v === 'boolean' };
+const keep = (t, k) => t[k] != null && (!VALID[k] || VALID[k](t[k]));
+const clean = (t, source) => ({
+  ...Object.fromEntries(FIELDS.filter((k) => keep(t, k)).map((k) => [k, k === 'color' ? t[k].toLowerCase() : t[k]])),
+  source,
+});
 
 export async function listTemplates() {
   const out = readdirSync(DIR)

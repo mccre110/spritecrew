@@ -4,6 +4,7 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 
 ## Unreleased
 
+- Eight more marketplace teammates: Pixel (QA on its own desktop), Quill (docs), Juno (Linear project manager), Warden (security review), Tally (data analysis), Echo (copywriting), Sage (code tutor) and Beacon (CI on-call), across Claude Code, Codex and Gemini. Templates can set a profile `color` and turn on `desktop`.
 - Optional desktop per teammate: turn on **Desktop** in its settings, or when you hire it, to give it a screen with Chrome and a **Desktop** tab where you can watch it work or take control. Off by default. The view goes through Spritecrew, never the Sprite's public link.
 - Fixed: on a landscape phone the menu button was missing, so you couldn't reach other teammates or Settings.
 - Unsaved edits to a teammate's profile, memory or a new routine ask before closing, even on a second Esc.

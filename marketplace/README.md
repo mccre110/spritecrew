@@ -11,6 +11,8 @@ To share yours, open a PR adding a file, or host a JSON array of these and set
 | `tagline` | one line for the gallery card |
 | `author` | who wrote it |
 | `agent` | `claude`, `codex` or `gemini` |
+| `color` | optional profile color, `#rrggbb` (a second copy, or a clash with a teammate you have, gets a free color) |
+| `desktop` | optional `true` to give it a screen with a browser when hired |
 | `connectors` | providers it expects, e.g. `github`, `slack_bot` |
 | `role` | the role prompt (becomes CLAUDE.md / AGENTS.md on the Sprite) |
 | `setup` | optional shell run once on the new Sprite |
