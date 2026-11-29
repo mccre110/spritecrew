@@ -273,13 +273,13 @@ test('crew room: mentioned bots get the message with context, replies land in th
   await until(() => msgs(ROOM).some((m) => m.role === 'bot' && m.botId === a.id));
   const reply = msgs(ROOM).find((m) => m.role === 'bot' && m.botId === a.id);
   assert.equal(reply.botName, 'Roomie A');
-  assert.match(reply.text, /crew room\) I got: "@roomie-a hello room"/); // the agent got the room framing
+  assert.match(reply.text, /group Crew room\) I got: "@roomie-a hello room"/); // the agent got the group framing
   const own = msgs(a.id).find((m) => m.role === 'user');
   assert.equal(own.text, `@${a.id} hello room`);
-  assert.equal(own.room, true);
+  assert.deepEqual(own.group, { id: ROOM, name: 'Crew room' });
   assert.ok(!msgs(b.id).some((m) => m.role === 'user'), 'B was not mentioned');
   // A bot reply mentioning another bot does not trigger it.
-  assert.ok(!msgs(b.id).some((m) => m.room));
+  assert.ok(!msgs(b.id).some((m) => m.group));
   await until(() => store.bot(a.id).status === 'idle');
   crew.postToRoom('@all second round');
   await until(() => msgs(ROOM).filter((m) => m.role === 'bot').length >= 3);
@@ -336,4 +336,47 @@ test('activity: turns, tokens, cost and connector calls are counted per bot and 
   assert.equal(row.daily.length, 7);
   assert.equal(row.daily.at(-1).turns, 2);
   assert.ok(s.totals.turns >= 2);
+});
+
+test('a direct message is framed as direct, never as the group', async () => {
+  const crew = new Crew(localBackend());
+  const bot = await readyBot(crew, 'Directo');
+  crew.postToRoom(`@${bot.id} hi all`);
+  await until(() => msgs(ROOM).some((m) => m.botId === bot.id));
+  await until(() => store.bot(bot.id).status === 'idle');
+  crew.send(bot.id, 'just us');
+  await until(() => msgs(bot.id).filter((m) => m.role === 'bot').length >= 2);
+  assert.match(msgs(bot.id).filter((m) => m.role === 'bot').at(-1).text, /\(mock agent, direct\) I got: "just us"/);
+  assert.equal(msgs(ROOM).filter((m) => m.botId === bot.id).length, 1, 'the direct reply stays out of the room');
+});
+
+test('groups: create, rename, members, mentions only reach members, delete', async () => {
+  const crew = new Crew(localBackend());
+  const a = await readyBot(crew, 'Grp A');
+  const b = await readyBot(crew, 'Grp B');
+  assert.throws(() => crew.createGroup({ name: ' ', members: [] }), /name/);
+  assert.throws(() => crew.createGroup({ name: 'x', members: ['nope'] }), /No teammate/);
+  const g = crew.createGroup({ name: 'Launch', members: [a.id] });
+  assert.ok(g.id.startsWith('_g'));
+  // One-bot group: no @mention needed.
+  assert.deepEqual(crew.postToGroup(g.id, 'status?'), [a.id]);
+  await until(() => msgs(g.id).some((m) => m.role === 'bot'));
+  assert.match(msgs(g.id).find((m) => m.role === 'bot').text, /group Launch\) I got: "status\?"/);
+  assert.deepEqual(msgs(a.id).find((m) => m.role === 'user').group, { id: g.id, name: 'Launch' });
+  await until(() => store.bot(a.id).status === 'idle');
+  // B isn't a member, so mentioning B does nothing.
+  crew.updateGroup(g.id, { name: 'Launch team' });
+  assert.deepEqual(crew.postToGroup(g.id, `@${b.id} hello`), []);
+  crew.updateGroup(g.id, { members: [a.id, b.id] });
+  assert.match(msgs(g.id).filter((m) => m.role === 'system').map((m) => m.text).join(' '), /Renamed to Launch team.*Added Grp B/);
+  assert.deepEqual(crew.postToGroup(g.id, `@${b.id} hello`), [b.id]);
+  await until(() => msgs(g.id).some((m) => m.role === 'bot' && m.botId === b.id));
+  await until(() => store.bot(b.id).status === 'idle');
+  crew.updateGroup(g.id, { members: [b.id] });
+  assert.match(msgs(g.id).at(-1).text, /Removed Grp A/);
+  await crew.deleteBot(b.id);
+  assert.deepEqual(store.group(g.id).members, []);
+  crew.deleteGroup(g.id);
+  assert.equal(store.group(g.id), undefined);
+  assert.deepEqual(store.messages(g.id), []);
 });

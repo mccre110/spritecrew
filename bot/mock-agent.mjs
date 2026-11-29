@@ -6,9 +6,10 @@ import { spawnSync, spawn } from 'node:child_process';
 import { readFileSync, appendFileSync, existsSync } from 'node:fs';
 
 const full = readFileSync(process.argv[2], 'utf8');
-// In the crew room the prompt carries context; the mock only acts on the human's message at the end.
-const inRoom = full.startsWith('[Crew room]');
-const prompt = inRoom ? full.split("The human's message:\n\n").at(-1) : full;
+// Prompts open with where the message came from, then "Message:". The mock acts on the message at the end.
+const group = /^\[Group chat "([^"]*)"\]/.exec(full)?.[1];
+const source = /^\[([^\]]+)\]/.exec(full)?.[1] || '';
+const prompt = full.includes('\n\nMessage:\n\n') ? full.split('\n\nMessage:\n\n').at(-1) : full;
 const emit = (o) => process.stdout.write(JSON.stringify(o) + '\n');
 const say = (text) => emit({ type: 'assistant', message: { content: [{ type: 'text', text }] } });
 const tool = (command) => emit({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: { command } }] } });
@@ -62,7 +63,7 @@ if (/^[^\n]{1,60} replied:/.test(prompt)) {
   const r = sbot(['slack_bot', 'POST', '/chat.postMessage', JSON.stringify({ channel: '#general', text: 'Hello from a Spritecrew bot' }), '--why', 'Post a hello in #general']);
   say(r.code === 0 ? 'Posted to #general.' : `Didn't post. ${r.out}`);
 } else {
-  say(`(mock agent${inRoom ? ', crew room' : ''}) I got: "${prompt.trim().slice(0, 200)}". Ask me to "file an issue on owner/repo" or "post to slack" to see an approval.`);
+  say(`(mock agent${group ? `, group ${group}` : source === 'Direct message' ? ', direct' : ''}) I got: "${prompt.trim().slice(0, 200)}". Ask me to "file an issue on owner/repo" or "post to slack" to see an approval.`);
 }
 // Made-up usage so the Activity view has numbers in local mode.
 emit({ type: 'result', subtype: 'success', result: 'done', total_cost_usd: 0.0123, usage: { input_tokens: 1200, output_tokens: 300 } });

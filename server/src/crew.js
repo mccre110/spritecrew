@@ -27,6 +27,28 @@ export function mentioned(text, bots) {
   if (tags.some((t) => ['all', 'crew', 'everyone'].includes(t))) return bots.filter((b) => b.status !== 'error');
   return bots.filter((b) => tags.includes(b.id) || tags.includes(b.name.toLowerCase().replace(/\s+/g, '')));
 }
+function cleanName(name) {
+  name = String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  if (!name) throw new Error('Give the group a name.');
+  return name;
+}
+function cleanMembers(list) {
+  if (!Array.isArray(list)) throw new Error('members must be a list of teammate ids');
+  const ids = [...new Set(list.map(String))];
+  for (const id of ids) if (!store.bot(id)) throw new Error(`No teammate "${id.slice(0, 40)}"`);
+  return ids;
+}
+const tzNote = () => (store.prefs().tz ? ` The human's time zone is ${store.prefs().tz}.` : '');
+
+// The first lines of every prompt say where the message came from.
+export function frame(text, meta = {}) {
+  let head;
+  if (meta.routine) head = `[Routine "${meta.routine.name}"] Your scheduled routine fired${meta.routine.why === 'manual' ? ' (the human pressed Run now)' : ''}. Do what it asks. Your reply goes to your own thread with the human.`;
+  else if (meta.handoff?.reply) head = `[Handoff reply] ${meta.handoff.fromName}, a teammate, answered the work you handed off. This is not from the human.`;
+  else if (meta.handoff) head = `[Handoff from ${meta.handoff.fromName}] A teammate handed you this work (the human approved it). Your reply goes back to ${meta.handoff.fromName} when you finish.`;
+  else head = `[Direct message] The human is messaging you directly, one to one, in your own thread. This is not a group chat; only the human sees your reply.`;
+  return `${head}${tzNote()}\n\nMessage:\n\n${text}`;
+}
 const MEMORY_SEED = `# Memory\n\nNotes this teammate keeps between conversations. You can edit them too.\n\n`;
 
 export class Crew extends EventEmitter {
@@ -180,17 +202,19 @@ export class Crew extends EventEmitter {
     await this.backend.deleteBot(bot);
     store.removeBot(id);
     this.emit('event', { type: 'bot_removed', botId: id });
+    for (const g of store.groups()) this.emit('event', { type: 'group', group: g });
   }
 
-  // meta.routine tags a message sent by a schedule, so the thread can show where it came from.
+  // Every message is tagged in the thread with where it came from (routine, handoff, group),
+  // and the agent's prompt opens with the same, so a bot never mistakes a direct message for a group one.
   send(id, text, meta = {}) {
     const bot = store.bot(id);
     if (!bot) throw new Error('No such bot');
     if (!String(text).trim()) throw new Error('Message is empty');
-    const tags = ['routine', 'handoff', 'room'].filter((k) => meta[k]).map((k) => [k, meta[k]]);
+    const tags = ['routine', 'handoff', 'group'].filter((k) => meta[k]).map((k) => [k, meta[k]]);
     this.say(id, { role: 'user', text, ...Object.fromEntries(tags) });
-    // meta.prompt lets the agent see more than the thread shows (the crew room adds recent context).
-    (this.queue.get(id) || this.queue.set(id, []).get(id)).push({ text: meta.prompt || text, meta });
+    // meta.prompt lets the agent see more than the thread shows (a group chat adds recent context).
+    (this.queue.get(id) || this.queue.set(id, []).get(id)).push({ text: meta.prompt || frame(text, meta), meta });
     this.drain(id);
   }
 
@@ -214,11 +238,11 @@ export class Crew extends EventEmitter {
     const text = batch.map((x) => x.text).join('\n\n');
     // Teammates that handed work to this bot get its reply back when the turn ends.
     const replyTo = [...new Set(batch.map((x) => x.meta?.handoff).filter((h) => h && !h.reply).map((h) => h.from))];
-    const inRoom = batch.some((x) => x.meta?.room);
+    const groups = [...new Set(batch.map((x) => x.meta?.group?.id).filter(Boolean))];
     this.runTurn(bot, text)
       .then((said) => {
         this.replyToHandoffs(bot, replyTo, said);
-        if (inRoom) this.say(ROOM, { role: 'bot', botId: bot.id, botName: bot.name, text: said || `(${bot.name} finished without a reply)` });
+        for (const g of groups) if (store.group(g)) this.say(g, { role: 'bot', botId: bot.id, botName: bot.name, text: said || `(${bot.name} finished without a reply)` });
       })
       .catch((e) => this.say(id, { role: 'system', text: `Turn failed: ${e.message}` }))
       .finally(() => { this.running.delete(id); this.setStatus(id, 'idle'); this.drain(id); });
@@ -274,31 +298,80 @@ export class Crew extends EventEmitter {
     return said.join('\n\n');
   }
 
-  // The crew room: you post once, every @mentioned bot gets it with recent context, and replies land back in the room.
+  // Group chats: you post once, every @mentioned member gets it with recent context, and replies land back in the group.
   // Only your messages trigger bots: a bot's reply that mentions another bot does nothing (use a handoff for that).
-  postToRoom(text) {
+  members(g) { return g.everyone ? store.bots() : store.bots().filter((b) => (g.members || []).includes(b.id)); }
+
+  postToGroup(gid, text) {
+    const g = store.group(gid);
+    if (!g) throw new Error('No such group');
     text = String(text || '').trim().slice(0, 8000);
     if (!text) throw new Error('Message is empty');
-    const targets = mentioned(text, store.bots());
-    const history = store.messages(ROOM).slice(-12);
-    this.say(ROOM, { role: 'user', text, mentions: targets.map((b) => b.id) });
+    const members = this.members(g);
+    let targets = mentioned(text, members);
+    // In a one-bot group with no @mention at all, there's nobody else to mean.
+    if (!targets.length && !/(^|[^\w@])@[\w-]/.test(text) && members.length === 1 && members[0].status !== 'error') targets = members;
+    const history = store.messages(gid).slice(-12);
+    this.say(gid, { role: 'user', text, mentions: targets.map((b) => b.id) });
     if (!targets.length) {
-      this.say(ROOM, { role: 'system', text: 'Nobody was mentioned. Start with @name (or @all) to ask teammates.' });
+      this.say(gid, { role: 'system', text: members.length ? 'Nobody was mentioned. Start with @name (or @all) to ask teammates.' : 'This group has no teammates yet. Add some under Members.' });
       return [];
     }
     const context = history.filter((m) => m.role !== 'system')
       .map((m) => `${m.role === 'user' ? 'Human' : m.botName}: ${m.text.slice(0, 1500)}`).join('\n\n');
     for (const b of targets) {
-      if (b.status === 'error') { this.say(ROOM, { role: 'system', text: `${b.name} is broken, so it didn't get this.` }); continue; }
+      if (b.status === 'error') { this.say(gid, { role: 'system', text: `${b.name} is broken, so it didn't get this.` }); continue; }
       const others = targets.filter((x) => x.id !== b.id).map((x) => x.name);
+      const everyone = members.filter((x) => x.id !== b.id).map((x) => x.name);
       const prompt = [
-        `[Crew room] The human mentioned you in the shared crew room${others.length ? ` (also asked: ${others.join(', ')})` : ''}. Your reply is posted there for everyone.`,
+        `[Group chat "${g.name}"] The human mentioned you in the group chat "${g.name}"${others.length ? ` (also asked: ${others.join(', ')})` : ''}. ` +
+          `Members besides you: ${everyone.join(', ') || 'none'}. Your reply is posted to the group for everyone. This is not your direct thread with the human.${tzNote()}`,
         context && `Recent conversation:\n\n${context}`,
-        `The human's message:\n\n${text}`,
+        `Message:\n\n${text}`,
       ].filter(Boolean).join('\n\n---\n\n');
-      this.send(b.id, text, { room: true, prompt });
+      this.send(b.id, text, { group: { id: g.id, name: g.name }, prompt });
     }
     return targets.map((b) => b.id);
+  }
+  postToRoom(text) { return this.postToGroup(ROOM, text); }
+
+  createGroup({ name, members } = {}) {
+    name = cleanName(name);
+    if (store.groups().length >= 50) throw new Error('You can have up to 50 groups.');
+    const g = store.addGroup({ id: `_g${randomUUID().slice(0, 8)}`, name, everyone: false, members: cleanMembers(members), created: now() });
+    this.emit('event', { type: 'group', group: g });
+    const who = this.members(g).map((b) => b.name);
+    this.say(g.id, { role: 'system', text: `You created ${name}${who.length ? ` with ${who.join(', ')}` : ''}.` });
+    return g;
+  }
+  updateGroup(id, patch = {}) {
+    const g = store.group(id);
+    if (!g) throw new Error('No such group');
+    const notes = [];
+    const next = {};
+    if (patch.name != null) {
+      const name = cleanName(patch.name);
+      if (name !== g.name) { next.name = name; notes.push(`Renamed to ${name}.`); }
+    }
+    if (patch.members != null) {
+      const before = new Set(this.members(g).map((b) => b.id));
+      const after = cleanMembers(patch.members);
+      const added = after.filter((x) => !before.has(x)).map((x) => store.bot(x).name);
+      const removed = [...before].filter((x) => !after.includes(x)).map((x) => store.bot(x)?.name).filter(Boolean);
+      // Picking members by hand turns "everyone" off, so later hires don't join on their own.
+      Object.assign(next, { members: after, everyone: false });
+      if (added.length) notes.push(`Added ${added.join(', ')}.`);
+      if (removed.length) notes.push(`Removed ${removed.join(', ')}.`);
+    }
+    const out = store.updateGroup(id, next);
+    this.emit('event', { type: 'group', group: out });
+    if (notes.length) this.say(id, { role: 'system', text: notes.join(' ') });
+    return out;
+  }
+  deleteGroup(id) {
+    if (!store.group(id)) throw new Error('No such group');
+    store.removeGroup(id);
+    this.emit('event', { type: 'group_removed', groupId: id });
   }
 
   replyToHandoffs(bot, sources, said) {

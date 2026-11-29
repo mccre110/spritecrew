@@ -13,8 +13,11 @@ const save = (f, v) => { writeFileSync(f + '.tmp', JSON.stringify(v, null, 2)); 
 
 let crew = load(crewFile, { bots: [] });
 const msgCache = new Map();
-// The crew room: one shared thread with every bot. Its messages live beside the bots' threads.
+// Group chats live beside the bots' threads. The crew room is the first one: everyone is in it,
+// and new hires join it. Group ids start with "_" so they can never clash with a bot id.
 export const ROOM = '_room';
+if (!Array.isArray(crew.groups)) crew.groups = [{ id: ROOM, name: 'Crew room', everyone: true, members: [], created: new Date().toISOString() }];
+crew.prefs ||= {};
 
 export const store = {
   bots: () => crew.bots,
@@ -27,12 +30,30 @@ export const store = {
   },
   removeBot(id) {
     crew.bots = crew.bots.filter((b) => b.id !== id);
+    for (const g of crew.groups) g.members = (g.members || []).filter((m) => m !== id);
     save(crewFile, crew);
     msgCache.delete(id);
     rmSync(join(DATA_DIR, 'messages', id + '.json'), { force: true });
   },
+  groups: () => crew.groups,
+  group: (id) => crew.groups.find((g) => g.id === id),
+  addGroup(g) { crew.groups.push(g); save(crewFile, crew); return g; },
+  updateGroup(id, patch) {
+    const g = this.group(id);
+    if (g) { Object.assign(g, patch); save(crewFile, crew); }
+    return g;
+  },
+  removeGroup(id) {
+    crew.groups = crew.groups.filter((g) => g.id !== id);
+    save(crewFile, crew);
+    msgCache.delete(id);
+    rmSync(join(DATA_DIR, 'messages', id + '.json'), { force: true });
+  },
+  // Small human preferences the bots should know, like the time zone.
+  prefs: () => crew.prefs,
+  setPref(k, v) { if (crew.prefs[k] !== v) { crew.prefs[k] = v; save(crewFile, crew); } },
   messages(id) {
-    if (id !== ROOM && !this.bot(id)) return [];
+    if (!this.group(id) && !this.bot(id)) return [];
     if (!msgCache.has(id)) msgCache.set(id, load(join(DATA_DIR, 'messages', id + '.json'), []));
     return msgCache.get(id);
   },
