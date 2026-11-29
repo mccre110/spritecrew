@@ -85,6 +85,10 @@ A bot can hand work to another bot: `sbot handoff <teammate-id> "message" --why 
 
 Bots are told to serve anything with a web UI on `$PORT` (8080 on a Sprite) in the background. The **Preview** tab checks whether something is listening and shows it live in a frame, with Reload and Open. On Sprites it uses the bot Sprite's own URL, which stays private (signed-in Sprites users only) until you flip **Public link**, after a confirm. That change is noted in the bot's thread. Local mode gives each bot its own localhost port; Docker publishes 8080 on a random localhost port.
 
+### Always-allow rules
+
+On any approval card, **Always allow…** turns your yes into a rule for that bot: same provider, method and path (with `*` for one path part, or a trailing `**`), optionally pinned to body fields such as `channel=#standup`. Where-it-goes fields are pinned by default; what-it-says fields are not. Matching requests then run without a card, marked "Allowed by your rule". Anything already waiting that the rule covers is approved at once. Rules are per bot, made only by you (a bot can't create or widen one), refuse wildcard-only paths, and are listed with usage counts in the **Rules** tab, where you can remove them.
+
 ## Security model
 
 - Bots hold no GitHub/Slack credentials. In real mode, `npm run setup -- --lock` restricts the Connectors to the desk Sprite, so a bot Sprite can't call the gateway even if it tries.
@@ -105,4 +109,3 @@ cd desktop && npm i && xvfb-run -a node smoke.test.mjs  # Electron smoke test (d
 ## Next steps (not built yet)
 
 - **Phone access.** Slack as a second chat surface: message a bot from anywhere.
-- **Finer approvals.** Per-bot allow rules ("Herald may always post to #standup").

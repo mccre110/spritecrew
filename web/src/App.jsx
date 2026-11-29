@@ -5,6 +5,7 @@ import { Routines } from './Routines.jsx';
 import { Memory } from './Memory.jsx';
 import { Room } from './Room.jsx';
 import { Preview } from './Preview.jsx';
+import { Rules, AllowForm } from './Rules.jsx';
 
 const Terminal = lazy(() => import('./Terminal.jsx'));
 
@@ -460,6 +461,9 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onDeleted, onSett
           <button role="tab" aria-selected={tab === 'routines'} className={tab === 'routines' ? 'on' : ''} onClick={() => setTab('routines')}>
             Routines{bot.routines?.some((r) => r.enabled) ? ` · ${bot.routines.filter((r) => r.enabled).length}` : ''}
           </button>
+          <button role="tab" aria-selected={tab === 'rules'} className={tab === 'rules' ? 'on' : ''} onClick={() => setTab('rules')}>
+            Rules{bot.rules?.length ? ` · ${bot.rules.length}` : ''}
+          </button>
           <button role="tab" aria-selected={tab === 'preview'} className={tab === 'preview' ? 'on' : ''} disabled={!ready} onClick={() => setTab('preview')}>Preview</button>
           <button role="tab" aria-selected={tab === 'memory'} className={tab === 'memory' ? 'on' : ''} disabled={!ready} onClick={() => setTab('memory')}>Memory</button>
           <button role="tab" aria-selected={tab === 'terminal'} className={tab === 'terminal' ? 'on' : ''} disabled={!ready} onClick={() => { setTab('terminal'); setTermOpened(true); }}>Terminal</button>
@@ -480,6 +484,7 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onDeleted, onSett
       {tab === 'routines' && <Routines bot={bot} onRan={() => setTab('chat')} />}
       {tab === 'memory' && <Memory bot={bot} />}
       {tab === 'preview' && <Preview bot={bot} active />}
+      {tab === 'rules' && <Rules bot={bot} />}
       <div className="chat-pane" hidden={tab !== 'chat'}>
       <div className="messages" role="log" aria-live="polite" aria-label={`Conversation with ${bot.name}`}>
         <div className="column">
@@ -561,7 +566,8 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState('');
-  useEffect(() => { if (m.state !== 'pending') setOpen(false); }, [m.state]);
+  const [allowing, setAllowing] = useState(false);
+  useEffect(() => { if (m.state !== 'pending') { setOpen(false); setAllowing(false); } }, [m.state]);
   let body = r.body;
   try { body = body && JSON.stringify(JSON.parse(body), null, 2); } catch { /* keep raw */ }
   const decide = async (decision) => {
@@ -599,9 +605,12 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
       {pending && (handoffTo
         ? <div className="lock small">{target?.name || handoffTo} gets this as a message and works on it in its own thread. Its reply comes back to {bot.name}.</div>
         : <div className="lock small">🔒 Runs through your {providerName(r.provider)} Connector. {bot.name} never sees the token.</div>)}
-      {pending && (
+      {m.rule && m.state === 'approved' && <div className="rule-note small">⚡ Allowed by your rule: {m.rule.label}</div>}
+      {pending && allowing && <AllowForm bot={bot} m={m} onCancel={() => setAllowing(false)} />}
+      {pending && !allowing && (
         <div className="buttons">
           <button className="primary big" disabled={sending} onClick={() => decide('approve')}>Approve</button>
+          <button className="ghost" disabled={sending} onClick={() => setAllowing(true)}>Always allow…</button>
           <button className="ghost" disabled={sending} onClick={() => decide('deny')}>Deny</button>
           <input className="note" aria-label="Reason for denying (optional)" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Reason, if you deny (optional)" />
         </div>
