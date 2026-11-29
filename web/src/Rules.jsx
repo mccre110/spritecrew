@@ -130,6 +130,7 @@ export function AllowForm({ bot, m, onCancel }) {
       await api.decide(bot.id, m.id, 'approve').catch((x) => {
         if (x.message !== 'Nothing to decide') throw x;
       });
+      toast(`Approved, and ${bot.name} won't ask for this again.`);
     } catch (x) {
       setErr(x.message);
       setBusy(false);

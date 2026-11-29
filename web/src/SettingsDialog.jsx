@@ -255,10 +255,18 @@ function Registries() {
   const [loadErr, setLoadErr] = useState('');
   const input = useRef(null);
   useEffect(() => {
-    api
-      .registries()
-      .then(setList)
-      .catch((x) => setLoadErr(x.message));
+    const load = () =>
+      api
+        .registries()
+        .then((l) => {
+          setList(l);
+          setLoadErr('');
+        })
+        .catch((x) => setLoadErr(x.message));
+    load();
+    // Offline when this opened? Load again once the server answers.
+    window.addEventListener('crew:online', load);
+    return () => window.removeEventListener('crew:online', load);
   }, []);
   const add = async (e) => {
     e.preventDefault();
@@ -291,6 +299,7 @@ function Registries() {
       setList(await api.removeRegistry(u));
       window.dispatchEvent(new Event('crew:registries'));
       setErr('');
+      setLoadErr('');
       if (url.trim() === u) setUrl('');
       toast('Registry removed.');
       // Its row is gone; land on the field below.
@@ -360,10 +369,10 @@ function Registries() {
             aria-invalid={!!err || undefined}
             aria-describedby="registry-hint"
           />
-          <span id="registry-hint" className={err ? 'err small' : 'muted small'} role={err ? 'alert' : undefined}>
-            {err || 'A link to a JSON array of teammate templates.'}
-          </span>
         </label>
+        <span id="registry-hint" className={err ? 'err small' : 'muted small'} role={err ? 'alert' : undefined}>
+          {err || 'A link to a JSON list of teammate templates.'}
+        </span>
         <div className="row">
           <button className="primary" type="submit" disabled={busy || !url.trim()}>
             {busy ? 'Checking…' : 'Add'}

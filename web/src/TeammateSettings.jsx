@@ -310,11 +310,19 @@ function Profile({ bot, onDeleted, onDirty }) {
             ref={nameRef}
             value={name}
             maxLength={40}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (nameErr) setErr('');
+            }}
             aria-invalid={nameErr || undefined}
             aria-describedby={nameErr ? 'profile-err' : undefined}
           />
         </label>
+        {nameErr && (
+          <div className="err" role="alert" id="profile-err">
+            {err}
+          </div>
+        )}
         <fieldset className="color-field">
           <legend>Color</legend>
           <div className="row">
@@ -333,7 +341,7 @@ function Profile({ bot, onDeleted, onDirty }) {
         <span className="muted small field-hint" id="role-hint">
           What {bot.name} owns and how it should work. Changes apply from the next message.
         </span>
-        {err && (
+        {err && !nameErr && (
           <div className="err" role="alert" id="profile-err">
             {err}
           </div>

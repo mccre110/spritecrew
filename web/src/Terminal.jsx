@@ -4,10 +4,16 @@ import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { api } from './api.js';
 
-// When the last click or tap was, so the terminal grabs focus after a click on its tab but not after arrow keys.
-let lastPointer = 0;
-if (typeof window !== 'undefined') window.addEventListener('pointerdown', () => (lastPointer = Date.now()), true);
-const pointedRecently = () => Date.now() - lastPointer < 3000;
+// The terminal takes focus only when the person clicked its tab and focus is still there (or nowhere),
+// so arrowing across the tabs never drops them into the shell, and a slow connection still focuses after a click.
+let lastPointer = null;
+if (typeof window !== 'undefined') window.addEventListener('pointerdown', (e) => (lastPointer = e.target), true);
+const clickedTab = () => {
+  const tab = lastPointer?.closest?.('[role="tab"]');
+  if (!tab || !tab.id.endsWith('-tab-terminal')) return false;
+  const a = document.activeElement;
+  return a === tab || !a || a === document.body;
+};
 
 // A real shell on the bot's machine. Stays connected while you flip between Chat and Terminal.
 export default function Terminal({ bot, config, active, onLeave }) {
@@ -58,7 +64,7 @@ export default function Terminal({ bot, config, active, onLeave }) {
     ws.onopen = () => {
       setState('open');
       // Only take focus if the person clicked their way here; arrowing across the tabs shouldn't drop them into the shell.
-      if (pointedRecently()) term.focus();
+      if (clickedTab()) term.focus();
     };
     ws.onmessage = (e) => term.write(typeof e.data === 'string' ? e.data : new Uint8Array(e.data));
     ws.onclose = (e) => {
@@ -89,7 +95,7 @@ export default function Terminal({ bot, config, active, onLeave }) {
   useEffect(() => {
     if (active && ctl.current) {
       ctl.current.resize();
-      if (pointedRecently()) ctl.current.term.focus();
+      if (clickedTab()) ctl.current.term.focus();
     }
   }, [active]);
 
