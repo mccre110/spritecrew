@@ -410,7 +410,7 @@ test('crew room: @mention autocomplete, only mentioned bots answer, replies link
   await hire(page, b);
   await page.getByRole('button', { name: 'Crew room' }).click();
   await expect(page.getByRole('heading', { name: '# Crew room' })).toBeVisible();
-  const box = page.getByRole('textbox', { name: 'Message Crew room' });
+  const box = page.getByRole('combobox', { name: 'Message Crew room' });
   await box.fill(`@${a.slice(0, 5).toLowerCase()}`);
   const menu = page.getByRole('listbox', { name: 'Mention a teammate' });
   await expect(menu.getByRole('option')).toHaveCount(1);
@@ -497,7 +497,7 @@ test('groups: create one with chosen members, only they answer, rename and delet
   await dlg.getByRole('button', { name: 'Create group' }).click();
   await expect(page.getByRole('heading', { name: '# Ops' })).toBeVisible();
   // One member: no @mention needed.
-  const box = page.getByRole('textbox', { name: 'Message Ops' });
+  const box = page.getByRole('combobox', { name: 'Message Ops' });
   await box.fill('morning');
   await box.press('Enter');
   const log = page.getByRole('log', { name: 'Ops' });
@@ -690,7 +690,7 @@ test('a group message with no @mention asks for one instead of going nowhere', a
   await hire(page, uniq('Ann'));
   await hire(page, uniq('Bea'));
   await page.getByRole('button', { name: /^Crew room/ }).click();
-  const box = page.getByRole('textbox', { name: 'Message Crew room' });
+  const box = page.getByRole('combobox', { name: 'Message Crew room' });
   await box.fill('anyone there?');
   await box.press('Enter');
   await expect(page.getByRole('alert')).toContainText('Add an @mention so someone answers');
@@ -737,7 +737,7 @@ test('a group says when a mentioned teammate is waiting for your OK', async ({ p
   const name = uniq('Gwen');
   await hire(page, name);
   await page.getByRole('button', { name: /^Crew room/ }).click();
-  await page.getByRole('textbox', { name: 'Message Crew room' }).fill(`@${name} file an issue on octocat/hello-world`);
+  await page.getByRole('combobox', { name: 'Message Crew room' }).fill(`@${name} file an issue on octocat/hello-world`);
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Send' }).click();
   const row = page.locator('.waiting-row', { hasText: `${name} needs your OK` });
@@ -931,10 +931,12 @@ test('single-key shortcuts can be turned off in Settings', async ({ page }) => {
   await page.evaluate(() => localStorage.removeItem('crewSingleKeys'));
 });
 
-test('Enter in the deny reason denies', async ({ page }) => {
+test('Enter in the deny reason denies, but only once a reason is typed', async ({ page }) => {
   await hire(page, uniq('Herald'));
   await send(page, 'post to slack');
   const card = page.locator('.approval.pending');
+  await card.getByRole('textbox', { name: /Reason if you deny/ }).press('Enter');
+  await expect(card).toBeVisible();
   await card.getByRole('textbox', { name: /Reason if you deny/ }).fill('not now');
   await card.getByRole('textbox', { name: /Reason if you deny/ }).press('Enter');
   await expect(page.locator('.approval.denied')).toContainText('You denied this: not now');
@@ -948,7 +950,7 @@ test('Esc closes the @mention list without picking', async ({ page }) => {
     .getByRole('button', { name: /^Crew room/ })
     .first()
     .click();
-  const box = page.getByRole('textbox', { name: 'Message Crew room' });
+  const box = page.getByRole('combobox', { name: 'Message Crew room' });
   await box.fill(`@${a.slice(0, 3).toLowerCase()}`);
   const menu = page.getByRole('listbox', { name: 'Mention a teammate' });
   await expect(menu).toBeVisible();
@@ -991,4 +993,17 @@ test('reconnecting with a dialog open throws nothing, and toasts go to the dialo
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   expect(errors).toEqual([]);
+});
+
+test('a profile name error sits under Name and clears as you type', async ({ page }) => {
+  const name = uniq('Herald');
+  await hire(page, name);
+  const d = await mate(page, name, 'Profile');
+  const field = d.getByLabel('Name', { exact: true });
+  await field.fill('');
+  await d.getByRole('button', { name: 'Save changes' }).click();
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await expect(field).toHaveAccessibleDescription('Give your teammate a name.');
+  await field.fill('X');
+  await expect(d.getByText('Give your teammate a name.')).toHaveCount(0);
 });

@@ -115,7 +115,7 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
         </div>
       </header>
       <div className="chat-pane">
-        <div className="messages" role="log" aria-live="polite" aria-label={group.name}>
+        <div className="messages" role="log" aria-live="polite" aria-label={group.name} tabIndex={0}>
           <div className="column">
             {bots.length === 0 && (
               <div className="empty stack">
@@ -219,6 +219,8 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
           <textarea
             ref={input}
             aria-label={`Message ${group.name}`}
+            role="combobox"
+            aria-expanded={options.length > 0}
             aria-autocomplete="list"
             aria-controls={options.length ? 'mention-list' : undefined}
             aria-activedescendant={options.length ? `mention-${pick}` : undefined}

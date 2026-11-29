@@ -98,7 +98,7 @@ export function Toasts() {
   }, []);
   useEffect(() => {
     if (!host) return;
-    const gone = () => setHost(null);
+    const gone = () => setHost(topModal());
     host.addEventListener('close', gone);
     return () => host.removeEventListener('close', gone);
   }, [host]);

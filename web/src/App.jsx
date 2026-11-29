@@ -928,7 +928,11 @@ function Connectors({ config }) {
       {open && (
         <div className="conn-menu" role="dialog" aria-label="Connectors">
           <div className="label">Connected</div>
-          {config.connectors?.error && <div className="err">{config.connectors.error}</div>}
+          {config.connectors?.error && (
+            <div className="err" role="alert">
+              {config.connectors.error}
+            </div>
+          )}
           <ul>
             {list.map((c) => {
               const isUnlocked = config.unlocked?.includes(c.provider);
@@ -950,7 +954,11 @@ function Connectors({ config }) {
             })}
           </ul>
           {!list.length && !config.connectors?.error && <div className="muted small">None yet.</div>}
-          {err && <div className="err">{err}</div>}
+          {err && (
+            <div className="err" role="alert">
+              {err}
+            </div>
+          )}
           {config.mode === 'sprites' && list.length > 0 && (
             <a className="small" href="https://sprites.dev/account" target="_blank" rel="noreferrer">
               Remove or revoke one in the Sprites dashboard ↗
@@ -1511,7 +1519,7 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMat
         </div>
       )}
       <div className="chat-pane" hidden={tab !== 'chat'} role="tabpanel" id={panelId('view', 'chat')} aria-labelledby={tabId('view', 'chat')}>
-        <div className="messages" role="log" aria-live="polite" aria-label={`Conversation with ${bot.name}`}>
+        <div className="messages" role="log" aria-live="polite" aria-label={`Conversation with ${bot.name}`} tabIndex={0}>
           <div className="column">
             {withDays(groupSteps(visible)).map((g) =>
               g.day ? (
@@ -1858,7 +1866,8 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
               value={note}
               onChange={(e) => setNote(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.nativeEvent.isComposing && !sending) {
+                // Only with a reason typed, so a stray Enter after tabbing in can't deny by accident.
+                if (e.key === 'Enter' && note.trim() && !e.nativeEvent.isComposing && !sending) {
                   e.preventDefault();
                   decide('deny');
                 }

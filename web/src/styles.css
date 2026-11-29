@@ -2717,6 +2717,7 @@ label.setting-row.single-keys {
 @media (min-width: 761px) and (min-height: 501px), (min-width: 1001px) {
   .app > .toasts {
     left: calc(var(--side, 280px) + (100vw - var(--side, 280px)) / 2);
+    max-width: calc(100vw - var(--side, 280px) - 32px);
   }
 }
 /* Leave bar: message on its own line, buttons together below it. */
@@ -2739,8 +2740,8 @@ label.setting-row.single-keys {
   .tabs button[aria-pressed='true']:not([role='tab']),
   .seg button.on,
   .swatch.on {
-    outline: 2px solid Highlight;
-    outline-offset: -2px;
+    /* A border, not an outline, so the focus outline can show on top of it. */
+    border: 2px solid Highlight;
   }
   :is(.botrow, .side-btn, .group-btn, .settings-nav button, .tabs button, .seg button, .swatch):focus-visible {
     outline: 3px solid CanvasText;
@@ -2749,10 +2750,22 @@ label.setting-row.single-keys {
   .swatch {
     forced-color-adjust: none;
   }
-  .swatch.on {
-    outline-offset: 2px;
-  }
   .resizer:focus-visible {
     outline: 2px solid Highlight;
+  }
+}
+
+/* The conversation log takes focus so it can be scrolled by keyboard in every browser; its ring sits inside. */
+.messages:focus-visible {
+  outline-offset: -2px;
+}
+/* Typing in the terminal: frame the pane so focus is easy to see. */
+.terminal:focus-within .term-host {
+  outline: 2px solid var(--accent2);
+  outline-offset: -2px;
+}
+@media (forced-colors: active) {
+  .terminal:focus-within .term-host {
+    outline-color: Highlight;
   }
 }
