@@ -140,8 +140,14 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
             data-autofocus
             onClick={() => {
               setLeaving(false);
-              // Back to where you were typing.
-              setTimeout(() => (lastField.current?.isConnected ? lastField.current : tab.current)?.focus(), 0);
+              // Back to the section with the unsaved edits, and to where you were typing in it.
+              const go = unsaved.includes(section) ? section : unsaved[0];
+              if (go && go !== section) onSection(go);
+              setTimeout(() => {
+                const panel = document.getElementById(panelId(base, go || section));
+                const f = lastField.current;
+                (f?.isConnected && panel?.contains(f) ? f : panel?.querySelector('input, textarea, select') || tab.current)?.focus();
+              }, 30);
             }}
             ref={keep}
           >
@@ -158,7 +164,18 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
         tabRef={tab}
         items={TEAMMATE_SECTIONS.map(([k, name]) => ({
           key: k,
-          label: `${name}${count[k] ? ` · ${count[k]}` : ''}`,
+          // A dot marks a section with unsaved edits.
+          label: (
+            <>
+              {`${name}${count[k] ? ` · ${count[k]}` : ''}`}
+              {dirtyBy[k] && (
+                <>
+                  <span aria-hidden> •</span>
+                  <span className="sr-only"> (unsaved)</span>
+                </>
+              )}
+            </>
+          ),
           disabled: k === 'memory' && !ready,
           title: k === 'memory' && !ready ? `Available once ${bot.name} is set up` : undefined,
         }))}

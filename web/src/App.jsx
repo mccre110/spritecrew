@@ -2043,8 +2043,9 @@ function Marketplace({ config, bots, onAdded, embedded, onRegistries }) {
               <div>
                 {embedded ? <h3>{t.name}</h3> : <h2 className="card-title">{t.name}</h2>}
                 <div className="muted small">
-                  {t.author ? `by ${t.author}` : ''}
-                  {t.source !== 'built-in' ? ` · ${t.source}` : ''}
+                  {/* Where it came from first: a registry's own author line could claim anything. */}
+                  {t.source !== 'built-in' ? `From ${t.source}` : t.author ? `by ${t.author}` : ''}
+                  {t.source !== 'built-in' && t.author ? ` · says it's by ${t.author}` : ''}
                 </div>
               </div>
             </div>
@@ -2181,8 +2182,10 @@ function Switcher({ bots, groups, pendingIn, onClose, onGo }) {
             <span className={`small ${x.waiting ? 'warn' : 'muted'}`}>{x.note}</span>
           </li>
         ))}
-        {!shown.length && <li className="muted small">Nothing matches “{q}”.</li>}
       </ul>
+      <p className="muted small switch-status" role="status">
+        {!shown.length ? `Nothing matches “${q}”.` : q.trim() ? `${shown.length} ${shown.length === 1 ? 'match' : 'matches'}` : ''}
+      </p>
     </dialog>
   );
 }
@@ -2214,7 +2217,7 @@ function Shortcuts({ onClose }) {
         </button>
       </form>
       <dl className="facts keys">
-        {SHORTCUTS.map(([k, what]) => (
+        {SHORTCUTS.filter(([k]) => singleKeysOn() || (k !== '/' && k !== '?')).map(([k, what]) => (
           <div key={k} className="key-row">
             <dt>
               <kbd>{k}</kbd>

@@ -22,9 +22,11 @@ export function normalizeRule(r = {}) {
   if (!path.startsWith('/') || !segs.length || segs.length > 20) throw new Error('Path must look like /repos/owner/name/issues');
   segs.forEach((s, i) => {
     if (s === '**' && i === segs.length - 1) return;
-    if (!SEG_RE.test(s) || s === '.' || s === '..') throw new Error(`Bad path segment "${s.slice(0, 40)}"`);
+    if (s === '**') throw new Error('** (match the rest) can only be the last part of the path.');
+    if (!SEG_RE.test(s) || s === '.' || s === '..')
+      throw new Error(`The path part "${s.slice(0, 40)}" can't be used. Use letters, numbers, - _ . ~ :, or * for a part that changes.`);
   });
-  if (!segs.some((s) => s !== '*' && s !== '**')) throw new Error('A rule needs at least one fixed path segment.');
+  if (!segs.some((s) => s !== '*' && s !== '**')) throw new Error('Keep at least one fixed part in the path, e.g. /repos/acme/*/issues, not just * parts.');
   if (provider === 'crew' && ['rules', '*', '**'].includes(segs[0])) throw new Error("A rule can't cover changes to rules: those always ask you.");
   const pins = {};
   for (const [k, v] of Object.entries(r.pins || {})) {

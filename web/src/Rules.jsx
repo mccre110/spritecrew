@@ -156,7 +156,7 @@ export function AllowForm({ bot, m, onCancel }) {
       }}
     >
       <label className="small">
-        Path <span className="muted">(* matches one part, e.g. /repos/acme/*/issues)</span>
+        Path <span className="muted">(* matches one part, ** at the end matches the rest, e.g. /repos/acme/*/issues)</span>
         <input
           ref={pathRef}
           value={path}

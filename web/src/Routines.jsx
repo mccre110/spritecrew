@@ -186,7 +186,7 @@ export function Routines({ bot, onRan, tz: crewTz, onDirty }) {
             ) : (
               <label>
                 Time ({zone.replaceAll('_', ' ')})
-                <input aria-label="Time" type="time" value={form.time} onChange={set('time')} required />
+                <input type="time" value={form.time} onChange={set('time')} required />
               </label>
             )}
           </div>

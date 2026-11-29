@@ -1287,9 +1287,21 @@ button.link {
   justify-content: space-between;
   gap: 12px;
 }
-.mention-menu li.on,
 .mention-menu li:hover {
   background: var(--panel);
+}
+.mention-menu li.on {
+  background: var(--panel2);
+  outline: 1px solid var(--accent2);
+  outline-offset: -1px;
+}
+@media (forced-colors: active) {
+  .mention-menu li.on,
+  .switch-list li.on,
+  [role='tab'][aria-selected='true'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 /* Live preview */
@@ -1566,7 +1578,8 @@ table.activity .linkish {
   flex-direction: column;
   gap: 16px;
   margin: 0 -6px;
-  padding: 0 8px;
+  /* Room above the first item so its focus ring isn't clipped by the scroll box. */
+  padding: 4px 8px 0;
 }
 .side-section {
   display: flex;
@@ -2687,4 +2700,29 @@ dialog .toasts {
     min-width: 0;
     max-width: 100%;
   }
+}
+
+/* The single-key shortcuts row lines up with the other settings rows: text left, switch right. */
+label.setting-row.single-keys {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+}
+
+/* On wide screens, page toasts centre on the main pane, not over the sidebar edge. */
+@media (min-width: 761px) and (min-height: 501px), (min-width: 1001px) {
+  .app > .toasts {
+    left: calc(var(--side, 280px) + (100vw - var(--side, 280px)) / 2);
+  }
+}
+/* Leave bar: message on its own line, buttons together below it. */
+.leave-bar > span {
+  flex: 1 1 100%;
+}
+.switch-status {
+  margin: 6px 4px 0;
+}
+.switch-status:empty {
+  display: none;
 }
