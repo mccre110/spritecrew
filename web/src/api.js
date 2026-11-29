@@ -81,11 +81,21 @@ export const api = {
   stop: (id) => post(`/api/bots/${id}/stop`),
   decide: (id, mid, decision, note) => post(`/api/bots/${id}/approvals/${mid}`, { decision, note }),
   // onOpen fires on every (re)connect so the app can resync anything it missed.
+  // A crew:reconnect event (the offline bar's Retry now) drops the stream and opens a fresh one right away.
   events(onEvent, onOpen, onDown) {
-    const es = new EventSource(`/api/events?token=${encodeURIComponent(token())}`);
-    es.onmessage = (e) => onEvent(JSON.parse(e.data));
-    es.onopen = () => onOpen?.();
-    es.onerror = () => onDown?.();
-    return () => es.close();
+    let es;
+    const open = () => {
+      es?.close();
+      es = new EventSource(`/api/events?token=${encodeURIComponent(token())}`);
+      es.onmessage = (e) => onEvent(JSON.parse(e.data));
+      es.onopen = () => onOpen?.();
+      es.onerror = () => onDown?.();
+    };
+    open();
+    window.addEventListener('crew:reconnect', open);
+    return () => {
+      window.removeEventListener('crew:reconnect', open);
+      es.close();
+    };
   },
 };

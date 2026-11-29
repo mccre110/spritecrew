@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@fly/sprites": "^0.2.5",
+    "compression": "^1.8.2",
     "express": "^5.1.0",
     "ws": "^8.23.1"
   }

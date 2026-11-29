@@ -4,8 +4,8 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 
 ## Unreleased
 
-- Each release is tagged `vX.Y.Z` on GitHub with its changelog as the release notes, automatically once the release PR merges.
-- `npm run deploy` stops if a command on the Sprite fails to run at all, instead of carrying on without a build or with a bad crew token.
+- For developers: each release is tagged `vX.Y.Z` on GitHub with its changelog as the release notes, automatically once the release PR merges.
+- For developers: `npm run deploy` stops if a command on the Sprite fails to run at all, instead of carrying on without a build or with a bad crew token.
 
 ## 0.2.0 - 2026-11-29
 
@@ -22,8 +22,8 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 - Always allow creates the rule before approving, so a refused rule never leaves a request half done.
 - Sidebar previews show direct messages only; group replies no longer take them over.
 - Version number in Settings › About with the changelog, and a Reload prompt when the server is updated under an open tab.
-- `npm run deploy` only deploys a clean checkout of `main` that matches GitHub, and records the commit it deployed.
-- `npm run release -- patch|minor|major` bumps the version and dates the changelog.
+- For developers: `npm run deploy` only deploys a clean checkout of `main` that matches GitHub, and records the commit it deployed.
+- For developers: `npm run release -- patch|minor|major` bumps the version and dates the changelog.
 
 ## 0.1.0 - 2026-11-28
 

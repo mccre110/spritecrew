@@ -1,4 +1,5 @@
 import express from 'express';
+import compression from 'compression';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -26,11 +27,15 @@ await backend.init();
 // Bots left mid-turn by a restart go back to idle.
 for (const b of store.bots()) {
   if (['working', 'waiting', 'provisioning'].includes(b.status)) store.updateBot(b.id, { status: b.spriteName ? 'idle' : 'error' });
-  for (const m of store.messages(b.id)) if (m.role === 'approval' && m.state === 'pending') store.updateMessage(b.id, m.id, { state: 'expired' });
+  for (const m of store.messages(b.id))
+    if (m.role === 'approval' && m.state === 'pending')
+      store.updateMessage(b.id, m.id, { state: 'expired', note: 'Spritecrew restarted before you answered. Ask again if you still want it done.' });
 }
 
 const app = express();
 app.disable('x-powered-by');
+// Gzip everything except the event stream, which has to reach the browser as each event happens.
+app.use(compression({ filter: (req, res) => req.path !== '/api/events' && compression.filter(req, res) }));
 app.use(express.json({ limit: '256kb' }));
 
 // Every /api call needs the crew token: in X-Crew-Token (or a Bearer header), or ?token= for EventSource.
@@ -340,7 +345,12 @@ app.get('/api/events', (req, res) => {
 
 const web = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'dist');
 if (existsSync(web)) {
-  app.use(express.static(web));
+  // Vite names built assets by their content hash, so the browser can keep them forever; index.html is always revalidated.
+  app.use(
+    express.static(web, {
+      setHeaders: (res, path) => res.setHeader('Cache-Control', /[\\/]assets[\\/]/.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache'),
+    }),
+  );
   app.get(/^(?!\/api).*/, (_req, res) => res.sendFile(join(web, 'index.html')));
 }
 

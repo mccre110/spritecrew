@@ -1,4 +1,4 @@
-import { PALETTE } from './colors.js';
+import { PALETTE, COLOR_NAMES } from './colors.js';
 
 // Palette swatches plus a custom color and a random pick.
 export function Swatches({ value, onChange }) {
@@ -11,7 +11,8 @@ export function Swatches({ value, onChange }) {
             key={c}
             className={`swatch ${value === c ? 'on' : ''}`}
             style={{ background: c }}
-            aria-label={c}
+            aria-label={COLOR_NAMES[c] || c}
+            title={COLOR_NAMES[c] || c}
             aria-pressed={value === c}
             onClick={() => onChange(c)}
           />
@@ -19,7 +20,7 @@ export function Swatches({ value, onChange }) {
       </div>
       <div className="row small">
         <label className="custom-color">
-          Custom <input type="color" value={value} onChange={(e) => onChange(e.target.value)} />
+          <input type="color" value={value} onChange={(e) => onChange(e.target.value)} /> Custom
         </label>
         <button type="button" className="ghost small" onClick={() => onChange(PALETTE[Math.floor(Math.random() * PALETTE.length)])}>
           Random

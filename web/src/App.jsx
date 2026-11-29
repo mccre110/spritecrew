@@ -10,6 +10,9 @@ import { PickList } from './ConnectorPicks.jsx';
 import { Swatches } from './Swatches.jsx';
 import { SettingsDialog, versionLabel } from './SettingsDialog.jsx';
 import { TeammateSettings } from './TeammateSettings.jsx';
+import { Tabs, panelId, tabId } from './Tabs.jsx';
+import { ConfirmButton, Toasts, toast } from './Confirm.jsx';
+import { setCrewTz, clock, dayLong, when as fullWhen } from './time.js';
 
 const Terminal = lazy(() => import('./Terminal.jsx'));
 
@@ -41,21 +44,45 @@ function notifyApproval(botId, m) {
     n.close();
   };
 }
-const askForNotifications = () => {
-  if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
-};
+
+// Where you are lives in the URL hash, so reload, Back and links all work:
+// #/t/ada[/preview|/terminal], #/g/<group>, #/new, #/market, plus ?settings=<section> or ?mate=<section> for the overlays.
+const TABS = ['chat', 'preview', 'terminal'];
+function parseHash(h = location.hash) {
+  const [path, q = ''] = h.replace(/^#\/?/, '').split('?');
+  const p = path.split('/').filter(Boolean).map(decodeURIComponent);
+  const qs = new URLSearchParams(q);
+  const r = { view: 'thread', id: null, tab: 'chat', settings: qs.get('settings'), mate: qs.get('mate') };
+  if (p[0] === 't') {
+    r.id = p[1] || null;
+    r.tab = TABS.includes(p[2]) ? p[2] : 'chat';
+  } else if (p[0] === 'g') {
+    r.view = 'group';
+    r.id = p[1] || ROOM;
+  } else if (p[0] === 'new' || p[0] === 'market') r.view = p[0];
+  return r;
+}
+function formatRoute(r) {
+  let path = '';
+  if (r.view === 'group') path = `g/${encodeURIComponent(r.id || ROOM)}`;
+  else if (r.view === 'new' || r.view === 'market') path = r.view;
+  else if (r.id) path = `t/${encodeURIComponent(r.id)}${r.tab && r.tab !== 'chat' ? `/${r.tab}` : ''}`;
+  const qs = new URLSearchParams();
+  if (r.settings) qs.set('settings', r.settings);
+  if (r.mate && r.view === 'thread') qs.set('mate', r.mate);
+  const q = qs.toString();
+  return `#/${path}${q ? `?${q}` : ''}`;
+}
 
 export default function App() {
   const [config, setConfig] = useState(null);
   const [bots, setBots] = useState(null);
-  const [active, setActive] = useState(null);
   const [threads, setThreads] = useState({});
-  const [view, setView] = useState('thread'); // thread | group | new | market
-  const [settings, setSettings] = useState(null); // null | a section of the Settings modal
-  const [mate, setMate] = useState(null); // null | a section of the active teammate's settings drawer
-  const [prefs, setPrefs] = useState(null);
+  const [route, setRoute] = useState(() => parseHash());
+  const [prefs, setPrefsState] = useState(null);
   const [groups, setGroups] = useState([]);
-  const [activeGroup, setActiveGroup] = useState(ROOM);
+  const [switcher, setSwitcher] = useState(false);
+  const [help, setHelp] = useState(false);
   const [editingGroup, setEditingGroup] = useState(null); // null | 'new' | group id
   const [sideW, setSideW] = useState(() => {
     try {
@@ -70,6 +97,44 @@ export default function App() {
   const loaded = useRef(new Set());
   const build = useRef(null); // the server build this tab loaded; a different one after a reconnect means a deploy
   const [updated, setUpdated] = useState(false);
+
+  const setPrefs = useCallback((p) => {
+    setCrewTz(p?.tz);
+    setPrefsState(p);
+  }, []);
+  // Navigation: a new place is a new history entry; a tab or an overlay's section replaces the current one.
+  const routeRef = useRef(route);
+  routeRef.current = route;
+  const nav = useCallback((patch, { replace = false } = {}) => {
+    const next = { ...routeRef.current, ...patch };
+    const url = formatRoute(next);
+    const parsed = parseHash(url);
+    routeRef.current = parsed;
+    if (url !== location.hash) {
+      const overlay = !!(next.settings || next.mate);
+      if (replace) history.replaceState({ overlay: overlay && !!history.state?.overlay }, '', url);
+      else history.pushState({ overlay: !!(patch.settings || patch.mate) }, '', url);
+    }
+    setRoute(parsed);
+  }, []);
+  // Closing an overlay goes back if opening it made a history entry, so Back and ✕ agree.
+  const closeOverlay = useCallback(
+    (key) => {
+      if (!routeRef.current[key]) return;
+      if (history.state?.overlay) history.back();
+      else nav({ [key]: null }, { replace: true });
+    },
+    [nav],
+  );
+  useEffect(() => {
+    const on = () => setRoute(parseHash());
+    window.addEventListener('popstate', on);
+    window.addEventListener('hashchange', on);
+    return () => {
+      window.removeEventListener('popstate', on);
+      window.removeEventListener('hashchange', on);
+    };
+  }, []);
 
   const loadThread = useCallback(
     (id) =>
@@ -93,12 +158,11 @@ export default function App() {
       else if (build.current !== b) setUpdated(true);
       setBots(list);
       setGroups(gs);
-      setActive((a) => (a && list.some((b) => b.id === a) ? a : list[0]?.id || null));
       await Promise.all([...loaded.current].filter((id) => gs.some((g) => g.id === id) || list.some((b) => b.id === id)).map(loadThread));
     } catch (e) {
       if (e.status === 401) setAuthError(true);
     }
-  }, [loadThread]);
+  }, [loadThread, setPrefs]);
 
   useEffect(() => {
     resync();
@@ -143,12 +207,22 @@ export default function App() {
     [resync],
   );
 
+  // The teammate on screen: the one in the URL, else the first. A stale link (deleted teammate) is fixed in place.
+  const known = (bots || []).some((b) => b.id === route.id);
+  const active = route.view === 'thread' ? (known ? route.id : bots?.[0]?.id || null) : null;
+  const activeGroup = route.view === 'group' ? route.id : null;
+  const view = route.view;
+  useEffect(() => {
+    if (!bots) return;
+    if (route.view === 'thread' && route.id !== active) nav({ id: active, tab: 'chat', mate: null }, { replace: true });
+    if (route.view === 'group' && groups.length && !groups.some((g) => g.id === route.id)) nav({ view: 'group', id: ROOM }, { replace: true });
+  }, [bots, groups, route, active, nav]);
   useEffect(() => {
     if (active && !loaded.current.has(active)) loadThread(active);
   }, [active, loadThread]);
   useEffect(() => {
-    if (view === 'group' && activeGroup && !loaded.current.has(activeGroup)) loadThread(activeGroup);
-  }, [view, activeGroup, loadThread]);
+    if (activeGroup && !loaded.current.has(activeGroup)) loadThread(activeGroup);
+  }, [activeGroup, loadThread]);
   useEffect(() => {
     try {
       localStorage.setItem('sideWidth', String(sideW));
@@ -161,17 +235,71 @@ export default function App() {
     for (const b of bots || []) if (!loaded.current.has(b.id)) loadThread(b.id);
   }, [bots, loadThread]);
 
-  // Ctrl/Cmd+, opens Settings.
+  // Keyboard shortcuts (listed in the ? sheet): Ctrl/Cmd+K jumps anywhere, Ctrl/Cmd+, opens Settings,
+  // Alt+↑/↓ moves between teammates, Alt+A goes to the next approval, ? shows the list.
+  const jumpRef = useRef(null);
   useEffect(() => {
     const key = (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === ',') {
+      const mod = e.metaKey || e.ctrlKey;
+      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable || e.target.closest?.('.xterm');
+      if (mod && e.key === ',') {
         e.preventDefault();
-        setSettings((s) => s || 'general');
+        if (!routeRef.current.settings) nav({ settings: 'general', mate: null });
+      } else if (mod && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSwitcher(true);
+      } else if (e.altKey && !mod && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        e.preventDefault();
+        jumpRef.current?.(e.key === 'ArrowUp' ? -1 : 1);
+      } else if (e.altKey && !mod && e.code === 'KeyA') {
+        e.preventDefault();
+        jumpRef.current?.('approval');
+      } else if (e.key === '?' && !typing && !mod) {
+        e.preventDefault();
+        setHelp(true);
       }
     };
+    const show = () => setHelp(true);
     window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
+    window.addEventListener('crew:shortcuts', show);
+    return () => {
+      window.removeEventListener('keydown', key);
+      window.removeEventListener('crew:shortcuts', show);
+    };
+  }, [nav]);
+
+  // On a phone the sidebar is a drawer: while closed it's inert (out of the Tab order and the screen reader).
+  const [phone, setPhone] = useState(() => matchMedia('(max-width: 760px)').matches);
+  useEffect(() => {
+    const mq = matchMedia('(max-width: 760px)');
+    const on = () => setPhone(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
   }, []);
+  const hamburger = useRef(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (drawer) document.querySelector('.sidebar button')?.focus();
+    else if (wasOpen.current) hamburger.current?.focus();
+    wasOpen.current = drawer;
+  }, [drawer]);
+
+  // Waiting approvals show in the tab title, and each new one is announced once.
+  const waiting = Object.values(threads).reduce((n, list) => n + list.filter(isPending).length, 0);
+  const [announce, setAnnounce] = useState('');
+  const seen = useRef(null);
+  useEffect(() => {
+    const ids = new Set();
+    for (const [id, list] of Object.entries(threads)) for (const m of list) if (isPending(m)) ids.add(`${id}:${m.id}`);
+    if (seen.current) {
+      const fresh = [...ids].filter((k) => !seen.current.has(k));
+      if (fresh.length) {
+        const who = (bots || []).find((b) => b.id === fresh[0].split(':')[0])?.name || 'A teammate';
+        setAnnounce(`${who} needs your OK.`);
+      }
+    }
+    seen.current = ids;
+  }, [threads, bots]);
 
   // Escape closes the phone sidebar.
   useEffect(() => {
@@ -186,14 +314,34 @@ export default function App() {
   const bot = (bots || []).find((b) => b.id === active);
   const group = groups.find((g) => g.id === activeGroup);
   const go = (v, id) => {
-    setView(v);
-    if (id) (v === 'group' ? setActiveGroup : setActive)(id);
+    nav({ view: v, id: id || (v === 'thread' ? active || bots?.[0]?.id || null : v === 'group' ? activeGroup || ROOM : null), tab: 'chat', mate: null });
     setDrawer(false);
   };
   const afterDelete = (id) => {
     const rest = (bots || []).filter((b) => b.id !== id);
-    setActive(rest[0]?.id || null);
+    nav({ view: 'thread', id: rest[0]?.id || null, tab: 'chat', mate: null }, { replace: true });
   };
+  const pendingIn = (id) => (threads[id] || []).filter(isPending).length;
+  jumpRef.current = (dir) => {
+    const list = bots || [];
+    if (!list.length) return;
+    if (dir === 'approval') {
+      const i = list.findIndex((b) => b.id === active);
+      const order = [...list.slice(i + 1), ...list.slice(0, i + 1)];
+      const next = order.find((b) => pendingIn(b.id) > 0);
+      if (next) go('thread', next.id);
+      else toast('Nothing is waiting for your OK.');
+      return;
+    }
+    const i = view === 'thread' ? list.findIndex((b) => b.id === active) : dir > 0 ? -1 : 0;
+    go('thread', list[(i + dir + list.length) % list.length].id);
+  };
+  const setSettings = (sec) => (sec ? nav({ settings: sec, mate: null }, { replace: !!route.settings }) : closeOverlay('settings'));
+  const setMate = (sec) => (sec ? nav({ mate: sec, settings: null }, { replace: !!route.mate }) : closeOverlay('mate'));
+  const settings = route.settings;
+  const mate = route.mate;
+  const place = view === 'group' ? `# ${group?.name || ''}` : view === 'new' ? 'New teammate' : view === 'market' ? 'Marketplace' : bot?.name;
+  document.title = `${waiting ? `(${waiting}) ` : ''}${place ? `${place} · ` : ''}Spritecrew`;
 
   let main;
   if (view === 'group' && group)
@@ -205,6 +353,7 @@ export default function App() {
         messages={threads[group.id] || []}
         onOpenBot={(id) => go('thread', id)}
         onEdit={() => setEditingGroup(group.id)}
+        online={online}
       />
     );
   else if (view === 'market') main = <Marketplace config={config} bots={bots || []} onAdded={(b) => go('thread', b.id)} />;
@@ -222,18 +371,29 @@ export default function App() {
         onDeleted={afterDelete}
         onSettings={() => setSettings('keys')}
         onMate={setMate}
+        tab={route.tab}
+        onTab={(t) => nav({ tab: t }, { replace: true })}
+        online={online}
       />
     );
   else main = <div className="empty muted">Loading…</div>;
 
-  const pendingIn = (id) => (threads[id] || []).filter(isPending).length;
   return (
     <div className={`app ${drawer ? 'drawer-open' : ''}`} style={{ '--side': `${sideW}px` }}>
-      <button className="hamburger" aria-label="Open menu" aria-expanded={drawer} onClick={() => setDrawer(!drawer)}>
-        ☰
+      <button
+        ref={hamburger}
+        className="hamburger"
+        aria-label={waiting ? `Open menu, ${waiting} waiting for your OK` : 'Open menu'}
+        aria-expanded={drawer}
+        onClick={() => setDrawer(!drawer)}
+      >
+        ☰{waiting > 0 && !drawer && <span className="badge ham-badge">{waiting}</span>}
       </button>
       {drawer && <div className="scrim" onClick={() => setDrawer(false)} />}
-      <aside className="sidebar" aria-label="Your crew">
+      <div className="sr-only" role="status" aria-live="polite">
+        {announce}
+      </div>
+      <aside className="sidebar" aria-label="Your crew" inert={phone && !drawer ? true : undefined}>
         <div className="brand">
           <span className="logo" aria-hidden>
             ✦
@@ -241,11 +401,6 @@ export default function App() {
           Spritecrew
           {config && config.mode !== 'sprites' && <span className="mode">{{ docker: 'Docker', local: 'Local' }[config.mode]}</span>}
         </div>
-        {!online && (
-          <div className="offline" role="status">
-            Reconnecting to the server…
-          </div>
-        )}
         {updated && (
           <div className="updated" role="status">
             Spritecrew was updated.{' '}
@@ -330,7 +485,7 @@ export default function App() {
           <button
             className={`icon-btn menu-btn ${settings ? 'active' : ''}`}
             aria-label="Settings"
-            title={`Settings${config?.version ? ` · ${versionLabel(config)}` : ''}`}
+            title={`Settings (${MOD} ,)${config?.version ? ` · ${versionLabel(config)}` : ''}`}
             onClick={() => setSettings('general')}
           >
             ⚙
@@ -346,6 +501,7 @@ export default function App() {
           aria-valuemin={SIDE_MIN}
           aria-valuemax={SIDE_MAX}
           aria-valuenow={sideW}
+          title="Drag, or click to switch between narrow, normal and wide"
           onPointerDown={(e) => startResize(e, sideW, setSideW)}
           onDoubleClick={() => setSideW(280)}
           onKeyDown={(e) => {
@@ -356,7 +512,20 @@ export default function App() {
           }}
         />
       </aside>
-      <main className="main">{main}</main>
+      <main className="main">
+        {!online && (
+          <div className="offline-bar" role="status">
+            <span>Can't reach Spritecrew. Trying again…</span>
+            <button className="ghost small" onClick={() => window.dispatchEvent(new Event('crew:reconnect'))}>
+              Retry now
+            </button>
+          </div>
+        )}
+        {main}
+      </main>
+      <Toasts />
+      {switcher && <Switcher bots={bots || []} groups={groups} pendingIn={pendingIn} onClose={() => setSwitcher(false)} onGo={go} />}
+      {help && <Shortcuts onClose={() => setHelp(false)} />}
       {settings && (
         <SettingsDialog
           section={settings}
@@ -378,10 +547,7 @@ export default function App() {
           section={mate}
           onSection={setMate}
           onClose={() => setMate(null)}
-          onDeleted={(id) => {
-            setMate(null);
-            afterDelete(id);
-          }}
+          onDeleted={afterDelete}
         />
       )}
       {editingGroup && (
@@ -406,11 +572,18 @@ export default function App() {
 const SIDE_MIN = 220,
   SIDE_MAX = 480;
 const clampSide = (w) => Math.max(SIDE_MIN, Math.min(SIDE_MAX, Math.round(w)));
+// A click without a drag steps through three widths, so resizing never needs a drag.
+const STEPS = [240, 280, 360];
 function startResize(e, from, set) {
   e.preventDefault();
   const x0 = e.clientX;
-  const move = (ev) => set(clampSide(from + ev.clientX - x0));
+  let moved = false;
+  const move = (ev) => {
+    if (Math.abs(ev.clientX - x0) > 3) moved = true;
+    if (moved) set(clampSide(from + ev.clientX - x0));
+  };
   const up = () => {
+    if (!moved) set(STEPS.find((w) => w > from) || STEPS[0]);
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', up);
     document.body.classList.remove('resizing');
@@ -426,11 +599,14 @@ function usePopup() {
   const box = useRef(null);
   useEffect(() => {
     if (!open) return;
+    box.current?.querySelector('[role=menu] button, [role=dialog] button')?.focus();
     const away = (e) => {
       if (!box.current?.contains(e.target)) setOpen(false);
     };
     const esc = (e) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      box.current?.querySelector('[aria-haspopup]')?.focus();
     };
     document.addEventListener('mousedown', away);
     document.addEventListener('keydown', esc);
@@ -481,9 +657,10 @@ function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
   const [members, setMembers] = useState(() => new Set(group ? (group.everyone ? bots.map((b) => b.id) : group.members) : []));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const nameRef = useRef(null);
   useEffect(() => {
     dlg.current?.showModal();
+    nameRef.current?.focus();
   }, []);
   const toggle = (id) =>
     setMembers((m) => {
@@ -495,10 +672,15 @@ function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
   const save = async (e) => {
     e.preventDefault();
     if (busy) return;
+    const list = bots.map((b) => b.id).filter((id) => members.has(id));
+    if (!name.trim()) {
+      setErr('Give the group a name.');
+      return nameRef.current?.focus();
+    }
+    if (!list.length && bots.length) return setErr('Pick at least one teammate.');
     setBusy(true);
     setErr('');
     try {
-      const list = bots.map((b) => b.id).filter((id) => members.has(id));
       const unchanged = group?.everyone && list.length === bots.length;
       const g = group ? await api.updateGroup(group.id, { name, ...(unchanged ? {} : { members: list }) }) : await api.createGroup({ name, members: list });
       onSaved(g);
@@ -513,6 +695,7 @@ function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
     setErr('');
     try {
       await api.deleteGroup(group.id);
+      toast(`Deleted ${group.name}.`);
       onDeleted(group.id);
       dlg.current.close();
     } catch (x) {
@@ -525,11 +708,19 @@ function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
       <form method="dialog" className="modal-x">
         <button aria-label="Close">✕</button>
       </form>
-      <h2 id="group-title">{group ? `Edit ${group.name}` : 'New group'}</h2>
-      <form className="stack" onSubmit={save}>
+      <h2 id="group-title">{group ? `${group.name} settings` : 'New group'}</h2>
+      <form className="stack" onSubmit={save} noValidate>
         <label>
           Name
-          <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Launch team" autoFocus required />
+          <input
+            ref={nameRef}
+            value={name}
+            maxLength={40}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Launch team"
+            aria-invalid={err === 'Give the group a name.' || undefined}
+            aria-describedby={err ? 'group-err' : undefined}
+          />
         </label>
         <fieldset className="member-picks">
           <legend className="small muted">Members</legend>
@@ -546,12 +737,12 @@ function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
           {group?.everyone && <div className="muted small">Includes everyone, and new teammates join it. Unticking anyone turns that off.</div>}
         </fieldset>
         {err && (
-          <div className="err" role="alert">
+          <div className="err" role="alert" id="group-err">
             {err}
           </div>
         )}
         <div className="row">
-          <button className="primary" type="submit" disabled={busy || !name.trim()}>
+          <button className="primary" type="submit" disabled={busy}>
             {group ? 'Save' : 'Create group'}
           </button>
           {!group && (
@@ -559,21 +750,8 @@ function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
               Cancel
             </button>
           )}
-          {group && !group.everyone && !confirmDelete && (
-            <button type="button" className="ghost danger" disabled={busy} onClick={() => setConfirmDelete(true)}>
-              Delete group
-            </button>
-          )}
-          {group && confirmDelete && (
-            <>
-              <span className="small">Delete {group.name} and its messages?</span>
-              <button type="button" className="ghost danger" disabled={busy} onClick={del}>
-                Yes, delete
-              </button>
-              <button type="button" className="ghost" onClick={() => setConfirmDelete(false)}>
-                Keep
-              </button>
-            </>
+          {group && !group.everyone && (
+            <ConfirmButton label="Delete group" question={`Delete ${group.name} and its messages?`} yes="Yes, delete" disabled={busy} onConfirm={del} />
           )}
         </div>
       </form>
@@ -627,7 +805,9 @@ function Connectors({ config }) {
                       Lock to desk
                     </button>
                   ) : (
-                    <span className="muted small">locked</span>
+                    <span className="muted small" title="Only the approval desk can use it, so every write waits for your OK">
+                      desk only
+                    </span>
                   )}
                 </li>
               );
@@ -654,7 +834,15 @@ function Connectors({ config }) {
           {open ? '▾' : '▴'}
         </span>
       </button>
-      {adding && <AddConnector config={config} onClose={() => setAdding(false)} />}
+      {adding && (
+        <AddConnector
+          config={config}
+          onClose={() => {
+            setAdding(false);
+            box.current?.querySelector('[aria-haspopup]')?.focus();
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -874,7 +1062,7 @@ function Welcome({ config, bots, onAdded, onBuild }) {
       </ol>
       <h2 className="section">Start with a ready-made teammate</h2>
       <Marketplace config={config} bots={bots} onAdded={onAdded} embedded />
-      <button className="ghost" onClick={onBuild}>
+      <button className="primary" onClick={onBuild}>
         Build your own →
       </button>
     </div>
@@ -887,10 +1075,17 @@ function NewBot({ config, onCreated, onCancel }) {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const agent = form.agent || (config?.mode === 'sprites' ? 'claude' : 'mock');
+  const nameRef = useRef(null);
+  useEffect(() => {
+    nameRef.current?.focus();
+  }, []);
   const submit = async (e) => {
     e.preventDefault();
     if (busy) return;
-    if (!form.name.trim()) return setErr('Give your teammate a name.');
+    if (!form.name.trim()) {
+      setErr('Give your teammate a name.');
+      return nameRef.current?.focus();
+    }
     setBusy(true);
     setErr('');
     try {
@@ -898,14 +1093,24 @@ function NewBot({ config, onCreated, onCancel }) {
     } catch (x) {
       setErr(x.message);
       setBusy(false);
+      if (/name/i.test(x.message)) nameRef.current?.focus();
     }
   };
+  const nameErr = /name/i.test(err);
   return (
-    <form className="newbot" onSubmit={submit}>
-      <h2>New teammate</h2>
+    <form className="newbot" onSubmit={submit} noValidate>
+      <h1>New teammate</h1>
       <label>
         Name
-        <input value={form.name} maxLength={40} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Atlas" />
+        <input
+          ref={nameRef}
+          value={form.name}
+          maxLength={40}
+          onChange={(e) => setForm({ ...form, name: e.target.value })}
+          placeholder="e.g. Atlas"
+          aria-invalid={nameErr || undefined}
+          aria-describedby={nameErr ? 'newbot-err' : undefined}
+        />
       </label>
       <fieldset className="color-field">
         <legend>Color</legend>
@@ -945,7 +1150,7 @@ function NewBot({ config, onCreated, onCancel }) {
         name={form.name.trim() || 'This teammate'}
       />
       {err && (
-        <div className="err" role="alert">
+        <div className="err" role="alert" id="newbot-err">
           {err}
         </div>
       )}
@@ -963,9 +1168,19 @@ function NewBot({ config, onCreated, onCancel }) {
   );
 }
 
-function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMate }) {
-  const [tab, setTab] = useState('chat');
-  const [termOpened, setTermOpened] = useState(false);
+const DEFAULT_STARTERS = ['What can you do?', "What's on your computer so far?", 'Read your memory and tell me what you know about us.'];
+
+function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMate, tab = 'chat', onTab, online = true }) {
+  const setTab = onTab;
+  const [termOpened, setTermOpened] = useState(tab === 'terminal');
+  useEffect(() => {
+    if (tab === 'terminal') setTermOpened(true);
+  }, [tab]);
+  const tabBtn = useRef(null);
+  useEffect(() => {
+    if (tab === 'chat' && matchMedia('(pointer: fine)').matches && !document.querySelector('dialog[open]')) input.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState('');
@@ -976,18 +1191,32 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMat
   }, [messages.length, messages.at(-1)?.state]);
   const ready = bot.status !== 'provisioning';
 
+  useEffect(() => {
+    if (online) setErr('');
+  }, [online]);
+  // "/" puts you in the composer from anywhere in the thread.
+  useEffect(() => {
+    const k = (e) => {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || tab !== 'chat') return;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.closest?.('.xterm, dialog')) return;
+      e.preventDefault();
+      input.current?.focus();
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [tab]);
   const send = async (e) => {
     e?.preventDefault();
     const t = text.trim();
     if (!t || sending || !ready) return;
+    if (!online) return setErr("You're offline. Your message is still here; send it when the connection is back.");
     setSending(true);
     setErr('');
-    askForNotifications();
     try {
       await api.send(bot.id, t);
       setText('');
     } catch (x) {
-      setErr(`Not sent: ${x.message}`);
+      setErr(`Couldn't send that. ${x.status ? x.message : 'Check your connection and try again.'}`);
     } finally {
       setSending(false);
       input.current?.focus();
@@ -995,7 +1224,13 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMat
   };
   // sbot commands are shown as approval cards; hide the raw command line to avoid saying it twice.
   const visible = messages.filter((m) => !(m.role === 'tool' && m.text.startsWith('$ sbot ')));
-  const showStarters = ready && !messages.some((m) => m.role === 'user') && bot.starters?.length > 0;
+  const showStarters = ready && !messages.some((m) => m.role === 'user');
+  const starters = bot.starters?.length ? bot.starters : DEFAULT_STARTERS;
+  const tabs = [
+    { key: 'chat', label: 'Chat' },
+    { key: 'preview', label: 'Preview', disabled: !ready, title: ready ? 'What it serves on the web' : `Available once ${bot.name} is set up` },
+    { key: 'terminal', label: 'Terminal', disabled: !ready, title: ready ? `A shell on ${bot.name}'s computer` : `Available once ${bot.name} is set up` },
+  ];
 
   return (
     <div className="thread">
@@ -1010,32 +1245,13 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMat
           {initial(bot.name)}
         </button>
         <div className="title">
-          <h2>{bot.name}</h2>
+          <h1>{bot.name}</h1>
           <div className={`status s-${bot.status}`}>
             {STATUS[bot.status] || bot.status}
             <span className="muted"> · {AGENT_LABEL[bot.agent] || bot.agent}</span>
           </div>
         </div>
-        <div className="tabs" role="tablist" aria-label="View">
-          <button role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'on' : ''} onClick={() => setTab('chat')}>
-            Chat
-          </button>
-          <button role="tab" aria-selected={tab === 'preview'} className={tab === 'preview' ? 'on' : ''} disabled={!ready} onClick={() => setTab('preview')}>
-            Preview
-          </button>
-          <button
-            role="tab"
-            aria-selected={tab === 'terminal'}
-            className={tab === 'terminal' ? 'on' : ''}
-            disabled={!ready}
-            onClick={() => {
-              setTab('terminal');
-              setTermOpened(true);
-            }}
-          >
-            Terminal
-          </button>
-        </div>
+        <Tabs base="view" label="View" items={tabs} value={tab} onChange={setTab} tabRef={tabBtn} />
         <div className="actions">
           {bot.status === 'working' && (
             <button className="warn-btn" onClick={() => api.stop(bot.id).catch((x) => setErr(x.message))}>
@@ -1048,18 +1264,26 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMat
         </div>
       </header>
       {termOpened && (
-        <div className="term-pane" hidden={tab !== 'terminal'}>
+        <div className="term-pane" hidden={tab !== 'terminal'} role="tabpanel" id={panelId('view', 'terminal')} aria-labelledby={tabId('view', 'terminal')}>
           <Suspense fallback={<div className="muted empty">Loading terminal…</div>}>
-            <Terminal bot={bot} config={config} active={tab === 'terminal'} />
+            <Terminal bot={bot} config={config} active={tab === 'terminal'} onLeave={() => tabBtn.current?.focus()} />
           </Suspense>
         </div>
       )}
-      {tab === 'preview' && <Preview bot={bot} active />}
-      <div className="chat-pane" hidden={tab !== 'chat'}>
+      {tab === 'preview' && (
+        <div className="preview-wrap" role="tabpanel" id={panelId('view', 'preview')} aria-labelledby={tabId('view', 'preview')}>
+          <Preview bot={bot} active />
+        </div>
+      )}
+      <div className="chat-pane" hidden={tab !== 'chat'} role="tabpanel" id={panelId('view', 'chat')} aria-labelledby={tabId('view', 'chat')}>
         <div className="messages" role="log" aria-live="polite" aria-label={`Conversation with ${bot.name}`}>
           <div className="column">
-            {groupSteps(visible).map((g) =>
-              g.steps ? (
+            {withDays(groupSteps(visible)).map((g) =>
+              g.day ? (
+                <div key={g.key} className="day-divider" role="separator" aria-label={g.day}>
+                  <span>{g.day}</span>
+                </div>
+              ) : g.steps ? (
                 <Steps key={g.steps[0].id} steps={g.steps} live={g.last && bot.status === 'working'} />
               ) : (
                 <Message key={g.id} bot={bot} bots={bots} onOpenBot={onOpenBot} m={g} onSettings={onSettings} />
@@ -1075,7 +1299,7 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMat
         </div>
         {showStarters && (
           <div className="starters" aria-label="Suggestions">
-            {bot.starters.map((t) => (
+            {starters.map((t) => (
               <button
                 key={t}
                 className="ghost"
@@ -1102,13 +1326,14 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMat
             placeholder={ready ? `Message ${bot.name}` : `${bot.name} is still setting up…`}
             rows={1}
             disabled={!ready}
+            aria-describedby={err ? 'thread-err' : undefined}
           />
-          <button className="primary" type="submit" disabled={!ready || sending || !text.trim()}>
-            Send
+          <button className="primary" type="submit" disabled={!ready || sending || !text.trim()} title={text.trim() ? undefined : 'Type a message first'}>
+            {sending ? 'Sending…' : 'Send'}
           </button>
         </form>
         {err && (
-          <div className="err composer-err" role="alert">
+          <div className="err composer-err" role="alert" id="thread-err">
             {err}
           </div>
         )}
@@ -1128,6 +1353,24 @@ function groupSteps(list) {
     } else out.push(m);
   }
   if (out.at(-1)?.steps) out.at(-1).last = true;
+  return out;
+}
+
+// A divider whenever the day changes, in the crew time zone.
+function withDays(list) {
+  const out = [];
+  let last = '';
+  for (const g of list) {
+    const ts = g.steps ? g.steps[0].ts : g.ts;
+    if (ts) {
+      const d = dayLong(ts);
+      if (d !== last) {
+        out.push({ day: d, key: `day-${ts}` });
+        last = d;
+      }
+    }
+    out.push(g);
+  }
   return out;
 }
 
@@ -1174,6 +1417,19 @@ function Message({ bot, bots = [], onOpenBot, m, onSettings }) {
         )}
       </div>
     );
+  if (m.role === 'system' && m.kind === 'error')
+    return (
+      <div className="system error-note" role="note">
+        <span aria-hidden>⚠ </span>
+        {m.text}
+        {m.detail && (
+          <details>
+            <summary className="small">Details</summary>
+            <pre>{m.detail}</pre>
+          </details>
+        )}
+      </div>
+    );
   if (m.role === 'system') return <div className="system">{m.text}</div>;
   if (m.role === 'approval') return m.state === 'auto' ? <AutoRead m={m} /> : <Approval bot={bot} bots={bots} onOpenBot={onOpenBot} m={m} />;
   return (
@@ -1182,6 +1438,12 @@ function Message({ bot, bots = [], onOpenBot, m, onSettings }) {
         <div className="who">
           <span className="who-dot" style={{ background: colorOf(bot) }} aria-hidden />
           {bot.name}
+          {m.ts && <Stamp ts={m.ts} />}
+        </div>
+      )}
+      {m.role === 'user' && m.ts && (
+        <div className="who you">
+          <Stamp ts={m.ts} />
         </div>
       )}
       {m.routine && <div className="who routine-tag">⏰ Routine: {m.routine.name}</div>}
@@ -1196,6 +1458,14 @@ function Message({ bot, bots = [], onOpenBot, m, onSettings }) {
       )}
       <div className="text">{m.role === 'bot' ? <Markdown text={m.text} /> : <Inline text={m.text} />}</div>
     </div>
+  );
+}
+
+function Stamp({ ts }) {
+  return (
+    <time className="stamp" dateTime={new Date(ts).toISOString()} title={fullWhen(ts)}>
+      {clock(ts)}
+    </time>
   );
 }
 
@@ -1230,10 +1500,15 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState('');
   const [allowing, setAllowing] = useState(false);
+  const card = useRef(null);
+  const decided = useRef(false);
   useEffect(() => {
     if (m.state !== 'pending') {
       setOpen(false);
       setAllowing(false);
+      // The buttons you pressed are gone; keep your place on the card instead of dropping focus to the page.
+      if (decided.current && (document.activeElement === document.body || !document.activeElement)) card.current?.focus();
+      decided.current = false;
     }
   }, [m.state]);
   let body = r.body;
@@ -1246,9 +1521,11 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
     if (sending) return;
     setSending(true);
     setErr('');
+    decided.current = true;
     try {
       await api.decide(bot.id, m.id, decision, note);
     } catch (x) {
+      decided.current = false;
       setErr(x.message === 'Nothing to decide' ? 'Already decided elsewhere.' : x.message);
       setSending(false);
     }
@@ -1257,6 +1534,8 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
   const aria = own ? `${bot.name} ${HEAD[m.state]} ${own.title.toLowerCase()}` : null;
   return (
     <section
+      ref={card}
+      tabIndex={-1}
       className={`approval ${m.state}${handoffTo ? ' handoff' : ''}`}
       role={pending ? 'alert' : undefined}
       aria-label={
@@ -1341,15 +1620,13 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
           <button className="ghost" disabled={sending} onClick={() => decide('deny')}>
             Deny
           </button>
-          <input
-            className="note"
-            aria-label="Reason for denying (optional)"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Reason (optional)"
-          />
+          <label className="note">
+            <span className="small muted">Reason if you deny (optional)</span>
+            <input value={note} onChange={(e) => setNote(e.target.value)} />
+          </label>
         </div>
       )}
+      {pending && <AlertsOffer />}
       {err && (
         <div className="err" role="alert">
           {err}
@@ -1359,6 +1636,47 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
       {m.state === 'denied' && <div className="outcome muted">🚫 You denied this{m.note ? `: ${m.note}` : '.'}</div>}
       {m.state === 'expired' && <div className="outcome muted">⌛ Expired{m.note ? `. ${m.note}` : ''}</div>}
     </section>
+  );
+}
+
+// Desktop alerts are offered where they make sense: on a card that's waiting for you.
+function AlertsOffer() {
+  const [state, setState] = useState(() => {
+    if (!('Notification' in window) || Notification.permission !== 'default') return 'hidden';
+    try {
+      return localStorage.getItem('alertsOffer') === 'no' ? 'hidden' : 'ask';
+    } catch {
+      return 'ask';
+    }
+  });
+  if (state === 'hidden') return null;
+  return (
+    <div className="alerts-offer small">
+      Want a desktop alert when a teammate needs your OK and this tab is in the background?{' '}
+      <button
+        className="linkish"
+        onClick={() =>
+          Notification.requestPermission()
+            .catch(() => {})
+            .finally(() => setState('hidden'))
+        }
+      >
+        Turn on alerts
+      </button>{' '}
+      <button
+        className="linkish"
+        onClick={() => {
+          try {
+            localStorage.setItem('alertsOffer', 'no');
+          } catch {
+            /* private mode */
+          }
+          setState('hidden');
+        }}
+      >
+        No thanks
+      </button>
+    </div>
   );
 }
 
@@ -1525,7 +1843,7 @@ function Marketplace({ config, bots, onAdded, embedded }) {
               <summary className="small muted">Role prompt</summary>
               <pre>{t.role}</pre>
             </details>
-            <button className="primary" disabled={!!busy} onClick={() => add(t)}>
+            <button className={embedded ? 'secondary' : 'primary'} disabled={!!busy} onClick={() => add(t)}>
               {busy === t.id ? 'Hiring…' : hired.has(t.id) ? 'Hire another' : `Hire ${t.name}`}
             </button>
           </article>
@@ -1545,9 +1863,129 @@ function Marketplace({ config, bots, onAdded, embedded }) {
   if (embedded) return grid;
   return (
     <div className="market">
-      <h2>Marketplace</h2>
+      <h1>Marketplace</h1>
       <p className="muted">Ready-made teammates. Templates carry no keys, and every write still waits for your OK.</p>
       {grid}
     </div>
+  );
+}
+
+// Ctrl/Cmd+K: type a few letters of a teammate or group and press Enter. Waiting approvals sort first.
+function Switcher({ bots, groups, pendingIn, onClose, onGo }) {
+  const dlg = useRef(null);
+  const [q, setQ] = useState('');
+  const [pick, setPick] = useState(0);
+  useEffect(() => {
+    dlg.current?.showModal();
+  }, []);
+  const all = [
+    ...bots.map((b) => ({
+      key: `t:${b.id}`,
+      view: 'thread',
+      id: b.id,
+      name: b.name,
+      note: pendingIn(b.id) ? `${pendingIn(b.id)} waiting for your OK` : STATUS[b.status] || b.status,
+      bot: b,
+      waiting: pendingIn(b.id),
+    })),
+    ...groups.map((g) => ({ key: `g:${g.id}`, view: 'group', id: g.id, name: `# ${g.name}`, note: 'Group', waiting: 0 })),
+  ];
+  const needle = q.trim().toLowerCase().replace(/^#\s*/, '');
+  // Letters in order, so "ad" finds Ada and "lnch" finds Launch.
+  const fuzzy = (name) => {
+    let i = 0;
+    for (const c of name.toLowerCase()) if (c === needle[i]) i++;
+    return i === needle.length;
+  };
+  const shown = (needle ? all.filter((x) => x.name.toLowerCase().includes(needle) || fuzzy(x.name.replace(/^# /, ''))) : all).sort(
+    (a, b) => b.waiting - a.waiting,
+  );
+  const go = (x) => {
+    if (!x) return;
+    dlg.current?.close();
+    onGo(x.view, x.id);
+  };
+  return (
+    <dialog ref={dlg} className="modal switcher" onClose={onClose} aria-label="Go to">
+      <input
+        autoFocus
+        role="combobox"
+        aria-expanded="true"
+        aria-controls="switch-list"
+        aria-activedescendant={shown[pick] ? `switch-${pick}` : undefined}
+        aria-label="Go to a teammate or group"
+        placeholder="Go to a teammate or group…"
+        value={q}
+        onChange={(e) => {
+          setQ(e.target.value);
+          setPick(0);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            setPick((p) => (p + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % Math.max(1, shown.length));
+          }
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            go(shown[pick]);
+          }
+        }}
+      />
+      <ul id="switch-list" role="listbox" aria-label="Matches" className="switch-list">
+        {shown.map((x, i) => (
+          <li key={x.key} id={`switch-${i}`} role="option" aria-selected={i === pick} className={i === pick ? 'on' : ''} onClick={() => go(x)}>
+            {x.bot ? (
+              <span className="avatar tiny" style={avatarStyle(x.bot)} aria-hidden>
+                {initial(x.bot.name)}
+              </span>
+            ) : (
+              <span className="avatar tiny hash-av" aria-hidden>
+                #
+              </span>
+            )}
+            <span className="switch-name">{x.name}</span>
+            <span className={`small ${x.waiting ? 'warn' : 'muted'}`}>{x.note}</span>
+          </li>
+        ))}
+        {!shown.length && <li className="muted small">Nothing matches “{q}”.</li>}
+      </ul>
+    </dialog>
+  );
+}
+
+const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
+const SHORTCUTS = [
+  [`${MOD} K`, 'Go to a teammate or group'],
+  ['Alt ↑ / Alt ↓', 'Previous or next teammate'],
+  ['Alt A', 'Next teammate waiting for your OK'],
+  ['/', 'Write a message'],
+  ['Enter / Shift Enter', 'Send / new line'],
+  [`${MOD} ,`, 'Settings'],
+  ['F6', 'Leave the terminal'],
+  ['Esc', 'Close a window or menu'],
+  ['?', 'This list'],
+];
+function Shortcuts({ onClose }) {
+  const dlg = useRef(null);
+  useEffect(() => {
+    dlg.current?.showModal();
+  }, []);
+  return (
+    <dialog ref={dlg} className="modal" onClose={onClose} aria-labelledby="keys-title">
+      <form method="dialog" className="modal-x">
+        <button aria-label="Close">✕</button>
+      </form>
+      <h2 id="keys-title">Keyboard shortcuts</h2>
+      <dl className="facts keys">
+        {SHORTCUTS.map(([k, what]) => (
+          <div key={k} className="key-row">
+            <dt>
+              <kbd>{k}</kbd>
+            </dt>
+            <dd>{what}</dd>
+          </div>
+        ))}
+      </dl>
+    </dialog>
   );
 }

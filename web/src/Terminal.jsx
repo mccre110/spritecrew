@@ -5,7 +5,9 @@ import '@xterm/xterm/css/xterm.css';
 import { api } from './api.js';
 
 // A real shell on the bot's machine. Stays connected while you flip between Chat and Terminal.
-export default function Terminal({ bot, config, active }) {
+export default function Terminal({ bot, config, active, onLeave }) {
+  const leave = useRef(onLeave);
+  leave.current = onLeave;
   const host = useRef(null);
   const ctl = useRef(null);
   const [state, setState] = useState('connecting'); // connecting | open | closed
@@ -20,6 +22,15 @@ export default function Terminal({ bot, config, active }) {
       allowProposedApi: false,
       fontFamily: "ui-monospace, 'SF Mono', Menlo, monospace",
       theme: { background: '#100d0b', foreground: '#f1e9e1', cursor: '#c4b5fd', selectionBackground: '#7c3aed66' },
+    });
+    // The shell takes every key, Tab included, so F6 is the way out for keyboard users.
+    term.attachCustomKeyEventHandler((e) => {
+      if (e.key !== 'F6') return true;
+      if (e.type === 'keydown') {
+        e.preventDefault();
+        leave.current?.();
+      }
+      return false;
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
@@ -86,7 +97,7 @@ export default function Terminal({ bot, config, active }) {
         <span>{state === 'open' ? `Shell on ${where}` : state === 'closed' ? `Disconnected${reason ? `: ${reason}` : ''}` : 'Connecting…'}</span>
         <span className="muted">
           {' '}
-          · Tip: run <code>claude</code> once here to sign the bot in.
+          · Press <kbd>F6</kbd> to leave the terminal. Run <code>claude</code> once here to sign {bot.name} in.
         </span>
         {state === 'closed' && (
           <button className="ghost small" onClick={() => setAttempt((n) => n + 1)}>

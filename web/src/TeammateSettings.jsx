@@ -5,7 +5,10 @@ import { Memory } from './Memory.jsx';
 import { Rules } from './Rules.jsx';
 import { BotPicks } from './ConnectorPicks.jsx';
 import { Swatches } from './Swatches.jsx';
+import { Tabs, panelId, tabId } from './Tabs.jsx';
+import { ConfirmButton, toast } from './Confirm.jsx';
 import { colorOf, avatarStyle } from './colors.js';
+import { day } from './time.js';
 
 const AGENT_LABEL = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', mock: 'Mock agent' };
 const initial = (name) => (name || '?').trim().charAt(0).toUpperCase() || '?';
@@ -20,11 +23,14 @@ export const TEAMMATE_SECTIONS = [
 // One teammate's less-often-changed settings, in a drawer on the right so the chat stays in view.
 export function TeammateSettings({ bot, config, tz, section, onSection, onClose, onDeleted, onRan }) {
   const dlg = useRef(null);
+  const tab = useRef(null);
   useEffect(() => {
     dlg.current?.showModal();
+    tab.current?.focus();
   }, []);
   const ready = bot.status !== 'provisioning';
   const count = { routines: (bot.routines || []).filter((r) => r.enabled).length, access: (bot.rules || []).length };
+  const base = 'mate';
   return (
     <dialog ref={dlg} className="drawer" onClose={onClose} aria-labelledby="mate-title">
       <div className="drawer-head">
@@ -38,22 +44,21 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
           </button>
         </form>
       </div>
-      <div className="tabs drawer-tabs" role="tablist" aria-label="Sections">
-        {TEAMMATE_SECTIONS.map(([k, name]) => (
-          <button
-            key={k}
-            role="tab"
-            aria-selected={section === k}
-            className={section === k ? 'on' : ''}
-            disabled={k === 'memory' && !ready}
-            onClick={() => onSection(k)}
-          >
-            {name}
-            {count[k] ? ` · ${count[k]}` : ''}
-          </button>
-        ))}
-      </div>
-      <div className="drawer-body">
+      <Tabs
+        className="tabs drawer-tabs"
+        base={base}
+        label="Sections"
+        value={section}
+        onChange={onSection}
+        tabRef={tab}
+        items={TEAMMATE_SECTIONS.map(([k, name]) => ({
+          key: k,
+          label: `${name}${count[k] ? ` · ${count[k]}` : ''}`,
+          disabled: k === 'memory' && !ready,
+          title: k === 'memory' && !ready ? `Available once ${bot.name} is set up` : undefined,
+        }))}
+      />
+      <div className="drawer-body" role="tabpanel" id={panelId(base, section)} aria-labelledby={tabId(base, section)}>
         {section === 'profile' && <Profile bot={bot} onDeleted={onDeleted} />}
         {section === 'access' && (
           <>
@@ -83,90 +88,128 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
   );
 }
 
+// Name, color and role save together with one button.
 function Profile({ bot, onDeleted }) {
   const [name, setName] = useState(bot.name);
+  const [color, setColor] = useState(colorOf(bot));
   const [role, setRole] = useState(bot.role || '');
   const [err, setErr] = useState('');
-  const [note, setNote] = useState('');
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const patch = async (p, done) => {
+  const [saving, setSaving] = useState(false);
+  const nameRef = useRef(null);
+  const changes = {
+    ...(name.trim() !== bot.name ? { name: name.trim() } : {}),
+    ...(color !== colorOf(bot) ? { color } : {}),
+    ...(role !== (bot.role || '') ? { role } : {}),
+  };
+  const dirty = Object.keys(changes).length > 0;
+  const save = async (e) => {
+    e.preventDefault();
+    if (!name.trim()) {
+      setErr('Give your teammate a name.');
+      nameRef.current?.focus();
+      return;
+    }
+    if (!dirty || saving) return;
+    setSaving(true);
     setErr('');
-    setNote('');
     try {
-      await api.updateBot(bot.id, p);
-      if (done) setNote(done);
+      await api.updateBot(bot.id, changes);
+      toast(changes.role !== undefined ? 'Saved. The new role applies from the next message.' : 'Saved.');
     } catch (x) {
       setErr(x.message);
+      if (/name/i.test(x.message)) nameRef.current?.focus();
+    } finally {
+      setSaving(false);
     }
   };
   const exportIt = async () => {
-    const t = await api.exportBot(bot.id);
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(t, null, 2) + '\n'], { type: 'application/json' }));
-    a.download = `${bot.id}.json`;
-    a.click();
+    try {
+      const t = await api.exportBot(bot.id);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(t, null, 2) + '\n'], { type: 'application/json' }));
+      a.download = `${bot.id}.json`;
+      a.click();
+      toast(`Downloaded ${bot.id}.json.`);
+    } catch (x) {
+      setErr(x.message);
+    }
   };
   const del = async () => {
-    setBusy(true);
     try {
       await api.deleteBot(bot.id);
+      toast(`Deleted ${bot.name}.`);
       onDeleted(bot.id);
     } catch (x) {
       setErr(x.message);
-      setBusy(false);
     }
   };
+  const nameErr = err && /name/i.test(err);
   return (
     <div className="stack drawer-section">
-      <form
-        className="inline-edit"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (name.trim() && name.trim() !== bot.name) patch({ name }, 'Renamed.');
-        }}
-      >
+      <form className="stack" onSubmit={save} noValidate>
         <label>
           Name
-          <div className="row">
-            <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} required />
-            <button className="ghost" type="submit" disabled={!name.trim() || name.trim() === bot.name}>
-              Rename
-            </button>
-          </div>
+          <input
+            ref={nameRef}
+            value={name}
+            maxLength={40}
+            onChange={(e) => setName(e.target.value)}
+            aria-invalid={nameErr || undefined}
+            aria-describedby={nameErr ? 'profile-err' : undefined}
+          />
         </label>
-      </form>
-      <fieldset className="color-field">
-        <legend>Color</legend>
-        <div className="color-pop inline">
-          <Swatches value={colorOf(bot)} onChange={(color) => patch({ color })} />
-        </div>
-      </fieldset>
-      <label>
-        Role
-        <textarea rows={7} value={role} maxLength={8000} onChange={(e) => setRole(e.target.value)} />
+        <fieldset className="color-field">
+          <legend>Color</legend>
+          <div className="row">
+            <span className="avatar" style={avatarStyle({ color })} aria-hidden>
+              {initial(name || bot.name)}
+            </span>
+            <div className="color-pop inline">
+              <Swatches value={color} onChange={setColor} />
+            </div>
+          </div>
+        </fieldset>
+        <label>
+          Role
+          <textarea rows={7} value={role} maxLength={8000} onChange={(e) => setRole(e.target.value)} />
+          <span className="muted small">What {bot.name} owns and how it should work. Changes apply from the next message.</span>
+        </label>
+        {err && (
+          <div className="err" role="alert" id="profile-err">
+            {err}
+          </div>
+        )}
         <div className="row">
-          <button className="ghost" disabled={role === (bot.role || '')} onClick={() => patch({ role }, 'Role saved. It applies from the next message.')}>
-            Save role
+          <button className="primary" type="submit" disabled={!dirty || saving}>
+            {saving ? 'Saving…' : 'Save changes'}
           </button>
+          {dirty && (
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => {
+                setName(bot.name);
+                setColor(colorOf(bot));
+                setRole(bot.role || '');
+                setErr('');
+              }}
+            >
+              Discard
+            </button>
+          )}
         </div>
-      </label>
-      {note && (
-        <div className="ok small" role="status">
-          {note}
-        </div>
-      )}
+      </form>
       <dl className="facts">
         <dt>Agent</dt>
         <dd>{AGENT_LABEL[bot.agent] || bot.agent}</dd>
-        <dt>Machine</dt>
+        <dt>Computer</dt>
         <dd>
           <code>{bot.spriteName?.replace(/^(local|docker):/, '') || '…'}</code>
         </dd>
         {bot.created && (
           <>
             <dt>Hired</dt>
-            <dd>{new Date(bot.created).toLocaleDateString()}</dd>
+            <dd>{day(bot.created)}</dd>
           </>
         )}
       </dl>
@@ -174,27 +217,13 @@ function Profile({ bot, onDeleted }) {
         <button className="ghost" onClick={exportIt} title="Download as a marketplace template">
           Export template
         </button>
-        {!confirmDelete ? (
-          <button className="ghost danger" onClick={() => setConfirmDelete(true)}>
-            Delete {bot.name}…
-          </button>
-        ) : (
-          <>
-            <span className="small">Delete {bot.name} and its machine? This can't be undone.</span>
-            <button className="ghost danger" disabled={busy} onClick={del}>
-              Yes, delete
-            </button>
-            <button className="ghost" onClick={() => setConfirmDelete(false)}>
-              Keep
-            </button>
-          </>
-        )}
+        <ConfirmButton
+          label={`Delete ${bot.name}…`}
+          question={`Delete ${bot.name} and its computer? This can't be undone.`}
+          yes="Yes, delete"
+          onConfirm={del}
+        />
       </div>
-      {err && (
-        <div className="err" role="alert">
-          {err}
-        </div>
-      )}
     </div>
   );
 }

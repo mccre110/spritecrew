@@ -7,7 +7,7 @@ const handle = (b) => b.name.replace(/\s+/g, '');
 const initial = (n) => (n || '?').trim()[0]?.toUpperCase() || '?';
 
 // A group chat (the crew room is the first one). @mention members to ask them; their replies land here.
-export function Room({ group, bots: allBots, messages, onOpenBot, onEdit }) {
+export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online = true }) {
   const bots = group.everyone ? allBots : allBots.filter((b) => group.members.includes(b.id));
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -25,6 +25,9 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit }) {
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' });
   }, [messages.length]);
+  useEffect(() => {
+    if (online) setErr('');
+  }, [online]);
 
   // Autocomplete for the @word under the cursor.
   const caret = input.current?.selectionStart ?? text.length;
@@ -46,13 +49,21 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit }) {
     e?.preventDefault();
     const t = text.trim();
     if (!t || sending) return;
+    // With more than one member, someone has to be asked; say so before sending instead of after.
+    const tags = [...t.matchAll(/@([\w-]+)/g)].map((x) => x[1].toLowerCase());
+    if (bots.length > 1 && !tags.some((x) => x === 'all' || bots.some((b) => b.id === x || handle(b).toLowerCase() === x))) {
+      setErr(`Add an @mention so someone answers, like @${handle(bots[0])} or @all.`);
+      input.current?.focus();
+      return;
+    }
+    if (!online) return setErr("You're offline. Your message is still here; send it when the connection is back.");
     setSending(true);
     setErr('');
     try {
       await api.postGroup(group.id, t);
       setText('');
     } catch (x) {
-      setErr(`Not sent: ${x.message}`);
+      setErr(`Couldn't send that. ${x.status ? x.message : 'Check your connection and try again.'}`);
     } finally {
       setSending(false);
       input.current?.focus();
@@ -64,7 +75,7 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit }) {
     <div className="thread room">
       <header>
         <div className="title">
-          <h2># {group.name}</h2>
+          <h1># {group.name}</h1>
           <div className="muted small group-members">
             {group.everyone ? 'Everyone on the crew' : bots.length ? bots.map((b) => b.name).join(', ') : 'No teammates yet'}
             {' · '}
@@ -72,8 +83,8 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit }) {
           </div>
         </div>
         <div className="actions">
-          <button className="ghost" onClick={onEdit}>
-            Edit group
+          <button className="icon-btn gear" aria-label={`${group.name} settings`} title="Name and members" onClick={onEdit}>
+            ⚙
           </button>
         </div>
       </header>
@@ -125,10 +136,11 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit }) {
         </div>
         <form className="composer" onSubmit={send}>
           {options.length > 0 && (
-            <ul className="mention-menu" role="listbox" aria-label="Mention a teammate">
+            <ul className="mention-menu" role="listbox" id="mention-list" aria-label="Mention a teammate">
               {options.map((b, i) => (
                 <li
                   key={b.id}
+                  id={`mention-${i}`}
                   role="option"
                   aria-selected={i === pick}
                   className={i === pick ? 'on' : ''}
@@ -145,10 +157,18 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit }) {
           <textarea
             ref={input}
             aria-label={`Message ${group.name}`}
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={options.length > 0}
+            aria-controls={options.length ? 'mention-list' : undefined}
+            aria-activedescendant={options.length ? `mention-${pick}` : undefined}
+            aria-describedby={err ? 'room-err' : undefined}
+            aria-invalid={err.startsWith('Add an @mention') || undefined}
             value={text}
             onChange={(e) => {
               setText(e.target.value);
               setPick(0);
+              if (err.startsWith('Add an @mention')) setErr('');
             }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing || e.keyCode === 229) return;
@@ -173,7 +193,7 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit }) {
           </button>
         </form>
         {err && (
-          <div className="err composer-err" role="alert">
+          <div className="err composer-err" role="alert" id="room-err">
             {err}
           </div>
         )}

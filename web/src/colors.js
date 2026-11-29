@@ -11,12 +11,36 @@ function shade(hex, f) {
   const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v * f));
   return `rgb(${c.join(',')})`;
 }
-// Light colors need dark initials to stay readable.
-const light = (hex) => {
+// Initials take whichever of white or near-black has more contrast (WCAG) against the middle of the gradient.
+const lum = (rgb) =>
+  rgb
+    .map((v) => v / 255)
+    .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    .reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+const DARK = '#1a1205';
+function ink(hex) {
   const n = parseInt(hex.slice(1), 16);
-  return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 170;
-};
+  const mid = lum([n >> 16, (n >> 8) & 255, n & 255].map((v) => v * 0.81));
+  const white = 1.05 / (mid + 0.05);
+  const dark = (mid + 0.05) / (lum([0x1a, 0x12, 0x05]) + 0.05);
+  return dark > white ? DARK : 'white';
+}
 export function avatarStyle(b) {
   const c = colorOf(b);
-  return { background: `linear-gradient(135deg, ${c}, ${shade(c, 0.62)})`, color: light(c) ? '#1a1205' : 'white' };
+  return { background: `linear-gradient(135deg, ${c}, ${shade(c, 0.62)})`, color: ink(c) };
 }
+// Spoken names for the palette, so a swatch says "Purple", not a hex code.
+export const COLOR_NAMES = {
+  '#7c3aed': 'Purple',
+  '#db2777': 'Pink',
+  '#ea580c': 'Orange',
+  '#ca8a04': 'Gold',
+  '#16a34a': 'Green',
+  '#0d9488': 'Teal',
+  '#0284c7': 'Sky blue',
+  '#4f46e5': 'Indigo',
+  '#c026d3': 'Magenta',
+  '#dc2626': 'Red',
+  '#65a30d': 'Lime',
+  '#475569': 'Slate',
+};
