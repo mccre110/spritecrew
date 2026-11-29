@@ -68,7 +68,9 @@ test('runs commands in the bot home and honours resize', async () => {
   await until(() => out.includes('33 101'));
   type('env | grep -c CREW_AUTH_TOKEN\r');
   // the server's token never reaches the shell
-  await until(() => /grep -c CREW_AUTH_TOKEN[\s\S]*[\r\n]0\r\n/.test(out)).catch((e) => {
+  // Some shells (GitHub's runners, for one) wrap each command in OSC escape sequences, so drop those before matching.
+  const plain = () => out.replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, '');
+  await until(() => /grep -c CREW_AUTH_TOKEN[\s\S]*[\r\n]0\r\n/.test(plain())).catch((e) => {
     throw new Error(`${e.message}; terminal output ends with ${JSON.stringify(out.slice(-400))}`);
   });
   const closed = new Promise((r) => ws.on('close', (code, reason) => r(String(reason))));
