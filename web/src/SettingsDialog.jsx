@@ -152,7 +152,7 @@ function General({ prefs, onPrefs }) {
       <div className="setting-row">
         <div>
           <div>Keyboard shortcuts</div>
-          <span className="muted small">Jump between teammates, approvals and settings.{singleKeysOn() ? ' Press ? anywhere to see them.' : ''}</span>
+          <ShortcutsHint />
         </div>
         <button className="ghost" onClick={() => window.dispatchEvent(new Event('crew:shortcuts'))}>
           Show
@@ -290,6 +290,8 @@ function Registries() {
     try {
       setList(await api.removeRegistry(u));
       window.dispatchEvent(new Event('crew:registries'));
+      setErr('');
+      if (url.trim() === u) setUrl('');
       toast('Registry removed.');
       // Its row is gone; land on the field below.
       setTimeout(() => input.current?.focus(), 0);
@@ -437,6 +439,15 @@ export const singleKeysOn = () => {
     return true;
   }
 };
+function ShortcutsHint() {
+  const [on, setOn] = useState(singleKeysOn);
+  useEffect(() => {
+    const f = () => setOn(singleKeysOn());
+    window.addEventListener('crew:singlekeys', f);
+    return () => window.removeEventListener('crew:singlekeys', f);
+  }, []);
+  return <span className="muted small">Jump between teammates, approvals and settings.{on ? ' Press ? anywhere to see them.' : ''}</span>;
+}
 function SingleKeys() {
   const [on, setOn] = useState(singleKeysOn);
   return (
@@ -451,6 +462,7 @@ function SingleKeys() {
           } catch {
             /* private window: on for this visit only */
           }
+          window.dispatchEvent(new Event('crew:singlekeys'));
         }}
       />
       <span>

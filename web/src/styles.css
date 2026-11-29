@@ -1297,10 +1297,13 @@ button.link {
 }
 @media (forced-colors: active) {
   .mention-menu li.on,
-  .switch-list li.on,
-  [role='tab'][aria-selected='true'] {
+  .switch-list li.on {
     outline: 2px solid Highlight;
     outline-offset: -2px;
+  }
+  /* A selected tab gets a thick underline, so the outline is free to show focus. */
+  [role='tab'][aria-selected='true'] {
+    border-bottom: 3px solid Highlight;
   }
 }
 
@@ -2725,4 +2728,31 @@ label.setting-row.single-keys {
 }
 .switch-status:empty {
   display: none;
+}
+
+/* Forced colours (Windows high contrast) drop backgrounds and shadows, so selected and focused states need outlines. */
+@media (forced-colors: active) {
+  .botrow.active,
+  .side-btn.active,
+  .group-btn.active,
+  .settings-nav button.on,
+  .tabs button[aria-pressed='true']:not([role='tab']),
+  .seg button.on,
+  .swatch.on {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  :is(.botrow, .side-btn, .group-btn, .settings-nav button, .tabs button, .seg button, .swatch):focus-visible {
+    outline: 3px solid CanvasText;
+    outline-offset: 2px;
+  }
+  .swatch {
+    forced-color-adjust: none;
+  }
+  .swatch.on {
+    outline-offset: 2px;
+  }
+  .resizer:focus-visible {
+    outline: 2px solid Highlight;
+  }
 }

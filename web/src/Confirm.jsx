@@ -55,6 +55,26 @@ export function ConfirmButton({ label, name, question, yes, onConfirm, disabled,
 }
 
 // A short-lived status line at the bottom of the screen: "Deleted Ada." Anyone can raise one.
+// The modal in front: the last one opened that is still open. DOM order isn't top-layer order, so keep our own stack.
+const modals = [];
+if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.showModal.crewTracked) {
+  const show = HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal = function (...a) {
+    show.apply(this, a);
+    const i = modals.indexOf(this);
+    if (i >= 0) modals.splice(i, 1);
+    modals.push(this);
+  };
+  HTMLDialogElement.prototype.showModal.crewTracked = true;
+}
+export function topModal() {
+  for (let i = modals.length - 1; i >= 0; i--) {
+    const d = modals[i];
+    if (d.isConnected && d.open && d.matches(':modal')) return d;
+    modals.splice(i, 1);
+  }
+  return null;
+}
 export const toast = (text) => window.dispatchEvent(new CustomEvent('crew:toast', { detail: text }));
 export function Toasts() {
   const [list, setList] = useState([]);
@@ -63,7 +83,7 @@ export function Toasts() {
   useEffect(() => {
     const on = (e) => {
       const id = Math.random();
-      setHost([...document.querySelectorAll('dialog[open]')].filter((d) => d.matches(':modal')).at(-1) || null);
+      setHost(topModal() || null);
       setList((l) => [...l.slice(-2), { id, text: e.detail }]);
       setTimeout(() => setList((l) => l.filter((t) => t.id !== id)), 4000);
     };
@@ -104,25 +124,40 @@ export function Announcer() {
   useEffect(() => {
     const on = (e) => {
       const mine = ref.current?.closest('dialog');
-      const top = [...document.querySelectorAll('dialog[open]')].filter((d) => d.matches(':modal')).at(-1);
+      const top = topModal();
       if (mine && mine === top) {
         // Clear first, so the same words twice in a row are still a change and get read out.
         setText('');
         setTimeout(() => setText(e.detail), 50);
       }
     };
-    // Once the server answers again, drop the "can't reach" toasts; they no longer apply.
-    const back = () => setList((l) => l.filter((t) => !/^Can't reach Spritecrew/.test(t.text)));
     window.addEventListener('crew:toast', on);
-    window.addEventListener('crew:online', back);
-    return () => {
-      window.removeEventListener('crew:toast', on);
-      window.removeEventListener('crew:online', back);
-    };
+    return () => window.removeEventListener('crew:toast', on);
   }, []);
   return (
     <div ref={ref} className="sr-only" role="status" aria-live="polite">
       {text}
     </div>
   );
+}
+
+// After a row is removed from a list, put focus on the row that took its place (or the one above it),
+// instead of letting it fall back to the top of the drawer. Call it from onConfirm, while the Yes button has focus.
+export function refocusAfterRemove(fallback) {
+  const li = document.activeElement?.closest('li');
+  const list = li?.parentElement;
+  if (!list) return;
+  const idx = [...list.children].indexOf(li);
+  const lost = () => {
+    const a = document.activeElement;
+    return !a || a === document.body || a.matches('[tabindex="-1"]');
+  };
+  const tick = (n) => {
+    if (li.isConnected && n < 40) return setTimeout(() => tick(n + 1), 100);
+    if (li.isConnected || !lost()) return;
+    const rows = list.isConnected ? [...list.children] : [];
+    const next = rows[Math.min(idx, rows.length - 1)];
+    (next?.querySelector('button') || fallback?.())?.focus();
+  };
+  tick(0);
 }

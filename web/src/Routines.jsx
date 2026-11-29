@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { whenDay, hhmm } from './time.js';
-import { ConfirmButton, toast } from './Confirm.jsx';
+import { ConfirmButton, refocusAfterRemove, toast } from './Confirm.jsx';
 
 const DAYS = [
   ['mon', 'Monday'],
@@ -128,7 +128,10 @@ export function Routines({ bot, onRan, tz: crewTz, onDirty }) {
                   name={`Delete “${r.name}”`}
                   question={`Delete “${r.name}”?`}
                   yes="Yes, delete"
-                  onConfirm={() => act(() => api.deleteRoutine(bot.id, r.id).then(() => toast(`Deleted the routine “${r.name}”.`)))}
+                  onConfirm={() => {
+                    refocusAfterRemove(() => prompt.current);
+                    return act(() => api.deleteRoutine(bot.id, r.id).then(() => toast(`Deleted the routine “${r.name}”.`)));
+                  }}
                 />
               </div>
             </li>
