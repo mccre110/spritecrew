@@ -107,6 +107,10 @@ Bot replies render Markdown (lists, bold, code, tables). Tool calls fold into on
 
 **Activity & cost** in the **☰** menu shows, per teammate over 7, 14 or 30 days: turns, average turn time, tokens, cost, connector calls (and how many you denied), and when it last worked, plus crew totals. Tokens and cost come from the agent CLI's own report: Claude Code gives both, Codex gives tokens, Gemini neither. Counts are kept on the bot as running totals plus 30 days of daily buckets.
 
+### Versions and releases
+
+The **☰** menu shows the running version and commit; **What's new** lists the changelog. If the server is updated while a tab is open, the sidebar offers **Reload**. `npm run deploy` only deploys a clean `main` that matches GitHub. Release steps are in [RELEASING.md](RELEASING.md), and changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
 ## Security model
 
 - Bots hold no GitHub/Slack credentials. In real mode, `npm run setup -- --lock` restricts the Connectors to the desk Sprite, so a bot Sprite can't call the gateway even if it tries.

@@ -65,6 +65,9 @@ export default function App() {
   const [online, setOnline] = useState(true);
   const [authError, setAuthError] = useState(false);
   const loaded = useRef(new Set());
+  const build = useRef(null); // the server build this tab loaded; a different one after a reconnect means a deploy
+  const [updated, setUpdated] = useState(false);
+  const [whatsNew, setWhatsNew] = useState(false);
 
   const loadThread = useCallback(
     (id) =>
@@ -82,6 +85,9 @@ export default function App() {
     try {
       const [cfg, list, gs] = await Promise.all([api.config(), api.bots(), api.groups()]);
       setConfig(cfg);
+      const b = `${cfg.version}+${cfg.commit}`;
+      if (!build.current) build.current = b;
+      else if (build.current !== b) setUpdated(true);
       setBots(list);
       setGroups(gs);
       setActive((a) => (a && list.some((b) => b.id === a) ? a : list[0]?.id || null));
@@ -93,6 +99,14 @@ export default function App() {
 
   useEffect(() => {
     resync();
+    // Also resync when the tab comes back into view, so a deploy is noticed even without a reconnect.
+    const back = () => document.visibilityState === 'visible' && resync();
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('crew:resync', resync);
+    return () => {
+      document.removeEventListener('visibilitychange', back);
+      window.removeEventListener('crew:resync', resync);
+    };
   }, [resync]);
   useEffect(
     () =>
@@ -211,6 +225,14 @@ export default function App() {
             Reconnecting to the server…
           </div>
         )}
+        {updated && (
+          <div className="updated" role="status">
+            Spritecrew was updated.{' '}
+            <button className="linkish" onClick={() => location.reload()}>
+              Reload
+            </button>
+          </div>
+        )}
         <div className="side-scroll">
           {bots?.length > 0 && (
             <section className="side-section" aria-label="Groups">
@@ -290,7 +312,7 @@ export default function App() {
           </nav>
         </div>
         <div className="side-foot">
-          <MainMenu view={view} go={go} />
+          <MainMenu view={view} go={go} config={config} onWhatsNew={() => setWhatsNew(true)} />
           <Connectors config={config} />
         </div>
         <div
@@ -313,6 +335,7 @@ export default function App() {
         />
       </aside>
       <main className="main">{main}</main>
+      {whatsNew && <WhatsNew config={config} onClose={() => setWhatsNew(false)} />}
       {editingGroup && (
         <GroupDialog
           bots={bots || []}
@@ -372,7 +395,7 @@ function usePopup() {
 }
 
 // Bottom-left menu: settings and the less frequent places.
-function MainMenu({ view, go }) {
+function MainMenu({ view, go, config, onWhatsNew }) {
   const { open, setOpen, box } = usePopup();
   const [notif, setNotif] = useState(() => ('Notification' in window ? Notification.permission : 'unsupported'));
   const pick = (fn) => () => {
@@ -406,6 +429,12 @@ function MainMenu({ view, go }) {
           <a role="menuitem" href="https://github.com/mccre110/spritecrew#readme" target="_blank" rel="noreferrer">
             <span aria-hidden>?</span> Help &amp; docs ↗
           </a>
+          {config?.version && (
+            <button role="menuitem" className="menu-version" onClick={pick(onWhatsNew)}>
+              <span>What's new</span>
+              <span className="muted small">{versionLabel(config)}</span>
+            </button>
+          )}
         </div>
       )}
       <button
@@ -419,6 +448,54 @@ function MainMenu({ view, go }) {
         ☰
       </button>
     </div>
+  );
+}
+
+const versionLabel = (c) => `v${c.version}${c.commit ? ` · ${c.commit}` : ''}`;
+
+// The changelog, newest first, with the running version on top.
+function WhatsNew({ config, onClose }) {
+  const dlg = useRef(null);
+  const [log, setLog] = useState(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    dlg.current?.showModal();
+    api
+      .changelog()
+      .then(setLog)
+      .catch((x) => setErr(x.message));
+  }, []);
+  return (
+    <dialog ref={dlg} className="modal whats-new" onClose={onClose} aria-labelledby="whats-new-title">
+      <form method="dialog" className="modal-x">
+        <button aria-label="Close">✕</button>
+      </form>
+      <h2 id="whats-new-title">What's new</h2>
+      <p className="muted small">
+        Running {versionLabel(config)}
+        {config.built ? `, deployed ${new Date(config.built).toLocaleString()}` : ''}.
+      </p>
+      {err && <div className="err">{err}</div>}
+      {!log && !err && <div className="muted">Loading…</div>}
+      {(log || [])
+        .filter((r) => r.items.length)
+        .map((r) => (
+          <section key={r.version} className="release">
+            <h3>
+              {r.version === 'Unreleased' ? 'Coming in the next release' : `v${r.version}`}
+              {r.date && <span className="muted small"> · {r.date}</span>}
+              {r.version === config.version && <span className="chip ok">running</span>}
+            </h3>
+            <ul>
+              {r.items.map((t, i) => (
+                <li key={i}>
+                  <Inline text={t} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+    </dialog>
   );
 }
 

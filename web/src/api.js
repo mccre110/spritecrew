@@ -31,6 +31,7 @@ const post = (url, body) => call(url, { method: 'POST', body: JSON.stringify(bod
 
 export const api = {
   config: () => call('/api/config'),
+  changelog: () => call('/api/changelog'),
   settings: () => call('/api/settings'),
   saveSettings: (keys) => call('/api/settings', { method: 'PUT', body: JSON.stringify({ keys }) }),
   marketplace: () => call('/api/marketplace'),

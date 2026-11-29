@@ -1843,3 +1843,25 @@ body.resizing {
   align-items: flex-start;
   gap: 14px;
 }
+.updated {
+  font-size: 12px;
+  color: var(--accent2);
+}
+.menu-pop .menu-version {
+  justify-content: space-between;
+}
+.whats-new .release h3 {
+  font-size: 15px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 14px 0 6px;
+}
+.whats-new .release ul {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
