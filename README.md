@@ -106,13 +106,16 @@ On any approval card, **Always allow…** turns your yes into a rule for that bo
 - The bot's LLM credentials do live on its Sprite if you pass them via `AGENT_ENV_PASSTHROUGH`. Logging in to the CLI on the Sprite keeps them off your laptop, but they are still on the bot's machine.
 - Local mock mode runs bots as plain processes on your machine (with a scrubbed environment). Use Docker mode for isolation.
 
-## Tests
+## Tests and CI
 
 ```bash
-npm test                                             # 55 server tests: validation, approvals, auth API, Docker integration (skips without a daemon)
-npx playwright install chromium && npm run test:e2e  # 18 browser e2e tests: approvals, routines, Kagi reads, phone layout, restart recovery
+npm run format:check                                 # Prettier (npm run format fixes it)
+npm test                                             # server tests: validation, approvals, auth API, routines, rules, Docker integration (skips without a daemon)
+npx playwright install chromium && npm run test:e2e  # browser e2e tests: approvals, routines, groups, handoffs, preview, rules, activity, phone layout, restart recovery
 cd desktop && npm i && xvfb-run -a node smoke.test.mjs  # Electron smoke test (drop xvfb-run on a Mac)
 ```
+
+GitHub Actions (`.github/workflows/ci.yml`) runs the format check, the server tests (with Docker, so the integration test really runs) and the e2e tests on every pull request and every push to `main`. If e2e fails, the Playwright traces are uploaded as an artifact on the run. Coding agents: see [`AGENTS.md`](AGENTS.md).
 
 ## Next steps (not built yet)
 
