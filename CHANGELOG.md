@@ -5,6 +5,8 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 ## Unreleased
 
 - The web app is rebuilt on [shadcn/ui](https://ui.shadcn.com) and Tailwind: the same features, screens and keyboard behavior, with shadcn's buttons, fields, switches, checkboxes, menus, dialogs and the teammate side panel, in a warm dark theme.
+- The shadcn components come straight from the shadcn CLI. The view tabs are shadcn Tabs, toasts are Sonner, the range and Watch / Take control switches and the color swatches are toggle groups, steps and request bodies fold with Collapsible, and every link-style and sidebar button is a shadcn Button. The app's own styles are Tailwind utilities now, so `styles.css` holds only the theme.
+- The README and landing-page screenshots show the new look.
 - A landing page in `docs/`, published to GitHub Pages by a new `Pages` workflow on every push to `main` that touches it.
 - The README shows screenshots of the approval card, the phone view and the first-run screen.
 

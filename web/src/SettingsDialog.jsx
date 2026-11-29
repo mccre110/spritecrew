@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { cn } from '@/lib/utils';
+import { inlineLink } from '@/lib/styles';
 import { Modal, Title, CloseX } from './Modal.jsx';
 import { api } from './api.js';
 import { Activity } from './Activity.jsx';
@@ -51,17 +52,19 @@ export function SettingsDialog({ section, onSection, onClose, config, bots, pref
       >
         <div className="px-2 py-2 text-sm font-semibold phone:hidden">Settings</div>
         {SECTIONS.map(([k, name]) => (
-          <button
+          <Button
             key={k}
+            variant="ghost"
+            size="sm"
             className={cn(
-              'flex-none rounded-md px-2 py-1.5 text-left text-sm whitespace-nowrap transition-colors hover:bg-sidebar-accent',
+              'flex-none justify-start px-2 font-normal hover:bg-sidebar-accent',
               section === k ? 'on bg-sidebar-accent font-medium' : 'text-muted-foreground hover:text-foreground',
             )}
             aria-current={section === k ? 'page' : undefined}
             onClick={() => onSection(k)}
           >
             {name}
-          </button>
+          </Button>
         ))}
       </nav>
       <div className="settings-pane flex min-h-0 min-w-0 flex-1 flex-col">
@@ -177,11 +180,11 @@ function General({ prefs, onPrefs }) {
           </span>
         </label>
         {!prefs?.tzPinned && prefs?.tz && prefs.tz !== here && (
-          <div className="warn tz-fix text-sm">
+          <div className="text-warn tz-fix text-sm">
             Another browser set it to {prefs.tz}, but this one is in {here}.{' '}
-            <button className="linkish" onClick={() => setTz(here)}>
+            <Button variant="link" className={cn(inlineLink, 'text-sm')} onClick={() => setTz(here)}>
               Use {here}
-            </button>
+            </Button>
           </div>
         )}
       </div>
@@ -214,7 +217,7 @@ function General({ prefs, onPrefs }) {
       </Row>
       <SingleKeys />
       {err && (
-        <div className="err pt-3" role="alert">
+        <div className="err text-sm text-destructive pt-3" role="alert">
           {err}
         </div>
       )}
@@ -298,12 +301,12 @@ function AgentKeys({ allMock }) {
         </div>
       ))}
       {err && (
-        <div className="err" role="alert" id="keys-err">
+        <div className="err text-sm text-destructive" role="alert" id="keys-err">
           {err}
         </div>
       )}
       {msg && (
-        <div className="ok-text text-sm" role="status">
+        <div className="text-ok text-sm" role="status">
           {msg}
         </div>
       )}
@@ -383,7 +386,7 @@ function Registries() {
       <p className="text-sm text-muted-foreground">Add teammates from other registries to your Marketplace.</p>
       {!list && !loadErr && <div className="text-sm text-muted-foreground">Loading…</div>}
       {loadErr && (
-        <div className="err" role="alert">
+        <div className="err text-sm text-destructive" role="alert">
           {loadErr}
         </div>
       )}
@@ -486,19 +489,19 @@ function About({ config }) {
       </dl>
       <div className="flex flex-col gap-1">
         <h4 className="mb-2 font-semibold">What's new</h4>
-        {err && <div className="err">{err}</div>}
+        {err && <div className="err text-sm text-destructive">{err}</div>}
         {!log && !err && <div className="text-sm text-muted-foreground">Loading…</div>}
         {(log || [])
           .map((r) => ({ ...r, items: r.items.filter((t) => !/^For developers:/i.test(t)) }))
           .filter((r) => r.items.length)
           .map((r) => (
             <section key={r.version} className="release" aria-label={r.version === 'Unreleased' ? 'Next release' : `v${r.version}`}>
-              <h5>
+              <h5 className="flex items-center gap-2 text-sm font-semibold">
                 {r.version === 'Unreleased' ? 'Next release' : `v${r.version}`}
                 {r.date && <span className="text-xs font-normal text-muted-foreground">{r.date}</span>}
                 {r.version === config?.version && <Badge variant="secondary">running</Badge>}
               </h5>
-              <ul>
+              <ul className="mt-1 mb-3 flex list-disc flex-col gap-1 pl-5 text-sm">
                 {r.items.map((t, i) => (
                   <li key={i}>
                     <Inline text={t} />

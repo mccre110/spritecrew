@@ -1,6 +1,10 @@
+'use client';
+
+import * as React from 'react';
 import { cn } from '@/lib/utils';
 import { CheckIcon } from 'lucide-react';
 import { Checkbox as CheckboxPrimitive } from 'radix-ui';
+
 function Checkbox({ className, ...props }) {
   return (
     <CheckboxPrimitive.Root
@@ -17,4 +21,5 @@ function Checkbox({ className, ...props }) {
     </CheckboxPrimitive.Root>
   );
 }
+
 export { Checkbox };

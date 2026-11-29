@@ -52,7 +52,7 @@ export function BotPicks({ bot, config }) {
         <span className="text-sm text-muted-foreground">No connectors yet. Add one from Connectors at the bottom of the sidebar.</span>
       )}
       {err && (
-        <div className="err" role="alert">
+        <div className="err text-sm text-destructive" role="alert">
           {err}
         </div>
       )}

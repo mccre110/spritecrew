@@ -1,15 +1,20 @@
+import * as React from 'react';
 import { cn } from '@/lib/utils';
 import { CheckIcon, ChevronRightIcon, CircleIcon } from 'lucide-react';
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
+
 function DropdownMenu({ ...props }) {
   return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
 }
+
 function DropdownMenuPortal({ ...props }) {
   return <DropdownMenuPrimitive.Portal data-slot="dropdown-menu-portal" {...props} />;
 }
+
 function DropdownMenuTrigger({ ...props }) {
   return <DropdownMenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />;
 }
+
 function DropdownMenuContent({ className, sideOffset = 4, ...props }) {
   return (
     <DropdownMenuPrimitive.Portal>
@@ -25,9 +30,11 @@ function DropdownMenuContent({ className, sideOffset = 4, ...props }) {
     </DropdownMenuPrimitive.Portal>
   );
 }
+
 function DropdownMenuGroup({ ...props }) {
   return <DropdownMenuPrimitive.Group data-slot="dropdown-menu-group" {...props} />;
 }
+
 function DropdownMenuItem({ className, inset, variant = 'default', ...props }) {
   return (
     <DropdownMenuPrimitive.Item
@@ -42,6 +49,7 @@ function DropdownMenuItem({ className, inset, variant = 'default', ...props }) {
     />
   );
 }
+
 function DropdownMenuCheckboxItem({ className, children, checked, ...props }) {
   return (
     <DropdownMenuPrimitive.CheckboxItem
@@ -62,9 +70,11 @@ function DropdownMenuCheckboxItem({ className, children, checked, ...props }) {
     </DropdownMenuPrimitive.CheckboxItem>
   );
 }
+
 function DropdownMenuRadioGroup({ ...props }) {
   return <DropdownMenuPrimitive.RadioGroup data-slot="dropdown-menu-radio-group" {...props} />;
 }
+
 function DropdownMenuRadioItem({ className, children, ...props }) {
   return (
     <DropdownMenuPrimitive.RadioItem
@@ -84,6 +94,7 @@ function DropdownMenuRadioItem({ className, children, ...props }) {
     </DropdownMenuPrimitive.RadioItem>
   );
 }
+
 function DropdownMenuLabel({ className, inset, ...props }) {
   return (
     <DropdownMenuPrimitive.Label
@@ -94,15 +105,19 @@ function DropdownMenuLabel({ className, inset, ...props }) {
     />
   );
 }
+
 function DropdownMenuSeparator({ className, ...props }) {
   return <DropdownMenuPrimitive.Separator data-slot="dropdown-menu-separator" className={cn('-mx-1 my-1 h-px bg-border', className)} {...props} />;
 }
+
 function DropdownMenuShortcut({ className, ...props }) {
   return <span data-slot="dropdown-menu-shortcut" className={cn('ml-auto text-xs tracking-widest text-muted-foreground', className)} {...props} />;
 }
+
 function DropdownMenuSub({ ...props }) {
   return <DropdownMenuPrimitive.Sub data-slot="dropdown-menu-sub" {...props} />;
 }
+
 function DropdownMenuSubTrigger({ className, inset, children, ...props }) {
   return (
     <DropdownMenuPrimitive.SubTrigger
@@ -119,6 +134,7 @@ function DropdownMenuSubTrigger({ className, inset, children, ...props }) {
     </DropdownMenuPrimitive.SubTrigger>
   );
 }
+
 function DropdownMenuSubContent({ className, ...props }) {
   return (
     <DropdownMenuPrimitive.SubContent
@@ -131,20 +147,21 @@ function DropdownMenuSubContent({ className, ...props }) {
     />
   );
 }
+
 export {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
+  DropdownMenuPortal,
+  DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuGroup,
-  DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuPortal,
+  DropdownMenuItem,
+  DropdownMenuCheckboxItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuSub,
-  DropdownMenuSubContent,
   DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
+  DropdownMenuSubContent,
 };

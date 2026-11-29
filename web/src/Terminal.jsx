@@ -3,6 +3,7 @@ import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { Button } from '@/components/ui/button';
+import { dot } from '@/lib/styles';
 import { Kbd } from '@/components/ui/kbd';
 import { api } from './api.js';
 import { clickedTabNow } from './Tabs.jsx';
@@ -102,9 +103,9 @@ export default function Terminal({ bot, config, active, onLeave }) {
         ? `container ${bot.spriteName?.replace(/^docker:/, '')}`
         : 'a local folder (not sandboxed)';
   return (
-    <div className="terminal">
-      <div className="term-bar">
-        <span className={`dot ${state === 'open' ? 'ok' : state === 'closed' ? 'bad' : ''}`} aria-hidden />
+    <div className="terminal group/term flex min-h-0 flex-1 flex-col">
+      <div className="term-bar flex min-w-0 flex-wrap items-center gap-2 border-b px-4 py-2 text-sm">
+        <span className={dot({ tone: state === 'open' ? 'ok' : state === 'closed' ? 'bad' : 'idle' })} aria-hidden />
         <span>{state === 'open' ? `Shell on ${where}` : state === 'closed' ? `Disconnected${reason ? `: ${reason}` : ''}` : 'Connecting…'}</span>
         <span className="text-muted-foreground" id={`term-hint-${bot.id}`}>
           {' '}
@@ -122,7 +123,12 @@ export default function Terminal({ bot, config, active, onLeave }) {
           </Button>
         )}
       </div>
-      <div className="term-host" ref={host} role="region" aria-label={`Terminal on ${bot.name}`} />
+      <div
+        className="term-host min-h-0 flex-1 bg-black p-2 group-focus-within/term:shadow-[inset_0_0_0_2px_var(--ring)]"
+        ref={host}
+        role="region"
+        aria-label={`Terminal on ${bot.name}`}
+      />
     </div>
   );
 }

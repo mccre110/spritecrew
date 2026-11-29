@@ -5,7 +5,7 @@ Notes for coding agents working on this repo. See `README.md` for what Spritecre
 ## Layout
 
 - `server/` Node 24 Express + WebSocket server (ES modules, no build step). `src/crew.js` runs bots and the approval queue; `src/backends/` has the `sprites`, `docker` and `local` backends.
-- `web/` React 19 + Vite chat UI, built with Tailwind v4 and [shadcn/ui](https://ui.shadcn.com) (plain JSX, `web/components.json`). shadcn components live in `web/src/components/ui/`; app-specific styles (chat bubbles, approval cards, the phone drawer) are in `web/src/styles.css`. Dialogs and the teammate panel go through `web/src/Modal.jsx`. `npm run build` writes `web/dist`, which the server serves.
+- `web/` React 19 + Vite chat UI, built with Tailwind v4 and [shadcn/ui](https://ui.shadcn.com) (plain JSX, `web/components.json`). shadcn components live in `web/src/components/ui/`; add new ones with `npx shadcn add <name>` from `web/` (check its imports still use `@/lib/utils`). Style with Tailwind utilities in the JSX; recipes the thread and the group room share (bubbles, approval cards, avatars) are in `web/src/lib/styles.js`, and `web/src/styles.css` holds only the theme tokens and base rules. Dialogs and the teammate panel go through `web/src/Modal.jsx`. `npm run build` writes `web/dist`, which the server serves.
 - `bot/` files copied onto each bot: `sbot` (the only way out), `ROLE_TEMPLATE.md`, and `mock-agent.mjs` for local mode.
 - `e2e/` Playwright tests, `server/test/` `node:test` tests, `marketplace/` built-in teammate templates (extra registries come from Settings › Marketplace and `CREW_REGISTRY_URLS`, see `server/src/marketplace.js`), `desktop/` Electron wrapper, `docker/` the Sprite stand-in image.
 

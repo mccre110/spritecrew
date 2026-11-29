@@ -237,7 +237,7 @@ export function Routines({ bot, onRan, tz: crewTz, onDirty, config }) {
           )}
         </div>
         {err && (
-          <div className="err" role="alert" id="routine-err">
+          <div className="err text-sm text-destructive" role="alert" id="routine-err">
             {err}
           </div>
         )}

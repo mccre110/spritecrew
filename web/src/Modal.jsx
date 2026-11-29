@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { XIcon } from 'lucide-react';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { Announcer } from './Confirm.jsx';
@@ -66,21 +67,14 @@ export function Modal({ onClose, className, children, closeLabel = 'Close', show
 }
 
 export function CloseX({ label = 'Close', className, onClick }) {
-  const cls = cn(
-    'absolute top-3 right-3 inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none',
-    className,
+  const cls = cn('absolute top-3 right-3 text-muted-foreground hover:text-foreground', className);
+  const button = (
+    <Button type="button" variant="ghost" size="icon-sm" className={cls} aria-label={label} onClick={onClick}>
+      <XIcon aria-hidden />
+    </Button>
   );
-  if (onClick)
-    return (
-      <button type="button" className={cls} aria-label={label} onClick={onClick}>
-        <XIcon className="size-4" aria-hidden />
-      </button>
-    );
-  return (
-    <DialogPrimitive.Close className={cls} aria-label={label}>
-      <XIcon className="size-4" aria-hidden />
-    </DialogPrimitive.Close>
-  );
+  if (onClick) return button;
+  return <DialogPrimitive.Close asChild>{button}</DialogPrimitive.Close>;
 }
 
 // The right-hand panel (shadcn Sheet). A click on the dimmed page beside it closes it, as does Esc.

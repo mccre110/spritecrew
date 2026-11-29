@@ -1,8 +1,10 @@
+import * as React from 'react';
 import { cn } from '@/lib/utils';
 import { ChevronDownIcon } from 'lucide-react';
+
 function NativeSelect({ className, size = 'default', ...props }) {
   return (
-    <div className="group/native-select relative w-fit has-[select:disabled]:opacity-50 has-[select.w-full]:w-full" data-slot="native-select-wrapper">
+    <div className="group/native-select relative w-fit has-[select:disabled]:opacity-50" data-slot="native-select-wrapper">
       <select
         data-slot="native-select"
         data-size={size}
@@ -22,10 +24,13 @@ function NativeSelect({ className, size = 'default', ...props }) {
     </div>
   );
 }
+
 function NativeSelectOption({ className, ...props }) {
   return <option data-slot="native-select-option" className={cn('bg-[Canvas] text-[CanvasText]', className)} {...props} />;
 }
+
 function NativeSelectOptGroup({ className, ...props }) {
   return <optgroup data-slot="native-select-optgroup" className={cn('bg-[Canvas] text-[CanvasText]', className)} {...props} />;
 }
+
 export { NativeSelect, NativeSelectOptGroup, NativeSelectOption };

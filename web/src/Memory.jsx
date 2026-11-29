@@ -166,7 +166,7 @@ export function Memory({ bot, onRolledBack, onDirty }) {
         )}
       </section>
       {err && (
-        <div className="err" role="alert">
+        <div className="err text-sm text-destructive" role="alert">
           {err}
         </div>
       )}

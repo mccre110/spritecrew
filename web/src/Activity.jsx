@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
-import { cn } from '@/lib/utils';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api } from './api.js';
+import { cn } from '@/lib/utils';
+import { column, inlineLink } from '@/lib/styles';
+import { Button } from '@/components/ui/button';
 
 const n = (x) => (x >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : x >= 1e3 ? `${(x / 1e3).toFixed(1)}k` : String(x || 0));
 const usd = (x) => (x ? `$${x < 0.01 ? x.toFixed(4) : x < 1 ? x.toFixed(3) : x.toFixed(2)}` : '—');
@@ -27,25 +30,17 @@ export function Activity({ bots, onOpenBot, embedded }) {
   const t = data.totals;
   const rows = [...data.bots].sort((a, b) => b.recent.cost - a.recent.cost || b.recent.turns - a.recent.turns);
   const range = (
-    <div className="inline-flex h-8 items-center rounded-lg bg-muted p-[3px]" role="group" aria-label="Range">
+    <ToggleGroup type="single" variant="outline" size="sm" aria-label="Range" value={String(days)} onValueChange={(v) => v && setDays(Number(v))}>
       {[7, 14, 30].map((d) => (
-        <button
-          key={d}
-          aria-pressed={days === d}
-          className={cn(
-            'h-full rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors',
-            days === d ? 'on border border-input bg-input/30 text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
-          )}
-          onClick={() => setDays(d)}
-        >
+        <ToggleGroupItem key={d} value={String(d)} className="text-xs">
           {d} days
-        </button>
+        </ToggleGroupItem>
       ))}
-    </div>
+    </ToggleGroup>
   );
   const stat = 'stat flex flex-col gap-0.5 rounded-lg border bg-card p-3';
   const body = (
-    <div className="column wide flex w-full flex-col gap-4">
+    <div className={cn(column, 'wide flex w-full max-w-[960px] flex-col gap-4')}>
       {embedded && (
         <div className="activity-range flex flex-wrap items-center justify-between gap-2">
           <span className="text-sm text-muted-foreground">Cost as each agent reports it. Codex and Gemini report tokens only.</span>
@@ -80,7 +75,10 @@ export function Activity({ bots, onOpenBot, embedded }) {
         role="region"
         aria-label="Activity per teammate, scrolls sideways on small screens"
       >
-        <table className="activity w-full" aria-label="Activity per teammate">
+        <table
+          className="activity w-full [&_td]:border-b [&_td]:px-3 [&_td]:py-2 [&_td]:text-left [&_td]:text-sm [&_td]:whitespace-nowrap [&_th]:border-b [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:text-sm [&_th]:whitespace-nowrap [&_thead_th]:text-xs [&_thead_th]:font-medium [&_thead_th]:text-muted-foreground"
+          aria-label="Activity per teammate"
+        >
           <thead>
             <tr>
               <th scope="col">Teammate</th>
@@ -98,9 +96,9 @@ export function Activity({ bots, onOpenBot, embedded }) {
             {rows.map((b) => (
               <tr key={b.id}>
                 <th scope="row">
-                  <button className="linkish" onClick={() => onOpenBot(b.id)}>
+                  <Button variant="link" className={cn(inlineLink, 'text-sm')} onClick={() => onOpenBot(b.id)}>
                     {b.name}
-                  </button>
+                  </Button>
                 </th>
                 <td>{b.recent.turns}</td>
                 <td>{dur(b.recent.turns ? b.recent.seconds / b.recent.turns : 0, b.recent.turns)}</td>

@@ -1,6 +1,6 @@
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
+import { Tabs as TabsRoot, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
-import { tabsListVariants, tabsTriggerClass } from '@/components/ui/tabs';
 
 export const tabId = (base, k) => `${base}-tab-${k}`;
 export const panelId = (base, k) => `${base}-panel-${k}`;
@@ -19,53 +19,33 @@ export function clickedTabNow(key) {
   return a === tab || !a || a === document.body;
 }
 
-// shadcn's Tabs look, with the ARIA tabs pattern done here: panels stay mounted (hidden) and have fixed ids,
-// one tab is in the Tab order, and arrow keys, Home and End move between them.
+// shadcn Tabs for the tab row. Radix does the ARIA tabs pattern (one tab in the Tab order; arrows, Home and End move).
+// The panels live elsewhere in the page and some stay mounted while hidden, so they're plain role="tabpanel" elements
+// with fixed ids (panelId), and each trigger points at its panel by that id.
 export function Tabs({ items, value, onChange, base, label, className, tabRef }) {
+  // tabRef always points at the selected tab. It's set here rather than passed as a ref, because moving a ref
+  // from one Radix trigger to another mid-render confuses its arrow-key order for a moment.
   const list = useRef(null);
-  const enabled = items.filter((t) => !t.disabled);
-  const key = (e) => {
-    const i = enabled.findIndex((t) => t.key === value);
-    let next = null;
-    if (e.key === 'ArrowRight') next = enabled[(i + 1) % enabled.length];
-    if (e.key === 'ArrowLeft') next = enabled[(i - 1 + enabled.length) % enabled.length];
-    if (e.key === 'Home') next = enabled[0];
-    if (e.key === 'End') next = enabled.at(-1);
-    if (!next) return;
-    e.preventDefault();
-    onChange(next.key);
-    list.current?.querySelector(`#${CSS.escape(tabId(base, next.key))}`)?.focus();
-  };
+  useLayoutEffect(() => {
+    if (tabRef) tabRef.current = list.current?.querySelector(`#${CSS.escape(tabId(base, value))}`) || null;
+  });
   return (
-    <div
-      className={cn(tabsListVariants(), 'h-9 max-w-full justify-start overflow-x-auto', className)}
-      data-slot="tabs-list"
-      data-variant="default"
-      role="tablist"
-      aria-label={label}
-      ref={list}
-      onKeyDown={key}
-    >
-      {items.map((t) => (
-        <button
-          key={t.key}
-          id={tabId(base, t.key)}
-          ref={t.key === value ? tabRef : undefined}
-          type="button"
-          role="tab"
-          data-slot="tabs-trigger"
-          data-state={value === t.key ? 'active' : 'inactive'}
-          aria-selected={value === t.key}
-          aria-controls={panelId(base, t.key)}
-          tabIndex={value === t.key ? 0 : -1}
-          className={cn(tabsTriggerClass, 'flex-none px-3')}
-          disabled={t.disabled}
-          title={t.title}
-          onClick={() => onChange(t.key)}
-        >
-          {t.label}
-        </button>
-      ))}
-    </div>
+    <TabsRoot value={value} onValueChange={onChange} className={cn('min-w-0', className)}>
+      <TabsList ref={list} className="h-9 max-w-full justify-start overflow-x-auto" aria-label={label}>
+        {items.map((t) => (
+          <TabsTrigger
+            key={t.key}
+            value={t.key}
+            id={tabId(base, t.key)}
+            aria-controls={panelId(base, t.key)}
+            className="flex-none px-3 forced-colors:data-[state=active]:outline-2 forced-colors:data-[state=active]:outline-solid forced-colors:data-[state=active]:outline-[CanvasText]"
+            disabled={t.disabled}
+            title={t.title}
+          >
+            {t.label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </TabsRoot>
   );
 }

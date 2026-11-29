@@ -17,6 +17,7 @@ import { Tabs, panelId, tabId } from './Tabs.jsx';
 import { ConfirmButton, toast } from './Confirm.jsx';
 import { colorOf, avatarStyle } from './colors.js';
 import { day } from './time.js';
+import { avatar } from '@/lib/styles';
 
 const AGENT_LABEL = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', mock: 'Mock agent' };
 const initial = (name) => (name || '?').trim().charAt(0).toUpperCase() || '?';
@@ -111,15 +112,21 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
       className="drawer"
     >
       <div className="drawer-head flex items-center gap-3 px-4 pt-4 pb-3">
-        <span className="avatar" style={avatarStyle(bot)} aria-hidden>
+        <span className={avatar()} style={avatarStyle(bot)} aria-hidden>
           {initial(bot.name)}
         </span>
         <Title className="min-w-0 flex-1 truncate">{bot.name} settings</Title>
         <CloseX className="static" label="Close" onClick={tryClose} />
       </div>
       {leaving && (
-        <div className="leave-bar mb-3" role="alertdialog" aria-label="Unsaved changes" aria-describedby="leave-msg" data-esc-local>
-          <span id="leave-msg">
+        <div
+          className="leave-bar mx-4 mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-warn/45 bg-warn/8 px-3 py-2 text-sm"
+          role="alertdialog"
+          aria-label="Unsaved changes"
+          aria-describedby="leave-msg"
+          data-esc-local
+        >
+          <span id="leave-msg" className="flex-[1_1_200px]">
             You have unsaved changes to {bot.name}'s {whatText}.
           </span>
           <Button
@@ -324,7 +331,7 @@ function Profile({ bot, config, onDeleted, onDirty }) {
             />
           </label>
           {nameErr && (
-            <div className="err" role="alert" id="profile-err">
+            <div className="err text-sm text-destructive" role="alert" id="profile-err">
               {err}
             </div>
           )}
@@ -332,7 +339,7 @@ function Profile({ bot, config, onDeleted, onDirty }) {
         <fieldset className="color-field flex flex-col">
           <legend className="mb-2 text-sm font-medium">Color</legend>
           <div className="flex items-start gap-3">
-            <span className="avatar size-12 text-lg" style={avatarStyle({ color })} aria-hidden>
+            <span className={cn(avatar(), 'size-12 text-lg')} style={avatarStyle({ color })} aria-hidden>
               {initial(name || bot.name)}
             </span>
             <Swatches value={color} onChange={setColor} />
@@ -348,7 +355,7 @@ function Profile({ bot, config, onDeleted, onDirty }) {
           </span>
         </div>
         {err && !nameErr && (
-          <div className="err" role="alert" id="profile-err">
+          <div className="err text-sm text-destructive" role="alert" id="profile-err">
             {err}
           </div>
         )}
@@ -464,7 +471,7 @@ function PreviewPortSetting({ bot, sprites }) {
         </div>
       </div>
       {err && (
-        <div className="err" role="alert" id="port-err">
+        <div className="err text-sm text-destructive" role="alert" id="port-err">
           {err}
         </div>
       )}
@@ -535,7 +542,11 @@ function DesktopSetting({ bot }) {
           }}
         />
       </div>
-      <div id="desktop-state" className={cn('desktop-state flex items-center gap-2 text-sm empty:hidden', d?.state === 'error' && 'err')} aria-live="polite">
+      <div
+        id="desktop-state"
+        className={cn('desktop-state flex items-center gap-2 text-sm empty:hidden', d?.state === 'error' && 'err text-destructive')}
+        aria-live="polite"
+      >
         {status}
         {d?.state === 'error' && d.on && (
           <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => set(false)}>
@@ -545,7 +556,7 @@ function DesktopSetting({ bot }) {
       </div>
       {asking && (
         <div
-          className="confirm"
+          className="confirm inline-flex flex-wrap items-center gap-2"
           role="group"
           aria-label={`Close everything open on ${bot.name}'s screen and turn the desktop off?`}
           data-esc-local
@@ -576,7 +587,7 @@ function DesktopSetting({ bot }) {
         </div>
       )}
       {err && (
-        <div className="err" role="alert" id="desktop-err">
+        <div className="err text-sm text-destructive" role="alert" id="desktop-err">
           {err}
         </div>
       )}

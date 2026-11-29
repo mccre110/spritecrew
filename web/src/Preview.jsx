@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
 import { RotateCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { dot } from '@/lib/styles';
 import { ConfirmButton, toast } from './Confirm.jsx';
 
 // Live view of whatever the bot serves on its Preview port (8080 on a Sprite unless changed in its settings, via the Sprite's URL).
@@ -45,12 +46,12 @@ export function Preview({ bot, active }) {
   };
 
   return (
-    <div className="preview-pane">
-      <div className="preview-bar">
-        <span className={`dot ${p?.listening ? 'ok' : 'idle'}`} aria-hidden />
+    <div className="preview-pane flex min-h-0 flex-1 flex-col bg-background">
+      <div className="preview-bar flex min-w-0 flex-wrap items-center gap-2 border-b px-4 py-2 text-sm">
+        <span className={dot({ tone: p?.listening ? 'ok' : 'idle' })} aria-hidden />
         <span role="status">{!p ? 'Checking…' : p.listening ? `Serving on port ${p.port}` : `Nothing on port ${p.port} yet`}</span>
         {p?.url && (
-          <code className="preview-url" title={p.url}>
+          <code className="preview-url min-w-0 truncate text-xs" title={p.url}>
             {p.url}
           </code>
         )}
@@ -90,7 +91,7 @@ export function Preview({ bot, active }) {
         )}
       </div>
       {err && (
-        <div className="err px-4 py-2" role="alert">
+        <div className="err text-sm text-destructive px-4 py-2" role="alert">
           {err}
         </div>
       )}
@@ -99,7 +100,7 @@ export function Preview({ bot, active }) {
           key={nonce}
           title={`${bot.name}'s app`}
           src={p.url}
-          className="preview-frame"
+          className="preview-frame min-h-0 w-full flex-1 border-0 bg-white"
           sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-downloads"
         />
       ) : (

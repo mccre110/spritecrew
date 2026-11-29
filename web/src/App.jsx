@@ -13,6 +13,32 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
+import {
+  forcedOn,
+  approvalCard,
+  approvalMethod,
+  approvalButtons,
+  quoteBlock,
+  outcome,
+  bubble,
+  who,
+  whoDot,
+  inlineLink,
+  systemNote,
+  typing,
+  toolLine,
+  avatar,
+  countBadge,
+  dot,
+  statusClass,
+  messages as messagesClass,
+  column,
+  composer,
+  composerErr,
+  chatPane,
+  threadHeader,
+} from '@/lib/styles';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Icon } from './Icon.jsx';
 import { Modal, Title } from './Modal.jsx';
 import { api, deletedHere, OFFLINE } from './api.js';
@@ -504,8 +530,12 @@ export default function App() {
   else main = <div className="empty grid place-items-center text-muted-foreground">Loading…</div>;
 
   const sideLabel = 'flex h-8 items-center justify-between px-2 text-xs font-medium text-muted-foreground';
+  const sideRow = 'side-btn h-auto w-full min-w-0 justify-start gap-2 rounded-lg px-2 py-1.5 text-left font-normal hover:bg-sidebar-accent';
   return (
-    <div className={`app ${drawer ? 'drawer-open' : ''}`} style={{ '--side': `${sideW}px` }}>
+    <div
+      className={cn('app grid h-dvh grid-cols-[var(--side,280px)_minmax(0,1fr)] phone:grid-cols-[minmax(0,1fr)]', drawer && 'drawer-open')}
+      style={{ '--side': `${sideW}px` }}
+    >
       <Button
         ref={hamburger}
         variant="outline"
@@ -517,13 +547,22 @@ export default function App() {
         onClick={() => setDrawer(!drawer)}
       >
         <Icon name="menu" size={20} />
-        {waiting > 0 && !drawer && <span className="badge ham-badge">{waiting}</span>}
+        {waiting > 0 && !drawer && <Badge className={cn(countBadge, 'ham-badge absolute -top-1.5 -right-1.5')}>{waiting}</Badge>}
       </Button>
-      {drawer && <div className="scrim" onClick={() => setDrawer(false)} />}
+      {drawer && <div className="scrim hidden phone:fixed phone:inset-0 phone:z-[35] phone:block phone:bg-black/55" onClick={() => setDrawer(false)} />}
       <div className="sr-only" role="status" aria-live="polite">
         {announce}
       </div>
-      <aside className="sidebar" aria-label="Your crew" inert={phone && !drawer ? true : undefined}>
+      <aside
+        className={cn(
+          'sidebar relative flex min-h-0 min-w-0 flex-col gap-2 border-r border-sidebar-border bg-sidebar p-3 text-sidebar-foreground',
+          // On a phone it's a drawer that slides in from the left.
+          'phone:fixed phone:inset-y-0 phone:left-0 phone:z-40 phone:w-[min(86vw,320px)] phone:-translate-x-[105%] phone:transition-transform phone:duration-200',
+          drawer && 'phone:translate-x-0',
+        )}
+        aria-label="Your crew"
+        inert={phone && !drawer ? true : undefined}
+      >
         <div className="brand flex h-10 items-center gap-2 px-2 text-base font-semibold tracking-tight">
           <span className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground" aria-hidden>
             <Sparkles className="size-4" />
@@ -543,9 +582,9 @@ export default function App() {
         {updated && (
           <div className="updated mx-1 rounded-lg border px-3 py-2 text-sm" role="status">
             Spritecrew was updated.{' '}
-            <button className="linkish" onClick={() => location.reload()}>
+            <Button variant="link" className={inlineLink} onClick={() => location.reload()}>
               Reload
-            </button>
+            </Button>
           </div>
         )}
         <div className="side-scroll -mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1 pt-1">
@@ -560,16 +599,17 @@ export default function App() {
               {groups.map((g) => {
                 const current = view === 'group' && activeGroup === g.id;
                 return (
-                  <button
+                  <Button
                     key={g.id}
-                    className={`side-btn group-btn ${current ? 'active' : ''}`}
+                    variant="ghost"
+                    className={cn(sideRow, 'group-btn', current && cn('active bg-sidebar-accent', forcedOn))}
                     aria-current={current ? 'page' : undefined}
                     onClick={() => go('group', g.id)}
                   >
                     <Hash className="hash size-4 text-muted-foreground" aria-hidden />
                     <span className="group-name min-w-0 flex-1 truncate">{g.name}</span>
                     <span className="text-xs text-muted-foreground">{g.everyone ? 'all' : g.members.length}</span>
-                  </button>
+                  </Button>
                 );
               })}
             </section>
@@ -587,34 +627,38 @@ export default function App() {
               const last = [...list].reverse().find((m) => (m.role === 'bot' || m.role === 'user') && !m.group && !m.room);
               const current = b.id === active && view === 'thread';
               return (
-                <button
+                <Button
                   key={b.id}
-                  className={`botrow ${current ? 'active' : ''}`}
+                  variant="ghost"
+                  className={cn(
+                    'botrow h-auto w-full min-w-0 justify-start gap-3 rounded-lg px-2 py-2 text-left font-normal hover:bg-sidebar-accent',
+                    current && cn('active bg-sidebar-accent', forcedOn),
+                  )}
                   aria-current={current ? 'page' : undefined}
                   onClick={() => go('thread', b.id)}
                 >
-                  <span className={`avatar ${b.status === 'working' ? 'busy' : ''}`} style={avatarStyle(b)} aria-hidden>
+                  <span className={avatar({ busy: b.status === 'working' })} style={avatarStyle(b)} aria-hidden>
                     {initial(b.name)}
                   </span>
-                  <span className="meta">
-                    <span className="name">{b.name}</span>
-                    <span className={`status s-${b.status}`}>
+                  <span className="meta flex min-w-0 flex-1 flex-col">
+                    <span className="name truncate text-sm font-medium">{b.name}</span>
+                    <span className={statusClass(b.status, 'truncate text-xs')}>
                       {STATUS[b.status] || b.status}
                       {last && b.status === 'idle' ? ` · ${plain(last.text)}` : ''}
                     </span>
                   </span>
                   {pending > 0 && (
-                    <span className="badge" aria-label={`${pending} waiting for approval`}>
+                    <Badge className={countBadge} aria-label={`${pending} waiting for approval`}>
                       {pending}
-                    </span>
+                    </Badge>
                   )}
-                </button>
+                </Button>
               );
             })}
             {bots && !bots.length && (
-              <button className={`side-btn new ${view === 'new' ? 'active' : ''}`} onClick={() => go('new')}>
+              <Button variant="ghost" className={cn(sideRow, 'new', view === 'new' && cn('active bg-sidebar-accent', forcedOn))} onClick={() => go('new')}>
                 <Icon name="plus" size={16} /> New teammate
-              </button>
+              </Button>
             )}
           </nav>
         </div>
@@ -632,7 +676,11 @@ export default function App() {
           <Connectors config={config} />
         </div>
         <div
-          className="resizer"
+          className={cn(
+            'resizer absolute top-0 -right-1 z-[25] h-full w-2 cursor-col-resize outline-none phone:hidden',
+            'hover:bg-(image:--grip) focus-visible:bg-(image:--grip) in-[.resizing]:bg-(image:--grip)',
+            '[--grip:linear-gradient(90deg,transparent_3px,var(--primary)_3px,var(--primary)_5px,transparent_5px)]',
+          )}
           role="separator"
           aria-orientation="vertical"
           aria-label="Resize sidebar"
@@ -651,7 +699,7 @@ export default function App() {
           }}
         />
       </aside>
-      <main className="main" inert={phone && drawer ? true : undefined}>
+      <main className="main flex min-w-0 flex-col overflow-hidden [&>:last-child]:min-h-0 [&>:last-child]:flex-1" inert={phone && drawer ? true : undefined}>
         {!online && (
           <div
             className="offline-bar flex flex-none items-center justify-center gap-3 border-b px-4 py-2 text-sm phone:pl-16"
@@ -840,7 +888,7 @@ function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
           {bots.map((b) => (
             <label key={b.id} className="member-pick flex cursor-pointer items-center gap-2.5 rounded-md px-1 py-1.5 text-sm hover:bg-accent/50">
               <Checkbox checked={members.has(b.id)} onCheckedChange={() => toggle(b.id)} />
-              <span className="avatar tiny" style={avatarStyle(b)} aria-hidden>
+              <span className={avatar({ size: 'tiny' })} style={avatarStyle(b)} aria-hidden>
                 {initial(b.name)}
               </span>
               {b.name}
@@ -852,7 +900,7 @@ function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
           )}
         </fieldset>
         {err && (
-          <div className="err" role="alert" id="group-err">
+          <div className="err text-sm text-destructive" role="alert" id="group-err">
             {err}
           </div>
         )}
@@ -920,14 +968,14 @@ function Connectors({ config }) {
           <Button ref={toggle} variant="outline" className={cn('conn-toggle w-full justify-start gap-2 px-3', open && 'bg-accent')}>
             <span>Connectors</span>
             <span className="truncate text-xs font-normal text-muted-foreground">{summary}</span>
-            {unlocked.length > 0 && <span className="dot warn-dot" aria-label={`${unlocked.length} not locked to the desk`} />}
+            {unlocked.length > 0 && <span className={dot({ tone: 'warn' })} aria-label={`${unlocked.length} not locked to the desk`} />}
             <ChevronUp className={cn('caret ml-auto transition-transform', open && 'rotate-180')} aria-hidden />
           </Button>
         </PopoverTrigger>
         <PopoverContent side="top" align="start" className="conn-menu flex w-72 flex-col gap-2 p-2" aria-label="Connectors">
           <div className="px-2 pt-1 text-xs font-medium text-muted-foreground">Connected</div>
           {config.connectors?.error && (
-            <div className="err px-2" role="alert">
+            <div className="err text-sm text-destructive px-2" role="alert">
               {config.connectors.error}
             </div>
           )}
@@ -936,17 +984,18 @@ function Connectors({ config }) {
               const isUnlocked = config.unlocked?.includes(c.provider);
               return (
                 <li key={c.id} className="conn flex items-start gap-2.5 rounded-md px-2 py-1.5">
-                  <span className={`dot mt-1.5 ${isUnlocked ? 'warn-dot' : 'ok'}`} aria-hidden />
+                  <span className={cn(dot({ tone: isUnlocked ? 'warn' : 'ok' }), 'mt-1.5')} aria-hidden />
                   <span className="conn-text flex min-w-0 flex-col">
                     <span className="conn-name truncate text-sm font-medium">{c.name && c.name !== c.provider ? c.name : providerName(c.provider)}</span>
                     {isUnlocked ? (
-                      <button
-                        className="linkish lock-btn text-xs"
+                      <Button
+                        variant="link"
+                        className={cn(inlineLink, 'lock-btn text-xs')}
                         onClick={() => lock(c.id)}
                         title="Route it through Spritecrew, so every write asks you first"
                       >
                         Make writes ask me
-                      </button>
+                      </Button>
                     ) : (
                       <span className="text-xs text-muted-foreground">Writes ask you first</span>
                     )}
@@ -957,7 +1006,7 @@ function Connectors({ config }) {
           </ul>
           {!list.length && !config.connectors?.error && <div className="px-2 text-sm text-muted-foreground">None yet.</div>}
           {err && (
-            <div className="err px-2" role="alert">
+            <div className="err text-sm text-destructive px-2" role="alert">
               {err}
             </div>
           )}
@@ -1064,7 +1113,7 @@ function AddConnector({ config, onClose, returnFocus }) {
           />
         </Field>
         {mine && (
-          <span className="err field-err" id="conn-err" role="alert">
+          <span className="err text-sm text-destructive field-err" id="conn-err" role="alert">
             {err}
           </span>
         )}
@@ -1094,27 +1143,30 @@ function AddConnector({ config, onClose, returnFocus }) {
             onChange={(e) => setQ(e.target.value)}
             autoFocus
           />
-          {catalog && !catalog.live && config.mode === 'sprites' && <p className="warn text-sm">Couldn't reach Sprites. Showing the built-in connectors.</p>}
+          {catalog && !catalog.live && config.mode === 'sprites' && (
+            <p className="text-warn text-sm">Couldn't reach Sprites. Showing the built-in connectors.</p>
+          )}
           {!catalog && !err && <p className="text-sm text-muted-foreground">Loading…</p>}
           <div className="catalog grid gap-2 sm:grid-cols-2">
             {shown.map((c) => (
-              <button
+              <Button
                 key={c.provider}
-                className="catalog-item flex flex-col items-start gap-1 rounded-lg border bg-card p-3 text-left transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+                variant="outline"
+                className="catalog-item h-auto flex-col items-start gap-1 rounded-lg bg-card p-3 text-left font-normal whitespace-normal"
                 onClick={() => choose(c)}
               >
                 <strong className="text-sm font-semibold">{c.name}</strong>
                 <span className="text-sm text-muted-foreground">{c.blurb}</span>
                 <span className="text-xs">
                   {have.has(c.provider) ? (
-                    <span className="ok-text">✓ Connected</span>
+                    <span className="text-ok">✓ Connected</span>
                   ) : c.kind === 'oauth' ? (
                     <span className="text-muted-foreground">Signs in with {c.name}</span>
                   ) : c.kind === 'dashboard' ? (
                     <span className="text-muted-foreground">Added in the Sprites dashboard</span>
                   ) : null}
                 </span>
-              </button>
+              </Button>
             ))}
             {catalog && !shown.length && <p className="text-sm text-muted-foreground">Nothing matches "{q}".</p>}
           </div>
@@ -1192,7 +1244,7 @@ function AddConnector({ config, onClose, returnFocus }) {
         </div>
       )}
       {err && !claimed && (
-        <div className="err" role="alert">
+        <div className="err text-sm text-destructive" role="alert">
           {err}
         </div>
       )}
@@ -1217,7 +1269,9 @@ function Welcome({ config, bots, onAdded, onBuild }) {
     <div className="welcome overflow-y-auto">
       <div className="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-10 phone:px-4 phone:pt-16">
         <div className="flex max-w-3xl flex-col gap-3">
-          <h1 tabIndex={-1}>Hire AI teammates that each get their own computer.</h1>
+          <h1 tabIndex={-1} className="text-3xl leading-tight font-bold tracking-tight phone:text-2xl">
+            Hire AI teammates that each get their own computer.
+          </h1>
           <p className="lead text-lg text-muted-foreground">
             Each one is a Linux machine{config?.mode === 'sprites' ? ' (a Fly Sprite)' : ''} running the coding agent you already use. Message it like a
             coworker. It asks you before it touches anything outside its machine.
@@ -1308,7 +1362,7 @@ function NewBot({ config, onCreated, onCancel }) {
           </Field>
           {/* Outside the label, so the field's name stays "Name" and the error is read once, as its description. */}
           {err && nameErr && (
-            <span className="err field-err" role="alert" id="newbot-err">
+            <span className="err text-sm text-destructive field-err" role="alert" id="newbot-err">
               {err}
             </span>
           )}
@@ -1316,7 +1370,7 @@ function NewBot({ config, onCreated, onCancel }) {
         <fieldset className="color-field flex flex-col gap-2">
           <legend className="mb-2 text-sm font-medium">Color</legend>
           <div className="flex items-start gap-3">
-            <span className="avatar size-12 text-lg" style={avatarStyle({ color: form.color })} aria-hidden>
+            <span className={cn(avatar(), 'size-12 text-lg')} style={avatarStyle({ color: form.color })} aria-hidden>
               {initial(form.name || '?')}
             </span>
             <Swatches value={form.color} onChange={(color) => setForm({ ...form, color })} />
@@ -1357,7 +1411,7 @@ function NewBot({ config, onCreated, onCancel }) {
           <Switch id="newbot-desktop" checked={form.desktop} onCheckedChange={(desktop) => setForm({ ...form, desktop })} aria-describedby="desktop-hint" />
         </div>
         {err && !nameErr && (
-          <div className="err" role="alert">
+          <div className="err text-sm text-destructive" role="alert">
             {err}
           </div>
         )}
@@ -1469,25 +1523,26 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMat
   ];
 
   return (
-    <div className="thread">
-      <header>
-        <button
-          className="avatar avatar-btn"
+    <div className="thread flex h-full min-h-0 flex-col">
+      <header className={threadHeader}>
+        <Button
+          variant="ghost"
+          className={cn(avatar(), 'avatar-btn p-0 transition-[filter] hover:brightness-110')}
           style={avatarStyle(bot)}
           aria-label={`${bot.name}'s profile`}
           title="Profile and color"
           onClick={() => onMate('profile')}
         >
           {initial(bot.name)}
-        </button>
-        <div className="title">
-          <h1>{bot.name}</h1>
-          <div className={`status s-${bot.status}`}>
+        </Button>
+        <div className="title min-w-0 flex-1">
+          <h1 className="truncate text-lg leading-tight font-semibold">{bot.name}</h1>
+          <div className={statusClass(bot.status, 'truncate text-sm')}>
             {STATUS[bot.status] || bot.status}
             <span className="font-normal text-muted-foreground"> · {AGENT_LABEL[bot.agent] || bot.agent}</span>
           </div>
         </div>
-        <Tabs base="view" label="View" items={tabs} value={tab} onChange={setTab} tabRef={tabBtn} />
+        <Tabs base="view" label="View" className="phone:order-3 phone:w-full" items={tabs} value={tab} onChange={setTab} tabRef={tabBtn} />
         <div className="actions flex items-center gap-1">
           {bot.status === 'working' && (
             <Button variant="outline" size="sm" className="text-destructive" onClick={() => api.stop(bot.id).catch((x) => setErr(x.message))}>
@@ -1507,27 +1562,27 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMat
         </div>
       </header>
       {termOpened && (
-        <div className="term-pane" hidden={tab !== 'terminal'} role="tabpanel" id={panelId('view', 'terminal')} aria-labelledby={tabId('view', 'terminal')}>
+        <div className={termPane} hidden={tab !== 'terminal'} role="tabpanel" id={panelId('view', 'terminal')} aria-labelledby={tabId('view', 'terminal')}>
           <Suspense fallback={<div className="empty p-6 text-muted-foreground">Loading terminal…</div>}>
             <Terminal bot={bot} config={config} active={tab === 'terminal'} onLeave={() => tabBtn.current?.focus()} />
           </Suspense>
         </div>
       )}
       {deskOpened && (
-        <div className="term-pane" hidden={tab !== 'desktop'} role="tabpanel" id={panelId('view', 'desktop')} aria-labelledby={tabId('view', 'desktop')}>
+        <div className={termPane} hidden={tab !== 'desktop'} role="tabpanel" id={panelId('view', 'desktop')} aria-labelledby={tabId('view', 'desktop')}>
           <Suspense fallback={<div className="empty p-6 text-muted-foreground">Loading desktop…</div>}>
             <Desktop bot={bot} active={tab === 'desktop'} onLeave={() => tabBtn.current?.focus()} />
           </Suspense>
         </div>
       )}
       {tab === 'preview' && (
-        <div className="preview-wrap" role="tabpanel" id={panelId('view', 'preview')} aria-labelledby={tabId('view', 'preview')}>
+        <div className="preview-wrap flex min-h-0 flex-1 flex-col" role="tabpanel" id={panelId('view', 'preview')} aria-labelledby={tabId('view', 'preview')}>
           <Preview bot={bot} active />
         </div>
       )}
-      <div className="chat-pane" hidden={tab !== 'chat'} role="tabpanel" id={panelId('view', 'chat')} aria-labelledby={tabId('view', 'chat')}>
-        <div className="messages" role="log" aria-live="polite" aria-label={`Conversation with ${bot.name}`} tabIndex={0}>
-          <div className="column">
+      <div className={chatPane} hidden={tab !== 'chat'} role="tabpanel" id={panelId('view', 'chat')} aria-labelledby={tabId('view', 'chat')}>
+        <div className={messagesClass} role="log" aria-live="polite" aria-label={`Conversation with ${bot.name}`} tabIndex={0}>
+          <div className={column}>
             {withDays(groupSteps(visible)).map((g) =>
               g.day ? (
                 <DayDivider key={g.key} day={g.day} />
@@ -1538,7 +1593,7 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMat
               ),
             )}
             {bot.status === 'working' && (
-              <div className="typing" role="status">
+              <div className={typing} role="status">
                 {bot.name} is working…
               </div>
             )}
@@ -1546,7 +1601,7 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMat
           </div>
         </div>
         {showStarters && (
-          <div className="starters" aria-label="Suggestions">
+          <div className="starters flex flex-wrap justify-center gap-2 px-5 pb-2" aria-label="Suggestions">
             {starters.map((t) => (
               <Button
                 key={t}
@@ -1563,7 +1618,7 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMat
             ))}
           </div>
         )}
-        <form className="composer" onSubmit={send}>
+        <form className={composer} onSubmit={send}>
           <Textarea
             ref={input}
             aria-label={`Message ${bot.name}`}
@@ -1587,7 +1642,7 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMat
           </Button>
         </form>
         {err && (
-          <div className="err composer-err" role="alert" id="thread-err">
+          <div className={composerErr} role="alert" id="thread-err">
             {err}
           </div>
         )}
@@ -1614,8 +1669,8 @@ function Steps({ steps, live }) {
   const [open, setOpen] = useState(false);
   const latest = steps.at(-1).text;
   return (
-    <div className="steps-log">
-      <button className="steps-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+    <Collapsible open={open} onOpenChange={setOpen} className="steps-log max-w-full self-start text-xs text-muted-foreground">
+      <CollapsibleTrigger className="steps-toggle flex max-w-full gap-2 border-l-2 px-2 py-0.5 text-left whitespace-nowrap hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none">
         {open ? (
           <ChevronDown className="caret size-3.5 flex-none self-center" aria-hidden />
         ) : (
@@ -1623,77 +1678,77 @@ function Steps({ steps, live }) {
         )}
         {steps.length === 1 ? '1 step' : `${steps.length} steps`}
         {!open && (
-          <span className="steps-last">
+          <span className="steps-last min-w-0 truncate font-mono">
             {live ? '· ' : '· last: '}
             {latest.split('\n')[0]}
           </span>
         )}
-      </button>
-      {open && (
-        <ol>
+      </CollapsibleTrigger>
+      <CollapsibleContent asChild>
+        <ol className="mt-1 flex flex-col gap-1">
           {steps.map((m) => (
-            <li key={m.id} className="tool">
+            <li key={m.id} className={toolLine}>
               {m.text}
             </li>
           ))}
         </ol>
-      )}
-    </div>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
 function Message({ bot, bots = [], onOpenBot, m, onSettings }) {
-  if (m.role === 'tool') return <div className="tool">{m.text}</div>;
+  if (m.role === 'tool') return <div className={toolLine}>{m.text}</div>;
   if (m.role === 'system' && m.kind === 'needs-key')
     return (
-      <div className="system needs-key">
+      <div className={cn(systemNote, 'needs-key')}>
         {m.text}{' '}
         {onSettings && (
-          <button className="linkish" onClick={onSettings}>
+          <Button variant="link" className={cn(inlineLink, 'text-xs')} onClick={onSettings}>
             Add key
-          </button>
+          </Button>
         )}
       </div>
     );
   if (m.role === 'system' && m.kind === 'error')
     return (
-      <div className="system error-note" role="note">
+      <div className={cn(systemNote, 'error-note rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-left text-destructive')} role="note">
         <span aria-hidden>⚠ </span>
         {m.text}
         {m.detail && (
           <details>
             <summary className="mt-1 cursor-pointer text-xs">Details</summary>
-            <pre>{m.detail}</pre>
+            <pre className="mt-1 max-h-60 overflow-auto rounded-md bg-field p-2 text-xs whitespace-pre-wrap text-muted-foreground">{m.detail}</pre>
           </details>
         )}
       </div>
     );
-  if (m.role === 'system') return <div className="system">{m.text}</div>;
+  if (m.role === 'system') return <div className={systemNote}>{m.text}</div>;
   if (m.role === 'approval') return m.state === 'auto' ? <AutoRead m={m} /> : <Approval bot={bot} bots={bots} onOpenBot={onOpenBot} m={m} />;
   return (
     // A handoff arrives as input to this bot, but another teammate wrote it, so it isn't styled as yours.
-    <div className={`bubble ${m.role}${m.role === 'user' && m.handoff ? ' from-mate' : ''}`}>
+    <div className={bubble({ role: m.role, fromMate: m.role === 'user' && !!m.handoff })}>
       {m.role === 'bot' && (
-        <div className="who">
-          <span className="who-dot" style={{ background: colorOf(bot) }} aria-hidden />
+        <div className={who}>
+          <span className={whoDot} style={{ background: colorOf(bot) }} aria-hidden />
           {bot.name}
           {m.ts && <Stamp ts={m.ts} />}
         </div>
       )}
       {m.role === 'user' && !m.handoff && (
-        <div className="who you">
+        <div className={cn(who, 'you')}>
           You
           {m.ts && <Stamp ts={m.ts} />}
         </div>
       )}
-      {m.routine && <div className="who routine-tag">⏰ Routine: {m.routine.name}</div>}
-      {(m.group || m.room) && <div className="who room-tag"># From {m.group?.name || 'the crew room'}</div>}
+      {m.routine && <div className={cn(who, 'routine-tag')}>⏰ Routine: {m.routine.name}</div>}
+      {(m.group || m.room) && <div className={cn(who, 'room-tag')}># From {m.group?.name || 'the crew room'}</div>}
       {m.handoff && (
-        <div className="who handoff-tag">
+        <div className={cn(who, 'handoff-tag')}>
           {m.handoff.reply ? '↩ Reply from ' : '↪ Handed off by '}
-          <button className="linkish" onClick={() => onOpenBot?.(m.handoff.from)}>
+          <Button variant="link" className={cn(inlineLink, 'text-xs text-inherit')} onClick={() => onOpenBot?.(m.handoff.from)}>
             {m.handoff.fromName}
-          </button>
+          </Button>
           {m.role === 'user' && m.ts && <Stamp ts={m.ts} />}
         </div>
       )}
@@ -1705,13 +1760,16 @@ function Message({ bot, bots = [], onOpenBot, m, onSettings }) {
 function AutoRead({ m }) {
   const r = m.request;
   return (
-    <div className="tool read">
+    <div className={cn(toolLine, 'read border-l-ok/50')}>
       ↳ read {providerName(r.provider)} <code>{r.path}</code>
       {m.result && <span> · {m.result.error ? 'failed' : `HTTP ${m.result.http_status}`}</span>}
     </div>
   );
 }
 
+const termPane = 'term-pane flex min-h-0 flex-1 flex-col [&[hidden]]:hidden';
+
+const approvalTarget = 'target min-w-0 text-sm [overflow-wrap:anywhere]';
 const HEAD = { pending: 'wants to', approved: 'did', denied: 'was blocked from', expired: 'asked to' };
 const VERB = { GET: 'Read', POST: 'Create', PUT: 'Update', PATCH: 'Update', DELETE: 'Delete' };
 
@@ -1779,7 +1837,7 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
     <section
       ref={card}
       tabIndex={-1}
-      className={`approval ${m.state}${handoffTo ? ' handoff' : ''}`}
+      className={cn(approvalCard({ state: m.state }), handoffTo && 'handoff')}
       aria-label={
         aria || handoffTo
           ? aria || `${bot.name} ${HEAD[m.state]} hand off to ${target?.name || handoffTo}`
@@ -1787,68 +1845,76 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
       }
     >
       {pending && (
-        <div className="strip">
+        <div className="strip text-xs font-bold tracking-wider text-warn uppercase">
           Needs your OK ·{' '}
           {own ? own.title : handoffTo ? `Hand off to ${target?.name || handoffTo}` : `${VERB[r.method] || r.method} on ${providerName(r.provider)}`}
         </div>
       )}
-      <div className="head">
+      <div className="head flex min-w-0 flex-col gap-2">
         {handoffTo ? (
-          <div className="what">
-            <span className="method">HANDOFF</span>
-            <span className="target">
+          <div className="what flex min-w-0 items-baseline gap-2">
+            <span className={approvalMethod({ state: m.state })}>HANDOFF</span>
+            <span className={approvalTarget}>
               {bot.name} →{' '}
               {target ? (
-                <button className="linkish" onClick={() => onOpenBot?.(target.id)}>
+                <Button variant="link" className={inlineLink} onClick={() => onOpenBot?.(target.id)}>
                   {target.name}
-                </button>
+                </Button>
               ) : (
                 <code>{handoffTo}</code>
               )}
             </span>
           </div>
         ) : own ? (
-          <div className="what">
-            <span className="method">{own.tag}</span>
-            <span className="target">{own.title}</span>
+          <div className="what flex min-w-0 items-baseline gap-2">
+            <span className={approvalMethod({ state: m.state })}>{own.tag}</span>
+            <span className={approvalTarget}>{own.title}</span>
           </div>
         ) : (
-          <div className="what">
-            <span className="method">{r.method}</span>
-            <code className="target">
+          <div className="what flex min-w-0 items-baseline gap-2">
+            <span className={approvalMethod({ state: m.state })}>{r.method}</span>
+            <code className={approvalTarget}>
               {providerName(r.provider)} {r.path}
             </code>
           </div>
         )}
         {r.why && (
-          <div className="why">
+          <div className="why [overflow-wrap:anywhere]">
             <span className="text-sm text-muted-foreground">{bot.name} says:</span> {r.why}
           </div>
         )}
       </div>
-      {handoffMsg && <blockquote className="handoff-msg">{handoffMsg}</blockquote>}
-      {own?.detail && <blockquote className="handoff-msg">{own.detail}</blockquote>}
+      {handoffMsg && <blockquote className={quoteBlock}>{handoffMsg}</blockquote>}
+      {own?.detail && <blockquote className={quoteBlock}>{own.detail}</blockquote>}
       {body && !handoffMsg && (
         <>
-          <button className="linkish w-fit text-sm" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {open ? 'Hide' : 'Show'} request body
-          </button>
-          {open && <pre>{body}</pre>}
+          <Collapsible open={open} onOpenChange={setOpen} className="flex flex-col gap-2">
+            <CollapsibleTrigger asChild>
+              <Button variant="link" className={cn(inlineLink, 'w-fit text-sm')}>
+                {open ? 'Hide' : 'Show'} request body
+              </Button>
+            </CollapsibleTrigger>
+            <CollapsibleContent asChild>
+              <pre className="m-0 max-h-60 overflow-auto rounded-lg bg-field p-2 text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">{body}</pre>
+            </CollapsibleContent>
+          </Collapsible>
         </>
       )}
       {pending &&
         (handoffTo ? (
-          <div className="lock text-sm">
+          <div className="lock text-sm text-muted-foreground">
             {target?.name || handoffTo} works on it in its own thread. The reply comes back to {bot.name}.
           </div>
         ) : own ? (
-          <div className="lock text-sm">{own.note}</div>
+          <div className="lock text-sm text-muted-foreground">{own.note}</div>
         ) : null)}
       {m.rule && m.state === 'approved' && (
-        <div className="rule-note">{m.rule.saved ? `✓ You approved this and saved a rule: ${m.rule.label}` : `⚡ Allowed by your rule: ${m.rule.label}`}</div>
+        <div className="rule-note text-sm text-brand-soft">
+          {m.rule.saved ? `✓ You approved this and saved a rule: ${m.rule.label}` : `⚡ Allowed by your rule: ${m.rule.label}`}
+        </div>
       )}
       {m.preapproved && m.state === 'approved' && (
-        <div className="rule-note">⚡ Read from a picked connector ({providerName(r.provider)}), no approval needed</div>
+        <div className="rule-note text-sm text-brand-soft">⚡ Read from a picked connector ({providerName(r.provider)}), no approval needed</div>
       )}
       {pending && allowing && (
         <AllowForm
@@ -1861,7 +1927,7 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
         />
       )}
       {pending && !allowing && (
-        <div className="buttons">
+        <div className={approvalButtons}>
           <Button className="approve px-6" disabled={sending} onClick={() => decide('approve')}>
             Approve
           </Button>
@@ -1870,7 +1936,7 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
               Always allow…
             </Button>
           )}
-          <label className="note">
+          <label className="note flex min-w-44 flex-1 flex-col gap-1 text-left text-sm">
             <span className="text-xs text-muted-foreground">Reason if you deny (optional)</span>
             <Input
               value={note}
@@ -1891,13 +1957,13 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
       )}
       {pending && <AlertsOffer />}
       {err && (
-        <div className="err" role="alert">
+        <div className="err text-sm text-destructive" role="alert">
           {err}
         </div>
       )}
       {m.state === 'approved' && <Outcome m={m} own={own} handoff={handoffTo ? target?.name || handoffTo : null} />}
-      {m.state === 'denied' && <div className="outcome text-muted-foreground">🚫 You denied this{m.note ? `: ${m.note}` : '.'}</div>}
-      {m.state === 'expired' && <div className="outcome text-muted-foreground">⌛ Expired{m.note ? `. ${m.note}` : ''}</div>}
+      {m.state === 'denied' && <div className={cn(outcome(), 'text-muted-foreground')}>🚫 You denied this{m.note ? `: ${m.note}` : '.'}</div>}
+      {m.state === 'expired' && <div className={cn(outcome(), 'text-muted-foreground')}>⌛ Expired{m.note ? `. ${m.note}` : ''}</div>}
     </section>
   );
 }
@@ -1914,10 +1980,11 @@ function AlertsOffer() {
   });
   if (state === 'hidden') return null;
   return (
-    <div className="alerts-offer text-sm">
+    <div className="alerts-offer text-sm text-muted-foreground">
       Want a desktop alert when a teammate needs your OK and this tab is in the background?{' '}
-      <button
-        className="linkish"
+      <Button
+        variant="link"
+        className={inlineLink}
         onClick={() =>
           Notification.requestPermission()
             .catch(() => {})
@@ -1925,9 +1992,10 @@ function AlertsOffer() {
         }
       >
         Turn on alerts
-      </button>{' '}
-      <button
-        className="linkish"
+      </Button>{' '}
+      <Button
+        variant="link"
+        className={inlineLink}
         onClick={() => {
           try {
             localStorage.setItem('alertsOffer', 'no');
@@ -1938,7 +2006,7 @@ function AlertsOffer() {
         }}
       >
         No thanks
-      </button>
+      </Button>
     </div>
   );
 }
@@ -1996,8 +2064,8 @@ function ownChange(r) {
 }
 
 function Outcome({ m, handoff, own }) {
-  if (!m.result) return <div className="outcome text-muted-foreground">Running…</div>;
-  if (m.result.error) return <div className="outcome err">Failed: {m.result.error}</div>;
+  if (!m.result) return <div className={cn(outcome(), 'text-muted-foreground')}>Running…</div>;
+  if (m.result.error) return <div className={outcome({ ok: false })}>Failed: {m.result.error}</div>;
   const ok = m.result.http_status >= 200 && m.result.http_status < 300;
   if (own) {
     let why = '';
@@ -2006,7 +2074,7 @@ function Outcome({ m, handoff, own }) {
     } catch {
       /* none */
     }
-    return <div className={`outcome ${ok ? 'good' : 'err'}`}>{ok ? '✓ Done' : `✗ Didn't work${why ? `: ${why}` : ''}`}</div>;
+    return <div className={outcome({ ok })}>{ok ? '✓ Done' : `✗ Didn't work${why ? `: ${why}` : ''}`}</div>;
   }
   if (handoff) {
     let why = '';
@@ -2015,14 +2083,19 @@ function Outcome({ m, handoff, own }) {
     } catch {
       /* none */
     }
-    return <div className={`outcome ${ok ? 'good' : 'err'}`}>{ok ? `✓ Handed to ${handoff}` : `✗ Couldn't hand off${why ? `: ${why}` : ''}`}</div>;
+    return <div className={outcome({ ok })}>{ok ? `✓ Handed to ${handoff}` : `✗ Couldn't hand off${why ? `: ${why}` : ''}`}</div>;
   }
   const url = safeUrl((m.result.preview || '').match(/"html_url"\s*:\s*"([^"]+)"/)?.[1]);
   return (
-    <div className={`outcome ${ok ? 'good' : 'err'}`}>
+    <div className={outcome({ ok })}>
       {ok ? '✓ Done' : '✗ Failed'} <span className="text-muted-foreground">· HTTP {m.result.http_status}</span>
       {url && (
-        <a className="chip-link" href={url} target="_blank" rel="noreferrer">
+        <a
+          className="chip-link rounded-full border border-ok/40 px-2.5 py-0.5 text-sm font-semibold text-ok no-underline hover:no-underline"
+          href={url}
+          target="_blank"
+          rel="noreferrer"
+        >
           View on {new URL(url).hostname.replace(/^www\./, '')} ↗
         </a>
       )}
@@ -2079,7 +2152,7 @@ function Marketplace({ config, bots, onAdded, embedded, onRegistries }) {
   const grid = (
     <>
       {err && (
-        <div className="err" role="alert">
+        <div className="err text-sm text-destructive" role="alert">
           {err}
         </div>
       )}
@@ -2094,7 +2167,7 @@ function Marketplace({ config, bots, onAdded, embedded, onRegistries }) {
             className="card flex flex-col gap-4 rounded-xl border bg-card py-5 text-card-foreground shadow-sm"
           >
             <CardHeader className="card-head flex items-center gap-3 px-5">
-              <span className="avatar size-10" style={avatarStyle({ id: t.id, color: t.color })} aria-hidden>
+              <span className={cn(avatar(), 'size-10')} style={avatarStyle({ id: t.id, color: t.color })} aria-hidden>
                 {initial(t.name)}
               </span>
               <div className="flex min-w-0 flex-col gap-0.5">
@@ -2251,20 +2324,23 @@ function Switcher({ bots, groups, pendingIn, onClose, onGo }) {
             id={`switch-${i}`}
             role="option"
             aria-selected={i === pick}
-            className={cn('flex cursor-pointer items-center gap-2.5 rounded-sm px-2 py-2 text-sm', i === pick ? 'on bg-accent' : 'hover:bg-accent/50')}
+            className={cn(
+              'flex cursor-pointer items-center gap-2.5 rounded-sm px-2 py-2 text-sm',
+              i === pick ? cn('on bg-accent', forcedOn) : 'hover:bg-accent/50',
+            )}
             onClick={() => go(x)}
           >
             {x.bot ? (
-              <span className="avatar tiny" style={avatarStyle(x.bot)} aria-hidden>
+              <span className={avatar({ size: 'tiny' })} style={avatarStyle(x.bot)} aria-hidden>
                 {initial(x.bot.name)}
               </span>
             ) : (
-              <span className="avatar tiny hash-av" aria-hidden>
+              <span className={cn(avatar({ size: 'tiny' }), 'hash-av bg-secondary text-muted-foreground')} aria-hidden>
                 #
               </span>
             )}
             <span className="switch-name min-w-0 flex-1 truncate">{x.name}</span>
-            <span className={cn('text-xs', x.waiting ? 'warn' : 'text-muted-foreground')}>{x.note}</span>
+            <span className={cn('text-xs', x.waiting ? 'text-warn' : 'text-muted-foreground')}>{x.note}</span>
           </li>
         ))}
       </ul>

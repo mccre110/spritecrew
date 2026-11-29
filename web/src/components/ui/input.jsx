@@ -1,4 +1,6 @@
+import * as React from 'react';
 import { cn } from '@/lib/utils';
+
 function Input({ className, type, ...props }) {
   return (
     <input
@@ -14,4 +16,5 @@ function Input({ className, type, ...props }) {
     />
   );
 }
+
 export { Input };

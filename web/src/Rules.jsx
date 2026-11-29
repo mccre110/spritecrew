@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
+import { approvalButtons } from '@/lib/styles';
 import { api } from './api.js';
 import { when } from './time.js';
 import { ConfirmButton, refocusAfterRemove, toast } from './Confirm.jsx';
@@ -70,7 +71,7 @@ export function Rules({ bot }) {
         </ul>
       )}
       {err && (
-        <div className="err" role="alert">
+        <div className="err text-sm text-destructive" role="alert">
           {err}
         </div>
       )}
@@ -148,7 +149,7 @@ export function AllowForm({ bot, m, onCancel }) {
   }, []);
   return (
     <div
-      className="allow-form"
+      className="allow-form flex flex-col gap-2 rounded-lg border bg-background/40 p-3"
       role="group"
       aria-label="Always allow"
       ref={box}
@@ -177,18 +178,18 @@ export function AllowForm({ bot, m, onCancel }) {
         * matches one part, ** at the end matches the rest. For example /repos/acme/*/issues.
       </span>
       {pathErr && (
-        <div className="err" role="alert" id={`path-err-${m.id}`}>
+        <div className="err text-sm text-destructive" role="alert" id={`path-err-${m.id}`}>
           {err}
         </div>
       )}
       {fields.length > 0 && (
-        <fieldset>
+        <fieldset className="flex flex-col gap-1.5">
           <legend className="mb-1 text-sm font-medium">Only if</legend>
           {fields.map(([k, v]) => (
             <label key={k} className="flex cursor-pointer items-center gap-2 text-sm">
               <Checkbox checked={!!pins[k]} onCheckedChange={(on) => setPins({ ...pins, [k]: on === true })} />
               <span className="min-w-0">
-                <code>{k}</code> = <code className="pin-val">{String(v).slice(0, 60)}</code>
+                <code>{k}</code> = <code className="pin-val [overflow-wrap:anywhere]">{String(v).slice(0, 60)}</code>
               </span>
             </label>
           ))}
@@ -198,11 +199,11 @@ export function AllowForm({ bot, m, onCancel }) {
         {bot.name} may always: <code>{summary}</code>
       </div>
       {err && !pathErr && (
-        <div className="err" role="alert">
+        <div className="err text-sm text-destructive" role="alert">
           {err}
         </div>
       )}
-      <div className="buttons">
+      <div className={approvalButtons}>
         <Button disabled={busy} onClick={go}>
           Approve and always allow
         </Button>
