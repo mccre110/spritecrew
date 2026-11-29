@@ -11,7 +11,7 @@ test('claude stream-json: text and tool_use blocks', () => {
   assert.deepEqual(parseLine(line), [
     { kind: 'text', text: 'Hi' },
     { kind: 'tool', text: '$ ls' },
-    { kind: 'tool', text: 'Edit /a.js' },
+    { kind: 'tool', text: 'Edited /a.js' },
   ]);
 });
 
@@ -43,4 +43,11 @@ test('usage: Claude result reports tokens and cost, Codex reports tokens', () =>
   assert.deepEqual(c[1], { kind: 'usage', input: 100, output: 7, cost: 0.5 });
   const x = parseLine(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 5, cached_input_tokens: 5, output_tokens: 3 } }));
   assert.deepEqual(x, [{ kind: 'usage', input: 10, output: 3, cost: 0 }]);
+});
+
+test('tool calls read as short plain lines', async () => {
+  const { describeTool } = await import('../src/agents.js');
+  assert.equal(describeTool('ToolSearch', { query: 'select:CronCreate' }), 'Looked up a tool');
+  assert.equal(describeTool('WebSearch', { query: 'denver weather' }), 'Searched the web for "denver weather"');
+  assert.match(describeTool('Mystery', { a: 'x'.repeat(500) }), /^Mystery \{.*…$/);
 });

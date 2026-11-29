@@ -77,9 +77,15 @@ Each bot keeps long-term notes in `~/work/MEMORY.md`: its role doc tells it to r
 
 A bot can hand work to another bot: `sbot handoff <teammate-id> "message" --why "..."` (or `sbot crew GET /bots` to see who's on the crew). You get an approval card showing exactly what will be sent and to whom. Once approved, the teammate gets it as a message tagged with who sent it, works in its own thread, and its reply goes back to the first bot when the turn ends. Replies never trigger another reply, and every new handoff needs your OK, so bots can't ping-pong on their own.
 
-### Crew room
+### Group chats
 
-**# Crew room** in the sidebar is one shared conversation with the whole crew. `@mention` who should answer (`@Octo`, `@all`), with autocomplete. Each mentioned bot gets your message plus the recent room conversation, works on its own Sprite, and its reply is posted back to the room. Approvals still show up in that bot's own thread. Only your messages wake bots: a bot mentioning another bot in a reply does nothing, which keeps the room from looping. Use a handoff for bot-to-bot work.
+**Groups** in the sidebar are shared conversations with several teammates. **# Crew room** has everyone (new hires join it); **+** makes another group with the members you pick, and **Edit group** renames it, adds or removes members, or deletes it. `@mention` who should answer (`@Octo`, `@all`), with autocomplete; in a one-teammate group you don't need to. Each mentioned bot gets your message plus the recent conversation, works on its own Sprite, and its reply is posted back to the group. Approvals still show up in that bot's own thread. Only your messages wake bots: a bot mentioning another bot in a reply does nothing, which keeps groups from looping. Use a handoff for bot-to-bot work.
+
+Every prompt opens with where it came from (`[Direct message]`, `[Group chat "Ops"]`, `[Routine "…"]`, `[Handoff from …]`), so a bot answering you one to one never thinks it's in a group.
+
+### Routines, rules and memory from chat
+
+Ask a bot in chat ("send me the weather every day at 9") and it asks to add a routine with `sbot crew POST /routines`; you get a plain-language approval card, and once you approve it the routine shows in the **Routines** tab. Bots can list, change, pause and remove their own routines the same way, and propose always-allow rules (`sbot crew POST /rules`), which always need a card: a rule can never cover changes to rules. Routines use your time zone, which the app reports when you send a message. Memory is the bot's own `MEMORY.md`, which it edits directly when you ask it to remember or forget something. Claude Code's in-session cron tools are turned off for bots, since those jobs vanish when the session ends.
 
 ### Live preview
 
@@ -92,6 +98,10 @@ When you hire a teammate you tick its connectors (a marketplace template ticks i
 ### Always-allow rules
 
 On any approval card, **Always allow…** turns your yes into a rule for that bot: same provider, method and path (with `*` for one path part, or a trailing `**`), optionally pinned to body fields such as `channel=#standup`. Where-it-goes fields are pinned by default; what-it-says fields are not. Matching requests then run without a card, marked "Allowed by your rule". Anything already waiting that the rule covers is approved at once. Rules are per bot, made only by you (a bot can't create or widen one), refuse wildcard-only paths, and are listed with usage counts in the **Rules** tab, where you can remove them.
+
+### Chat, sidebar and colors
+
+Bot replies render Markdown (lists, bold, code, tables). Tool calls fold into one "N steps" line you can open. Each teammate gets a random profile color; click its avatar in the thread header to pick another or a custom one. Drag the sidebar's right edge to resize it (double-click resets). The **☰** menu at the bottom left holds Agent keys, Activity & cost, New group, notifications and help.
 
 ### Activity and cost
 
