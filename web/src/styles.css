@@ -1798,6 +1798,7 @@ body.resizing {
 }
 .custom-color {
   display: flex;
+  flex-direction: row;
   align-items: center;
   gap: 8px;
   color: var(--muted);
@@ -2292,12 +2293,12 @@ kbd {
 .who.you {
   text-align: right;
 }
+.bubble.user .stamp {
+  color: #ede9fe;
+}
 .alerts-offer {
   margin-top: 8px;
   color: var(--muted);
-}
-.hamburger {
-  position: relative;
 }
 .ham-badge {
   position: absolute;
@@ -2352,4 +2353,9 @@ kbd {
 }
 .approval:focus-visible {
   outline: 2px solid var(--accent2);
+}
+@media (max-width: 760px) {
+  .offline-bar {
+    padding-left: 60px;
+  }
 }

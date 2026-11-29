@@ -79,7 +79,7 @@ A bot can hand work to another bot: `sbot handoff <teammate-id> "message" --why 
 
 ### Group chats
 
-**Groups** in the sidebar are shared conversations with several teammates. **# Crew room** has everyone (new hires join it); **+** makes another group with the members you pick, and **Edit group** renames it, adds or removes members, or deletes it. `@mention` who should answer (`@Octo`, `@all`), with autocomplete; in a one-teammate group you don't need to. Each mentioned bot gets your message plus the recent conversation, works on its own Sprite, and its reply is posted back to the group. Approvals still show up in that bot's own thread. Only your messages wake bots: a bot mentioning another bot in a reply does nothing, which keeps groups from looping. Use a handoff for bot-to-bot work.
+**Groups** in the sidebar are shared conversations with several teammates. **# Crew room** has everyone (new hires join it); **+** makes another group with the members you pick, and **⚙** in its header renames it, adds or removes members, or deletes it. `@mention` who should answer (`@Octo`, `@all`), with autocomplete; in a one-teammate group you don't need to, and with more than one member a message without a mention isn't sent until you add one. Each mentioned bot gets your message plus the recent conversation, works on its own Sprite, and its reply is posted back to the group. Approvals still show up in that bot's own thread. Only your messages wake bots: a bot mentioning another bot in a reply does nothing, which keeps groups from looping. Use a handoff for bot-to-bot work.
 
 Every prompt opens with where it came from (`[Direct message]`, `[Group chat "Ops"]`, `[Routine "…"]`, `[Handoff from …]`), so a bot answering you one to one never thinks it's in a group.
 
@@ -89,7 +89,7 @@ Ask a bot in chat ("send me the weather every day at 9") and it asks to add a ro
 
 ### Live preview
 
-Bots are told to serve anything with a web UI on `$PORT` (8080 on a Sprite) in the background. The **Preview** tab checks whether something is listening and shows it live in a frame, with Reload and Open. On Sprites it uses the bot Sprite's own URL, which stays private (signed-in Sprites users only) until you flip **Public link**, after a confirm. That change is noted in the bot's thread. Local mode gives each bot its own localhost port; Docker publishes 8080 on a random localhost port.
+Bots are told to serve anything with a web UI on `$PORT` (8080 on a Sprite) in the background. The **Preview** tab checks whether something is listening and shows it live in a frame, with Reload and Open. On Sprites it uses the bot Sprite's own URL, which stays private (signed-in Sprites users only) until you choose **Make link public** and confirm. That change is noted in the bot's thread. Local mode gives each bot its own localhost port; Docker publishes 8080 on a random localhost port.
 
 ### Picking connectors
 
@@ -101,13 +101,27 @@ On any approval card, **Always allow…** turns your yes into a rule for that bo
 
 ### Chat, sidebar and colors
 
-Bot replies render Markdown (lists, bold, code, tables). Tool calls fold into one "N steps" line you can open. Each teammate has a profile color: pick one when you hire it (a random one is preselected), or change it later in its settings. Drag the sidebar's right edge to resize it (double-click resets). **+** beside **Teammates** builds a new one from scratch or picks one from the **Marketplace** (the big **+ New teammate** button only shows while the crew is empty). **⚙** at the bottom left (or Ctrl/Cmd+,) opens **Settings** as a window over whatever you were doing: **General** (time zone, notifications), **Agent keys**, **Usage & cost** and **About** (version and changelog).
+Bot replies render Markdown (lists, bold, code, tables). Tool calls fold into one "N steps" line you can open. Each teammate has a profile color: pick one when you hire it (a random one is preselected), or change it later in its settings. Drag the sidebar's right edge to resize it, or click it to step between narrow, normal and wide (double-click resets). Messages show their time, with a divider for each day. A failed agent run shows a short note with the raw output under **Details**. **+** beside **Teammates** builds a new one from scratch or picks one from the **Marketplace** (the big **+ New teammate** button only shows while the crew is empty). **⚙** at the bottom left (or Ctrl/Cmd+,) opens **Settings** as a window over whatever you were doing: **General** (time zone, notifications), **Agent keys**, **Usage & cost** and **About** (version and changelog).
+
+### Links and keyboard shortcuts
+
+Every place has its own link: `#/t/<teammate>` (plus `/preview` or `/terminal`), `#/g/<group>`, `#/new`, `#/market`, and `?settings=…` or `?mate=…` for an open settings window. Reload keeps your place, Back and Forward work, and Back closes a settings window. The tab title shows how many approvals are waiting.
+
+| Keys | Does |
+| --- | --- |
+| Ctrl/Cmd+K | Go to a teammate or group (type a few letters; waiting approvals sort first) |
+| Alt+↑ / Alt+↓ | Previous or next teammate |
+| Alt+A | Next teammate waiting for your OK |
+| / | Write a message |
+| Ctrl/Cmd+, | Settings |
+| F6 | Leave the terminal (it takes every other key) |
+| ? | The list of shortcuts |
 
 ### Teammate settings
 
 A thread has three tabs: **Chat**, **Preview** and **Terminal**. Everything you change less often is behind **⚙** in the thread header (or click the teammate's avatar), in a panel on the right so the chat stays in view:
 
-- **Profile**: rename, pick a color, edit the role prompt (it applies from the next message), export as a template, or delete.
+- **Profile**: name, color and role prompt, saved together with **Save changes** (the role applies from the next message); export as a template, or delete. Names are unique: hiring a marketplace teammate you already have adds a number ("Scout 2").
 - **Access**: the connectors it may read from without asking, and its always-allow rules.
 - **Routines** and **Memory** (with checkpoints), described below.
 

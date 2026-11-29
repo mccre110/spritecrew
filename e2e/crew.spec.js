@@ -55,7 +55,7 @@ test('hire a teammate and chat with it', async ({ page }) => {
   await hire(page, name);
   await expect(page.locator('.sidebar')).toContainText(name);
   await send(page, 'hello there');
-  await expect(page.locator('.bubble.user').last()).toHaveText('hello there');
+  await expect(page.locator('.bubble.user .text').last()).toHaveText('hello there');
   await expect(page.locator('.bubble.bot').last()).toContainText('I got: "hello there"');
   await expect(page.getByRole('textbox', { name: /^Message / })).toHaveValue('');
 });
@@ -92,7 +92,7 @@ test('denying tells the bot why and nothing runs', async ({ page }) => {
   await hire(page, uniq('Herald'));
   await send(page, 'post to slack');
   const card = page.locator('.approval.pending');
-  await card.getByRole('textbox', { name: /Reason for denying/ }).fill('wrong channel');
+  await card.getByRole('textbox', { name: /Reason if you deny/ }).fill('wrong channel');
   await card.getByRole('button', { name: 'Deny' }).click();
   await expect(page.locator('.approval.denied')).toContainText('You denied this: wrong channel');
   await expect(page.locator('.approval.denied')).not.toContainText('HTTP');
@@ -178,7 +178,8 @@ test('delete a teammate selects another one', async ({ page }) => {
   await d.getByRole('button', { name: `Delete ${name}…` }).click();
   await d.getByRole('button', { name: 'Yes, delete' }).click();
   await expect(page.locator('.sidebar')).not.toContainText(name);
-  await expect(page.locator('.thread h2')).toBeVisible();
+  await expect(page.locator('.thread h1')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: `Deleted ${name}.` })).toBeVisible();
 });
 
 test('Kagi research runs as a read, with no approval card', async ({ page }) => {
@@ -271,7 +272,7 @@ test('routines: schedule one, see when it runs next, run it now', async ({ page 
   await form.getByLabel('Time', { exact: true }).fill('08:30');
   await form.getByRole('button', { name: 'Add routine' }).click();
   const item = page.locator('.routine', { hasText: 'Morning hello' });
-  await expect(item).toContainText('Every Friday at 08:30');
+  await expect(item).toContainText('Every Friday at 8:30 AM');
   await expect(item).toContainText(/Next: Fri/);
   await expect(d.getByRole('tab', { name: 'Routines · 1' })).toBeVisible();
 
@@ -284,8 +285,10 @@ test('routines: schedule one, see when it runs next, run it now', async ({ page 
   await expect(page.locator('.bubble.bot').last()).toContainText('I got: "say good morning"');
 
   await mate(page, name, 'Routines');
-  page.once('dialog', (d) => d.accept());
-  await page.locator('.routine', { hasText: 'Morning hello' }).getByRole('button', { name: 'Delete' }).click();
+  const routine = page.locator('.routine', { hasText: 'Morning hello' });
+  await routine.getByRole('button', { name: 'Delete' }).click();
+  await expect(routine.getByRole('button', { name: 'Keep' })).toBeFocused();
+  await routine.getByRole('button', { name: 'Yes, delete' }).click();
   await expect(page.getByText('No routines yet.')).toBeVisible();
 });
 
@@ -303,14 +306,15 @@ test('memory: the bot keeps notes, you can edit them, and checkpoints roll back'
 
   await box.fill('# Memory\n\n- the deploy branch is main\n');
   await page.getByRole('button', { name: 'Save memory' }).click();
-  await expect(page.getByRole('status')).toHaveText('Saved.');
+  await expect(page.getByRole('status').filter({ hasText: /^Saved\.$/ })).toBeVisible();
   await page.keyboard.press('Escape');
   await send(page, 'what do you remember?');
   await expect(page.locator('.bubble.bot').last()).toContainText('the deploy branch is main');
 
   await mate(page, name, 'Memory');
-  page.once('dialog', (d) => d.accept());
-  await page.locator('.routine', { hasText: /^v1/ }).getByRole('button', { name: 'Roll back' }).click();
+  const v1 = page.locator('.routine', { hasText: /^v1/ });
+  await v1.getByRole('button', { name: 'Roll back' }).click();
+  await v1.getByRole('button', { name: 'Yes, roll back' }).click();
   await expect(box).toHaveValue(/the deploy branch is release/);
   await expect(page.getByRole('list', { name: 'Saved checkpoints' })).toContainText('Before rolling back to v1');
   await page.keyboard.press('Escape');
@@ -346,7 +350,7 @@ test('crew room: @mention autocomplete, only mentioned bots answer, replies link
   await hire(page, b);
   await page.getByRole('button', { name: 'Crew room' }).click();
   await expect(page.getByRole('heading', { name: '# Crew room' })).toBeVisible();
-  const box = page.getByRole('textbox', { name: 'Message Crew room' });
+  const box = page.getByRole('combobox', { name: 'Message Crew room' });
   await box.fill(`@${a.slice(0, 5).toLowerCase()}`);
   const menu = page.getByRole('listbox', { name: 'Mention a teammate' });
   await expect(menu.getByRole('option')).toHaveCount(1);
@@ -399,6 +403,7 @@ test('always-allow: approve once with a rule, the next one runs on its own, remo
   const rules = d.getByRole('list', { name: 'Rules' });
   await expect(rules).toContainText('Used 1 time');
   await rules.getByRole('button', { name: 'Remove' }).click();
+  await rules.getByRole('button', { name: 'Yes, remove' }).click();
   await expect(d.getByText('No rules yet.')).toBeVisible();
 });
 
@@ -432,19 +437,19 @@ test('groups: create one with chosen members, only they answer, rename and delet
   await dlg.getByRole('button', { name: 'Create group' }).click();
   await expect(page.getByRole('heading', { name: '# Ops' })).toBeVisible();
   // One member: no @mention needed.
-  const box = page.getByRole('textbox', { name: 'Message Ops' });
+  const box = page.getByRole('combobox', { name: 'Message Ops' });
   await box.fill('morning');
   await box.press('Enter');
   const log = page.getByRole('log', { name: 'Ops' });
   await expect(log.locator('.bubble.bot').last()).toContainText('group Ops) I got: "morning"');
-  await page.getByRole('button', { name: 'Edit group' }).click();
-  const edit = page.getByRole('dialog', { name: 'Edit Ops' });
+  await page.getByRole('button', { name: 'Ops settings' }).click();
+  const edit = page.getByRole('dialog', { name: 'Ops settings' });
   await edit.getByLabel('Name').fill('Ops crew');
   await edit.getByRole('checkbox', { name: b }).check();
   await edit.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('heading', { name: '# Ops crew' })).toBeVisible();
   await expect(page.getByRole('log', { name: 'Ops crew' })).toContainText(`Renamed to Ops crew. Added ${b}.`);
-  await page.getByRole('button', { name: 'Edit group' }).click();
+  await page.getByRole('button', { name: 'Ops crew settings' }).click();
   await page.getByRole('button', { name: 'Delete group' }).click();
   await page.getByRole('button', { name: 'Yes, delete' }).click();
   await expect(page.getByRole('button', { name: /Ops crew/ })).toHaveCount(0);
@@ -457,7 +462,7 @@ test('sidebar: + on Teammates opens the form, the color is picked at hire', asyn
   await page.getByRole('menuitem', { name: 'Build from scratch' }).click();
   const name = uniq('Tess');
   await page.getByLabel('Name').fill(name);
-  await page.getByRole('button', { name: '#0d9488' }).click();
+  await page.getByRole('button', { name: 'Teal' }).click();
   await page.getByRole('button', { name: /^Hire/ }).click();
   await expect(page.getByRole('heading', { name })).toBeVisible();
   await expect(page.getByRole('button', { name: `${name}'s profile` })).toHaveCSS('background-image', /13, 148, 136/);
@@ -499,16 +504,16 @@ test('profile: the avatar opens it, pick a color, rename, edit the role; the sid
   await hire(page, name);
   await page.getByRole('button', { name: `${name}'s profile` }).click();
   const d = page.getByRole('dialog', { name: `${name} settings` });
-  await d.getByRole('button', { name: '#16a34a' }).click();
-  await expect(page.locator('.thread header .avatar')).toHaveCSS('background-image', /22, 163, 74/);
+  await d.getByRole('button', { name: 'Green' }).click();
   const renamed = uniq('Nina');
   await d.getByLabel('Name').fill(renamed);
-  await d.getByRole('button', { name: 'Rename' }).click();
+  await d.getByLabel('Role').fill('Writes release notes');
+  await d.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'The new role applies from the next message' })).toBeVisible();
+  await expect(page.locator('.thread header .avatar')).toHaveCSS('background-image', /22, 163, 74/);
   const d2 = page.getByRole('dialog', { name: `${renamed} settings` });
   await expect(d2).toBeVisible();
-  await d2.getByLabel('Role').fill('Writes release notes');
-  await d2.getByRole('button', { name: 'Save role' }).click();
-  await expect(d2.getByRole('status')).toContainText('Role saved');
+  await expect(d2.getByRole('button', { name: 'Save changes' })).toBeDisabled();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('heading', { name: renamed })).toBeVisible();
   await expect(page.locator('.botrow', { hasText: renamed })).toBeVisible();
@@ -517,6 +522,9 @@ test('profile: the avatar opens it, pick a color, rename, edit the role; the sid
   await bar.focus();
   await bar.press('ArrowRight');
   await expect(bar).toHaveAttribute('aria-valuenow', '300');
+  // A click without a drag steps to the next width, so resizing never needs a drag.
+  await bar.click();
+  await expect(bar).toHaveAttribute('aria-valuenow', '360');
 });
 
 test('picked connectors: writes still ask, Always allow pre-approves one kind of write', async ({ page }) => {
@@ -579,4 +587,68 @@ test('settings: a modal over the current view; pick a time zone and it sticks', 
   const prefs = await (await page.request.get('/api/prefs', { headers: { 'X-Crew-Token': TOKEN } })).json();
   expect(prefs).toEqual({ tz: 'America/Los_Angeles', tzPinned: true });
   await page.request.put('/api/prefs', { headers: { 'X-Crew-Token': TOKEN }, data: { tz: null } });
+});
+
+test('links: reload keeps your place, Back closes settings, Ctrl+K jumps to anyone', async ({ page }) => {
+  const a = uniq('Lia');
+  const b = uniq('Max');
+  await hire(page, a);
+  await hire(page, b);
+  await expect(page).toHaveURL(new RegExp(`#/t/${b.toLowerCase()}$`));
+  const d = await mate(page, b, 'Routines');
+  await expect(page).toHaveURL(/\?mate=routines$/);
+  await page.reload();
+  await expect(page.getByRole('dialog', { name: `${b} settings` }).getByRole('tab', { name: /^Routines/ })).toHaveAttribute('aria-selected', 'true');
+  await page.goBack();
+  await expect(d).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: b })).toBeVisible();
+  await page.keyboard.press('Control+k');
+  const go = page.getByRole('combobox', { name: 'Go to a teammate or group' });
+  await go.fill(a.slice(0, 3).toLowerCase() + a.slice(-2));
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { level: 1, name: a })).toBeVisible();
+  await expect(page).toHaveTitle(new RegExp(`${a} · Spritecrew`));
+  await page.goBack();
+  await expect(page.getByRole('heading', { level: 1, name: b })).toBeVisible();
+  await page.getByRole('log').click();
+  await page.keyboard.press('?');
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+});
+
+test('a teammate name can only be used once', async ({ page }) => {
+  const name = uniq('Uno');
+  await hire(page, name);
+  await openNew(page);
+  await page.getByLabel('Name').fill(name.toLowerCase());
+  await page.getByRole('button', { name: /^Hire/ }).click();
+  await expect(page.getByRole('alert')).toContainText(`You already have a teammate called ${name.toLowerCase()}`);
+  await expect(page.getByLabel('Name')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByLabel('Name')).toBeFocused();
+});
+
+test('a group message with no @mention asks for one instead of going nowhere', async ({ page }) => {
+  await hire(page, uniq('Ann'));
+  await hire(page, uniq('Bea'));
+  await page.getByRole('button', { name: /^Crew room/ }).click();
+  const box = page.getByRole('combobox', { name: 'Message Crew room' });
+  await box.fill('anyone there?');
+  await box.press('Enter');
+  await expect(page.getByRole('alert')).toContainText('Add an @mention so someone answers');
+  await expect(box).toHaveValue('anyone there?');
+  await expect(page.getByRole('log').locator('.bubble.user', { hasText: 'anyone there?' })).toHaveCount(0);
+});
+
+test('keyboard: F6 leaves the terminal', async ({ page }) => {
+  const name = uniq('Kbd');
+  await hire(page, name);
+  await page.getByRole('tab', { name: 'Terminal' }).click();
+  await expect(page.getByText(/^Shell on /)).toBeVisible();
+  await page.locator('.xterm').click();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.xterm-helper-textarea')).toBeFocused();
+  await page.keyboard.press('F6');
+  await expect(page.getByRole('tab', { name: 'Terminal' })).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
 });
