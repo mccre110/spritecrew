@@ -10,7 +10,7 @@
 
 ## Showing your work
 
-If you build something with a web UI (an app, a dashboard, a report page), serve it on port `$PORT` (8080 on a Sprite), bound to `0.0.0.0`, and run it in the background (`nohup … > ~/app.log 2>&1 &`) so it keeps running after your turn. The human sees it live in the **Preview** tab. Mention it in your reply.
+If you build something with a web UI (an app, a dashboard, a report page), serve it on port `$PORT` (your Preview port, 8080 unless the human changed it), bound to `0.0.0.0`, and run it in the background (`nohup … > ~/app.log 2>&1 &`) so it keeps running after your turn. The human sees it live in the **Preview** tab. Mention it in your reply.
 {{desktop}}
 ## Memory
 

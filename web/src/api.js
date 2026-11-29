@@ -94,6 +94,7 @@ export const api = {
   deleteRule: (id, rid) => call(`/api/bots/${id}/rules/${rid}`, { method: 'DELETE' }),
   preview: (id) => call(`/api/bots/${id}/preview`),
   setPreviewPublic: (id, on) => post(`/api/bots/${id}/preview`, { public: on }),
+  setPreviewPort: (id, port) => call(`/api/bots/${id}/preview-port`, { method: 'PUT', body: JSON.stringify({ port }) }),
   memory: (id) => call(`/api/bots/${id}/memory`),
   saveMemory: (id, text) => call(`/api/bots/${id}/memory`, { method: 'PUT', body: JSON.stringify({ text }) }),
   checkpoints: (id) => call(`/api/bots/${id}/checkpoints`),

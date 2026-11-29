@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
 import { ConfirmButton, toast } from './Confirm.jsx';
 
-// Live view of whatever the bot serves on its port (8080 on a Sprite, via the Sprite's URL).
+// Live view of whatever the bot serves on its Preview port (8080 on a Sprite unless changed in its settings, via the Sprite's URL).
 export function Preview({ bot, active }) {
   const [p, setP] = useState(null);
   const [err, setErr] = useState('');

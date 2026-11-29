@@ -149,6 +149,25 @@ test('preview: nothing served at first, then the bot serves a page on its port',
   assert.equal(share.status, 400); // public links are a Sprites feature
 });
 
+test('preview port: set one, the bot serves there, bad ports are refused, empty goes back to the default', async () => {
+  await fetch(base + '/api/bots', { method: 'POST', headers: auth, body: JSON.stringify({ name: 'Port Bot', agent: 'mock' }) });
+  await until(async () => (await (await fetch(base + '/api/bots', { headers: auth })).json()).find((b) => b.id === 'port-bot')?.status === 'idle');
+  assert.equal((await (await fetch(base + '/api/config', { headers: auth })).json()).previewPort, true);
+  const url = base + '/api/bots/port-bot/preview';
+  const set = (port) => fetch(base + '/api/bots/port-bot/preview-port', { method: 'PUT', headers: auth, body: JSON.stringify({ port }) });
+  const before = (await (await fetch(url, { headers: auth })).json()).port;
+  for (const bad of [80, 70000, 'abc', 5900, 1.5]) assert.equal((await set(bad)).status, 400, String(bad));
+  const p = await (await set(9955)).json();
+  assert.equal(p.port, 9955);
+  assert.equal(p.url, 'http://localhost:9955/');
+  await fetch(base + '/api/bots/port-bot/messages', { method: 'POST', headers: auth, body: JSON.stringify({ text: 'serve a page' }) });
+  await until(async () => (await (await fetch(url, { headers: auth })).json()).listening);
+  assert.match(await (await fetch('http://localhost:9955/')).text(), /Hello from the mock agent/);
+  const msgs = await (await fetch(base + '/api/bots/port-bot/messages', { headers: auth })).json();
+  assert.ok(msgs.some((m) => m.role === 'system' && /Preview now shows port 9955/.test(m.text)));
+  assert.equal((await (await set(null)).json()).port, before);
+});
+
 test('time zone: browsers report it until you pick one, then it stays pinned', async () => {
   const put = (body) => fetch(base + '/api/prefs', { method: 'PUT', headers: auth, body: JSON.stringify(body) }).then((r) => r.json());
   const prefs = () => fetch(base + '/api/prefs', { headers: auth }).then((r) => r.json());

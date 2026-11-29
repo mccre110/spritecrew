@@ -194,7 +194,7 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
               if (e.target.matches('input, textarea, select')) lastField.current = e.target;
             }}
           >
-            {k === 'profile' && <Profile bot={bot} onDeleted={onDeleted} onDirty={onDirty.profile} />}
+            {k === 'profile' && <Profile bot={bot} config={config} onDeleted={onDeleted} onDirty={onDirty.profile} />}
             {k === 'access' && (
               <>
                 <div className="drawer-section">
@@ -230,7 +230,7 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
 }
 
 // Name, color and role save together with one button.
-function Profile({ bot, onDeleted, onDirty }) {
+function Profile({ bot, config, onDeleted, onDirty }) {
   const [name, setName] = useState(bot.name);
   const [color, setColor] = useState(colorOf(bot));
   const [role, setRole] = useState(bot.role || '');
@@ -381,6 +381,7 @@ function Profile({ bot, onDeleted, onDirty }) {
           </>
         )}
       </dl>
+      {config?.previewPort && <PreviewPortSetting bot={bot} sprites={config.mode === 'sprites'} />}
       <DesktopSetting bot={bot} />
       <div className="danger-zone">
         <button className="ghost" onClick={exportIt} title="Download as a marketplace template">
@@ -394,6 +395,65 @@ function Profile({ bot, onDeleted, onDirty }) {
         />
       </div>
     </div>
+  );
+}
+
+// Which port the Preview tab shows. Empty means the default (8080 on a Sprite).
+function PreviewPortSetting({ bot, sprites }) {
+  const saved = bot.previewPort ? String(bot.previewPort) : '';
+  const [port, setPort] = useState(saved);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setPort(saved), [saved]);
+  const ready = bot.status !== 'provisioning' && bot.status !== 'error';
+  const dirty = port.trim() !== saved;
+  const save = async (e) => {
+    e.preventDefault();
+    if (!dirty || busy) return;
+    setBusy(true);
+    setErr('');
+    try {
+      const p = await api.setPreviewPort(bot.id, port.trim() || null);
+      toast(`Preview shows port ${p.port}.`);
+    } catch (x) {
+      setErr(x.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form className="color-field preview-port-field" onSubmit={save} noValidate>
+      <label>
+        Preview port
+        <div className="row">
+          <input
+            className="port-input"
+            inputMode="numeric"
+            value={port}
+            placeholder={sprites ? '8080' : 'Default'}
+            maxLength={5}
+            disabled={!ready}
+            onChange={(e) => {
+              setPort(e.target.value.replace(/\D/g, ''));
+              setErr('');
+            }}
+            aria-invalid={!!err || undefined}
+            aria-describedby={err ? 'port-hint port-err' : 'port-hint'}
+          />
+          <button className="secondary" type="submit" disabled={!dirty || busy || !ready}>
+            {busy ? 'Saving…' : 'Save'}
+          </button>
+        </div>
+      </label>
+      <span className="muted small field-hint" id="port-hint">
+        Where {bot.name}'s app listens, for the Preview tab. Leave empty for {sprites ? '8080' : 'the default'}. Vite uses 5173, Rails 3000.
+      </span>
+      {err && (
+        <div className="err small" role="alert" id="port-err">
+          {err}
+        </div>
+      )}
+    </form>
   );
 }
 
