@@ -4,6 +4,8 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 
 ## Unreleased
 
+- A landing page in `docs/`, published to GitHub Pages by a new `Pages` workflow on every push to `main` that touches it.
+
 ## 0.4.1 - 2026-11-29
 
 - Fixed: work handed off between teammates in a group chat stays in that group, so the finished answer is posted there instead of in a teammate's direct thread. Teammates mentioned together now take turns in the order you mention them, and each sees the replies before it, so they build on one plan instead of both claiming the same job.
