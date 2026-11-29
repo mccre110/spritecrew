@@ -19,7 +19,21 @@ test('rejects traversal ids, bad providers and methods', () => {
 });
 
 test('rejects path tricks', () => {
-  for (const p of ['/../../slack_bot/c/chat.postMessage', '/a/./b', '/a/%2e%2e/b', '/a%2fb', '//evil.com/x', 'relative', '/a b', '/a\nb', '/x@evil', '/a\\b', '/repos/o/r/issues/[1-200]', '/x/{a,b}', '/a/..?x=1']) {
+  for (const p of [
+    '/../../slack_bot/c/chat.postMessage',
+    '/a/./b',
+    '/a/%2e%2e/b',
+    '/a%2fb',
+    '//evil.com/x',
+    'relative',
+    '/a b',
+    '/a\nb',
+    '/x@evil',
+    '/a\\b',
+    '/repos/o/r/issues/[1-200]',
+    '/x/{a,b}',
+    '/a/..?x=1',
+  ]) {
     assert.throws(() => checkPath(p), undefined, p);
   }
   assert.equal(checkPath('/repos/o/r/issues?state=open&labels=bug'), '/repos/o/r/issues?state=open&labels=bug');

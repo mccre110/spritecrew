@@ -9,13 +9,19 @@ const FIELDS = ['id', 'name', 'tagline', 'author', 'agent', 'connectors', 'role'
 const clean = (t, source) => ({ ...Object.fromEntries(FIELDS.filter((k) => t[k] != null).map((k) => [k, t[k]])), source });
 
 export async function listTemplates() {
-  const out = readdirSync(DIR).filter((f) => f.endsWith('.json'))
+  const out = readdirSync(DIR)
+    .filter((f) => f.endsWith('.json'))
     .map((f) => clean(JSON.parse(readFileSync(join(DIR, f), 'utf8')), 'built-in'));
-  for (const url of (process.env.CREW_REGISTRY_URLS || '').split(',').map((s) => s.trim()).filter(Boolean)) {
+  for (const url of (process.env.CREW_REGISTRY_URLS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)) {
     try {
       const list = await (await fetch(url, { signal: AbortSignal.timeout(5000) })).json();
       for (const t of Array.isArray(list) ? list : [list]) if (t?.id && t?.role) out.push(clean(t, new URL(url).host));
-    } catch (e) { console.warn(`registry ${url}: ${e.message}`); }
+    } catch (e) {
+      console.warn(`registry ${url}: ${e.message}`);
+    }
   }
   return out;
 }

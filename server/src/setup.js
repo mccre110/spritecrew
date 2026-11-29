@@ -6,7 +6,10 @@
 //     with no access policy denies every Sprite, so approved requests fail with 403 until you lock.
 import { spritesBackend, DESK_LABEL } from './backends/sprites.js';
 
-if (!process.env.SPRITES_TOKEN) { console.error('Set SPRITES_TOKEN in .env first.'); process.exit(1); }
+if (!process.env.SPRITES_TOKEN) {
+  console.error('Set SPRITES_TOKEN in .env first.');
+  process.exit(1);
+}
 const b = spritesBackend(process.env.SPRITES_TOKEN);
 console.log(`Ensuring desk Sprite "${b.deskName}" (label ${DESK_LABEL})...`);
 await b.init();

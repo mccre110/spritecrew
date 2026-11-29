@@ -19,7 +19,8 @@ export function dockerBackend() {
   const name = (bot) => `crew-${bot.id}`;
   const sh = async (bot, script, input) => {
     const p = spawn('docker', ['exec', '-i', name(bot), 'bash', '-c', script]);
-    let out = '', err = '';
+    let out = '',
+      err = '';
     p.stdout.on('data', (d) => (out += d));
     p.stderr.on('data', (d) => (err += d));
     p.stdin.end(input ?? '');
@@ -34,7 +35,10 @@ export function dockerBackend() {
       await run('docker', ['version', '--format', '{{.Server.Version}}']).catch(() => {
         throw new Error('CREW_MODE=docker but no Docker daemon is reachable. Start Docker or set DOCKER_HOST.');
       });
-      const have = await run('docker', ['image', 'inspect', IMAGE]).then(() => true, () => false);
+      const have = await run('docker', ['image', 'inspect', IMAGE]).then(
+        () => true,
+        () => false,
+      );
       if (!have) {
         console.log(`Building ${IMAGE} from docker/Dockerfile (first run only)...`);
         await run('docker', ['build', '-t', IMAGE, CONTEXT], { maxBuffer: 64 * 1024 * 1024 });
@@ -51,7 +55,21 @@ export function dockerBackend() {
     },
     async createBot(bot) {
       await run('docker', ['rm', '-f', name(bot)]).catch(() => {});
-      await run('docker', ['run', '-d', '--name', name(bot), '--label', 'spritecrew=bot', '--hostname', name(bot), '-e', 'PORT=8080', '-p', '127.0.0.1::8080', IMAGE]);
+      await run('docker', [
+        'run',
+        '-d',
+        '--name',
+        name(bot),
+        '--label',
+        'spritecrew=bot',
+        '--hostname',
+        name(bot),
+        '-e',
+        'PORT=8080',
+        '-p',
+        '127.0.0.1::8080',
+        IMAGE,
+      ]);
       await sh(bot, 'mkdir -p ~/work ~/.crew/bin ~/.crew/outbox ~/.crew/inbox');
       return { spriteName: `docker:${name(bot)}`, home: HOME };
     },
@@ -67,33 +85,53 @@ export function dockerBackend() {
     removeFile: (bot, rel) => sh(bot, `rm -f ${q(`${HOME}/${rel}`)}`),
     spawnTurn(bot, cmd, env = {}) {
       const envArgs = Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]);
-      return wrapChild(spawn('docker', ['exec', '-i', '-e', 'PORT=8080', ...envArgs, '-w', `${HOME}/work`, name(bot), 'bash', '-lc',
-        `export PATH="$HOME/.crew/bin:$PATH"; ${cmd}`], { stdio: ['ignore', 'pipe', 'pipe'] }));
+      return wrapChild(
+        spawn(
+          'docker',
+          ['exec', '-i', '-e', 'PORT=8080', ...envArgs, '-w', `${HOME}/work`, name(bot), 'bash', '-lc', `export PATH="$HOME/.crew/bin:$PATH"; ${cmd}`],
+          { stdio: ['ignore', 'pipe', 'pipe'] },
+        ),
+      );
     },
     runOnDesk: localBackend().runOnDesk,
     // Port 8080 in the container is published on a random localhost port.
     async preview(bot) {
-      const out = await run('docker', ['port', name(bot), '8080']).then((r) => r.stdout, () => '');
+      const out = await run('docker', ['port', name(bot), '8080']).then(
+        (r) => r.stdout,
+        () => '',
+      );
       const hostPort = /:(\d+)\s*$/m.exec(out)?.[1];
       const url = hostPort ? `http://localhost:${hostPort}/` : null;
       return { url, port: 8080, listening: url ? await probe(url) : false, public: false, canShare: false };
     },
-    async setPreviewPublic() { throw new Error('Sharing a public link needs Sprites mode.'); },
+    async setPreviewPublic() {
+      throw new Error('Sharing a public link needs Sprites mode.');
+    },
     // Checkpoints: a tarball of the home folder kept inside the container.
     async checkpoints(bot) {
       const out = await sh(bot, 'cat /var/tmp/crew-cp/*.json 2>/dev/null || true');
-      return out.split('\n').filter(Boolean).map((l) => JSON.parse(l)).sort((a, b) => b.created - a.created);
+      return out
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l))
+        .sort((a, b) => b.created - a.created);
     },
     async createCheckpoint(bot, comment = '') {
       const n = Number((await sh(bot, 'ls /var/tmp/crew-cp 2>/dev/null | grep -c .json || true')).trim()) + 1;
       const meta = { id: `v${n}`, created: Date.now(), comment };
-      await sh(bot, `mkdir -p /var/tmp/crew-cp && tar -C ${HOME} -czf /var/tmp/crew-cp/v${n}.tgz . && cat > /var/tmp/crew-cp/v${n}.json`, JSON.stringify(meta) + '\n');
+      await sh(
+        bot,
+        `mkdir -p /var/tmp/crew-cp && tar -C ${HOME} -czf /var/tmp/crew-cp/v${n}.tgz . && cat > /var/tmp/crew-cp/v${n}.json`,
+        JSON.stringify(meta) + '\n',
+      );
       return meta;
     },
     async restoreCheckpoint(bot, id) {
       if (!/^v\d+$/.test(id)) throw new Error('No such checkpoint');
       await sh(bot, `test -f /var/tmp/crew-cp/${id}.tgz && find ${HOME} -mindepth 1 -delete && tar -C ${HOME} -xzf /var/tmp/crew-cp/${id}.tgz`);
     },
-    async deleteBot(bot) { await run('docker', ['rm', '-f', name(bot)]).catch(() => {}); },
+    async deleteBot(bot) {
+      await run('docker', ['rm', '-f', name(bot)]).catch(() => {});
+    },
   };
 }

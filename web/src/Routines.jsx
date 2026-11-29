@@ -1,8 +1,22 @@
 import { useState } from 'react';
 import { api } from './api.js';
 
-const DAYS = [['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday']];
-const localTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } };
+const DAYS = [
+  ['mon', 'Monday'],
+  ['tue', 'Tuesday'],
+  ['wed', 'Wednesday'],
+  ['thu', 'Thursday'],
+  ['fri', 'Friday'],
+  ['sat', 'Saturday'],
+  ['sun', 'Sunday'],
+];
+const localTz = () => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+};
 
 export function describe(s) {
   if (s.kind === 'hourly') return s.every === 1 ? 'Every hour' : `Every ${s.every} hours`;
@@ -23,12 +37,20 @@ export function Routines({ bot, onRan }) {
   const add = async (e) => {
     e.preventDefault();
     if (saving) return;
-    setSaving(true); setErr('');
-    const schedule = form.kind === 'hourly' ? { kind: 'hourly', every: Number(form.every), tz: localTz() }
-      : { kind: form.kind, time: form.time, ...(form.kind === 'weekly' ? { day: form.day } : {}), tz: localTz() };
-    try { await api.addRoutine(bot.id, { name: form.name, prompt: form.prompt, schedule }); setForm({ ...form, name: '', prompt: '' }); }
-    catch (x) { setErr(x.message); }
-    finally { setSaving(false); }
+    setSaving(true);
+    setErr('');
+    const schedule =
+      form.kind === 'hourly'
+        ? { kind: 'hourly', every: Number(form.every), tz: localTz() }
+        : { kind: form.kind, time: form.time, ...(form.kind === 'weekly' ? { day: form.day } : {}), tz: localTz() };
+    try {
+      await api.addRoutine(bot.id, { name: form.name, prompt: form.prompt, schedule });
+      setForm({ ...form, name: '', prompt: '' });
+    } catch (x) {
+      setErr(x.message);
+    } finally {
+      setSaving(false);
+    }
   };
   const act = (fn) => fn().catch((x) => setErr(x.message));
 
@@ -36,8 +58,8 @@ export function Routines({ bot, onRan }) {
     <div className="routines-pane">
       <div className="column">
         <p className="muted">
-          Routines send {bot.name} a message on a schedule. They run on the server, so with Sprites they keep going when your laptop is closed.
-          Anything with side effects still waits for your approval.
+          Routines send {bot.name} a message on a schedule. They run on the server, so with Sprites they keep going when your laptop is closed. Anything with
+          side effects still waits for your approval.
         </p>
         {list.length === 0 && <p className="muted small">No routines yet.</p>}
         <ul className="routine-list" aria-label="Routines">
@@ -45,17 +67,52 @@ export function Routines({ bot, onRan }) {
             <li key={r.id} className={`routine ${r.enabled ? '' : 'off'}`}>
               <div className="routine-main">
                 <strong>{r.name}</strong>
-                <span className="muted small">{describe(r.schedule)}{r.schedule.tz && r.schedule.tz !== localTz() ? ` (${r.schedule.tz})` : ''}</span>
-                <span className="small">{r.enabled ? <>Next: <time dateTime={new Date(r.nextRun).toISOString()}>{when(r.nextRun)}</time></> : 'Paused'}{r.lastRun ? <span className="muted"> · last ran {when(r.lastRun)}</span> : null}</span>
+                <span className="muted small">
+                  {describe(r.schedule)}
+                  {r.schedule.tz && r.schedule.tz !== localTz() ? ` (${r.schedule.tz})` : ''}
+                </span>
+                <span className="small">
+                  {r.enabled ? (
+                    <>
+                      Next: <time dateTime={new Date(r.nextRun).toISOString()}>{when(r.nextRun)}</time>
+                    </>
+                  ) : (
+                    'Paused'
+                  )}
+                  {r.lastRun ? <span className="muted"> · last ran {when(r.lastRun)}</span> : null}
+                </span>
                 <span className="muted small routine-prompt">{r.prompt}</span>
               </div>
               <div className="routine-actions">
                 <label className="toggle">
-                  <input type="checkbox" checked={r.enabled} onChange={(e) => act(() => api.updateRoutine(bot.id, r.id, { enabled: e.target.checked }))} aria-label={`${r.name} enabled`} />
+                  <input
+                    type="checkbox"
+                    checked={r.enabled}
+                    onChange={(e) => act(() => api.updateRoutine(bot.id, r.id, { enabled: e.target.checked }))}
+                    aria-label={`${r.name} enabled`}
+                  />
                   On
                 </label>
-                <button className="ghost" disabled={bot.status === 'provisioning'} onClick={() => act(async () => { await api.runRoutine(bot.id, r.id); onRan?.(); })}>Run now</button>
-                <button className="ghost danger" onClick={() => { if (confirm(`Delete the routine “${r.name}”?`)) act(() => api.deleteRoutine(bot.id, r.id)); }}>Delete</button>
+                <button
+                  className="ghost"
+                  disabled={bot.status === 'provisioning'}
+                  onClick={() =>
+                    act(async () => {
+                      await api.runRoutine(bot.id, r.id);
+                      onRan?.();
+                    })
+                  }
+                >
+                  Run now
+                </button>
+                <button
+                  className="ghost danger"
+                  onClick={() => {
+                    if (confirm(`Delete the routine “${r.name}”?`)) act(() => api.deleteRoutine(bot.id, r.id));
+                  }}
+                >
+                  Delete
+                </button>
               </div>
             </li>
           ))}
@@ -63,12 +120,26 @@ export function Routines({ bot, onRan }) {
 
         <form className="routine-form" onSubmit={add} aria-label="New routine">
           <h3>New routine</h3>
-          <label>What should {bot.name} do?
-            <textarea rows={3} value={form.prompt} maxLength={4000} onChange={set('prompt')} placeholder="Post yesterday's merged PRs to the team as a standup summary." required />
+          <label>
+            What should {bot.name} do?
+            <textarea
+              rows={3}
+              value={form.prompt}
+              maxLength={4000}
+              onChange={set('prompt')}
+              placeholder="Post yesterday's merged PRs to the team as a standup summary."
+              required
+            />
           </label>
-          <label><span>Name <span className="small">(optional)</span></span><input value={form.name} maxLength={60} onChange={set('name')} placeholder="Morning standup" /></label>
+          <label>
+            <span>
+              Name <span className="small">(optional)</span>
+            </span>
+            <input value={form.name} maxLength={60} onChange={set('name')} placeholder="Morning standup" />
+          </label>
           <div className="routine-when">
-            <label>How often
+            <label>
+              How often
               <select aria-label="How often" value={form.kind} onChange={set('kind')}>
                 <option value="daily">Every day</option>
                 <option value="weekdays">Weekdays</option>
@@ -77,15 +148,38 @@ export function Routines({ bot, onRan }) {
               </select>
             </label>
             {form.kind === 'weekly' && (
-              <label>Day<select aria-label="Day" value={form.day} onChange={set('day')}>{DAYS.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
+              <label>
+                Day
+                <select aria-label="Day" value={form.day} onChange={set('day')}>
+                  {DAYS.map(([k, n]) => (
+                    <option key={k} value={k}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
             )}
-            {form.kind === 'hourly'
-              ? <label>Hours<input aria-label="Hours" type="number" min={1} max={24} value={form.every} onChange={set('every')} /></label>
-              : <label>Time<input aria-label="Time" type="time" value={form.time} onChange={set('time')} required /></label>}
+            {form.kind === 'hourly' ? (
+              <label>
+                Hours
+                <input aria-label="Hours" type="number" min={1} max={24} value={form.every} onChange={set('every')} />
+              </label>
+            ) : (
+              <label>
+                Time
+                <input aria-label="Time" type="time" value={form.time} onChange={set('time')} required />
+              </label>
+            )}
           </div>
           <span className="muted small">Times are in {localTz()}.</span>
-          {err && <div className="err" role="alert">{err}</div>}
-          <button className="primary" type="submit" disabled={saving || !form.prompt.trim()}>{saving ? 'Adding…' : 'Add routine'}</button>
+          {err && (
+            <div className="err" role="alert">
+              {err}
+            </div>
+          )}
+          <button className="primary" type="submit" disabled={saving || !form.prompt.trim()}>
+            {saving ? 'Adding…' : 'Add routine'}
+          </button>
         </form>
       </div>
     </div>

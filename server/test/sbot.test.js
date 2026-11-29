@@ -12,16 +12,21 @@ const SBOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'bot', 's
 function run(args, answer) {
   const dir = mkdtempSync(join(tmpdir(), 'sbot-'));
   const p = spawn('python3', [SBOT, ...args], { env: { ...process.env, CREW_DIR: dir, SBOT_TIMEOUT: '5' } });
-  let out = '', err = '';
+  let out = '',
+    err = '';
   p.stdout.on('data', (d) => (out += d));
   p.stderr.on('data', (d) => (err += d));
   const done = new Promise((r) => p.on('close', (code) => r({ code, out, err })));
-  return { dir, done, async respond() {
-    const f = await until(() => existsSync(join(dir, 'outbox')) && readdirSync(join(dir, 'outbox')).find((x) => x.endsWith('.json')));
-    const req = JSON.parse(readFileSync(join(dir, 'outbox', f), 'utf8'));
-    writeFileSync(join(dir, 'inbox', req.id + '.json'), JSON.stringify(answer));
-    return req;
-  } };
+  return {
+    dir,
+    done,
+    async respond() {
+      const f = await until(() => existsSync(join(dir, 'outbox')) && readdirSync(join(dir, 'outbox')).find((x) => x.endsWith('.json')));
+      const req = JSON.parse(readFileSync(join(dir, 'outbox', f), 'utf8'));
+      writeFileSync(join(dir, 'inbox', req.id + '.json'), JSON.stringify(answer));
+      return req;
+    },
+  };
 }
 
 test('approved write: request recorded, response printed, exit 0', async () => {

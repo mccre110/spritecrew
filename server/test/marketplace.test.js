@@ -21,7 +21,10 @@ test('remote registries are merged and bad entries skipped', async (t) => {
   const realFetch = globalThis.fetch;
   globalThis.fetch = async () => ({ json: async () => [{ id: 'remote', name: 'R', role: 'r', agent: 'codex', extra: 'dropped' }, { name: 'no id' }] });
   process.env.CREW_REGISTRY_URLS = 'https://registry.example/crew.json';
-  t.after(() => { globalThis.fetch = realFetch; delete process.env.CREW_REGISTRY_URLS; });
+  t.after(() => {
+    globalThis.fetch = realFetch;
+    delete process.env.CREW_REGISTRY_URLS;
+  });
   const remote = (await listTemplates()).filter((x) => x.source === 'registry.example');
   assert.equal(remote.length, 1);
   assert.equal(remote[0].id, 'remote');

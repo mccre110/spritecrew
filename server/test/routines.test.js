@@ -54,7 +54,14 @@ function fakes(start) {
   const store = { bot: (id) => bots.get(id), bots: () => [...bots.values()], updateBot: (id, p) => Object.assign(bots.get(id), p) };
   const sent = [];
   const crew = { send: (id, text, meta) => sent.push({ id, text, meta }), emitBot() {} };
-  return { r: new Routines({ crew, store, now: () => now }), sent, store, advance: (ms) => { now += ms; } };
+  return {
+    r: new Routines({ crew, store, now: () => now }),
+    sent,
+    store,
+    advance: (ms) => {
+      now += ms;
+    },
+  };
 }
 
 test('tick fires a due routine once and reschedules it', () => {
@@ -62,8 +69,11 @@ test('tick fires a due routine once and reschedules it', () => {
   const { r, sent, store, advance } = fakes(t0);
   const made = r.create('b', { prompt: 'post standup', schedule: { kind: 'daily', time: '09:00', tz: LA } });
   assert.equal(iso(made.nextRun), '2026-11-27T17:00:00.000Z');
-  r.tick(); assert.equal(sent.length, 0);
-  advance(90_000); r.tick(); r.tick();
+  r.tick();
+  assert.equal(sent.length, 0);
+  advance(90_000);
+  r.tick();
+  r.tick();
   assert.equal(sent.length, 1);
   assert.deepEqual(sent[0].meta.routine, { id: made.id, name: 'post standup', why: 'scheduled' });
   assert.equal(iso(store.bot('b').routines[0].nextRun), '2026-11-28T17:00:00.000Z');
@@ -72,7 +82,9 @@ test('tick fires a due routine once and reschedules it', () => {
 test('a run missed while down fires once, then goes back on schedule', () => {
   const { r, sent, store, advance } = fakes(Date.parse('2026-11-27T16:00:00Z'));
   r.create('b', { prompt: 'x', schedule: { kind: 'daily', time: '09:00', tz: LA } });
-  advance(3 * 86400_000); r.tick(); r.tick();
+  advance(3 * 86400_000);
+  r.tick();
+  r.tick();
   assert.equal(sent.length, 1);
   assert.ok(store.bot('b').routines[0].nextRun > Date.parse('2026-11-30T16:00:00Z'));
 });
@@ -81,11 +93,13 @@ test('paused routines, busy-provisioning bots and limits', () => {
   const { r, sent, store, advance } = fakes(Date.parse('2026-11-27T16:00:00Z'));
   const a = r.create('b', { prompt: 'x', schedule: { kind: 'hourly', every: 1 } });
   r.update('b', a.id, { enabled: false });
-  advance(2 * 3600_000); r.tick();
+  advance(2 * 3600_000);
+  r.tick();
   assert.equal(sent.length, 0);
   r.update('b', a.id, { enabled: true });
   store.bot('b').status = 'provisioning';
-  advance(2 * 3600_000); r.tick();
+  advance(2 * 3600_000);
+  r.tick();
   assert.equal(sent.length, 0);
   r.run('b', a.id); // Run now still works
   assert.equal(sent[0].meta.routine.why, 'manual');
