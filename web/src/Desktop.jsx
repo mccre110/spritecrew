@@ -25,6 +25,8 @@ export default function Desktop({ bot, active, onLeave }) {
       if (e.key !== 'F6') return;
       e.preventDefault();
       e.stopPropagation();
+      // Leaving hands control back, so Take control works again next time.
+      setControl(false);
       leave.current?.();
     };
     el.addEventListener('keydown', k, true);
@@ -99,7 +101,7 @@ export default function Desktop({ bot, active, onLeave }) {
     <div className="desktop-pane" ref={box}>
       <div className="preview-bar">
         <span className={`dot ${state === 'open' ? 'ok' : state === 'closed' ? 'bad' : 'idle'}`} aria-hidden />
-        <span className="small" role="status">
+        <span className="small" role="status" id={`desk-status-${bot.id}`}>
           {state === 'open'
             ? control
               ? `You're in control of ${bot.name}'s screen`
@@ -110,7 +112,9 @@ export default function Desktop({ bot, active, onLeave }) {
           {control && state === 'open' && (
             <span className="muted">
               {' '}
-              · Press <kbd>F6</kbd> to leave the desktop.
+              <span className="fine-only">
+                · Press <kbd>F6</kbd> to leave the desktop.
+              </span>
             </span>
           )}
         </span>
@@ -133,10 +137,17 @@ export default function Desktop({ bot, active, onLeave }) {
           </button>
         )}
       </div>
+      {control && state === 'open' && (
+        <div className="control-banner" aria-hidden>
+          You're in control of {bot.name}'s screen · <kbd>F6</kbd> to leave
+        </div>
+      )}
       <div
         className={`desktop-host${control ? ' in-control' : ''}`}
         ref={host}
-        aria-label={`${bot.name}'s desktop`}
+        role={control ? 'application' : 'img'}
+        aria-label={control ? `${bot.name}'s desktop. You're in control; press F6 to leave.` : `${bot.name}'s desktop, watching`}
+        aria-describedby={`desk-status-${bot.id}`}
         tabIndex={-1}
         onDoubleClick={() => !control && state === 'open' && setControl(true)}
         title={!control && state === 'open' ? 'Double-click, or press Take control, to use the mouse and keyboard' : undefined}

@@ -9,7 +9,7 @@ import { Markdown, Inline, safeUrl } from './Markdown.jsx';
 import { PALETTE, colorOf, avatarStyle } from './colors.js';
 import { PickList } from './ConnectorPicks.jsx';
 import { Swatches } from './Swatches.jsx';
-import { SettingsDialog, versionLabel } from './SettingsDialog.jsx';
+import { SettingsDialog, versionLabel, singleKeysOn } from './SettingsDialog.jsx';
 import { TeammateSettings, TEAMMATE_SECTIONS } from './TeammateSettings.jsx';
 import { Tabs, panelId, tabId } from './Tabs.jsx';
 import { Announcer, ConfirmButton, Toasts, toast } from './Confirm.jsx';
@@ -294,7 +294,7 @@ export default function App() {
       } else if (e.altKey && !mod && e.code === 'KeyA') {
         e.preventDefault();
         jumpRef.current?.('approval');
-      } else if (e.key === '?' && !typing && !mod) {
+      } else if (e.key === '?' && !typing && !mod && singleKeysOn()) {
         e.preventDefault();
         setHelp(true);
       }
@@ -382,7 +382,7 @@ export default function App() {
       if (!a || a === document.body || !a.isConnected) document.querySelector('main h1')?.focus();
     }, 60);
     return () => clearTimeout(t);
-  }, [view, route.id]);
+  }, [view, route.id, !!bots]);
   if (authError) return <AuthNeeded />;
 
   const bot = (bots || []).find((b) => b.id === active);
@@ -1325,12 +1325,12 @@ function NewBot({ config, onCreated, onCancel }) {
         name={form.name.trim() || 'This teammate'}
       />
       <label className="toggle desktop-toggle">
-        <input type="checkbox" checked={form.desktop} onChange={(e) => setForm({ ...form, desktop: e.target.checked })} />
-        <span>
-          Give it a desktop
-          <span className="small muted block">A screen with a browser you can watch, or take control of, in a Desktop tab. It uses a bit more memory.</span>
-        </span>
+        <input type="checkbox" checked={form.desktop} onChange={(e) => setForm({ ...form, desktop: e.target.checked })} aria-describedby="desktop-hint" />
+        <span>Give it a desktop</span>
       </label>
+      <span className="small muted field-hint" id="desktop-hint">
+        A screen with a browser you can watch, or take control of, in a Desktop tab. It uses a bit more memory.
+      </span>
       {err && !nameErr && (
         <div className="err" role="alert">
           {err}
@@ -1365,7 +1365,10 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMat
   useEffect(() => {
     if (tab === 'desktop' && hasDesktop) setDeskOpened(true);
     if (!hasDesktop) setDeskOpened(false);
-    if (tab === 'desktop' && !hasDesktop) setTab('chat');
+    if (tab === 'desktop' && !hasDesktop) {
+      toast(`${bot.name} has no desktop. Turn it on in ${bot.name}'s settings, under Profile.`);
+      setTab('chat');
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, hasDesktop]);
   const tabBtn = useRef(null);
@@ -1401,7 +1404,7 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMat
   // "/" puts you in the composer from anywhere in the thread.
   useEffect(() => {
     const k = (e) => {
-      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || tab !== 'chat') return;
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || tab !== 'chat' || !singleKeysOn()) return;
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.closest?.('.xterm, dialog')) return;
       e.preventDefault();
       input.current?.focus();
@@ -1725,6 +1728,7 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
     decided.current = true;
     try {
       await api.decide(bot.id, m.id, decision, note);
+      toast(decision === 'approve' ? `Approved. ${bot.name} carries on.` : `Denied. ${bot.name} has been told.`);
     } catch (x) {
       decided.current = false;
       setErr(x.message === 'Nothing to decide' ? 'Already decided elsewhere.' : x.message);
@@ -2191,7 +2195,7 @@ const SHORTCUTS = [
   ['/', 'Write a message'],
   ['Enter / Shift Enter', 'Send / new line'],
   [`${MOD} ,`, 'Settings'],
-  ['F6', 'Leave the terminal'],
+  ['F6', 'Leave the terminal or desktop'],
   ['Esc', 'Close a window or menu'],
   ['?', 'This list'],
 ];

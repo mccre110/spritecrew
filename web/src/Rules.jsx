@@ -105,8 +105,19 @@ export function AllowForm({ bot, m, onCancel }) {
   const go = async () => {
     // Check the path here first, so the error sits on the field and says what to do.
     const p = path.trim();
-    if (!p || !p.startsWith('/')) {
-      setErr(!p ? 'Enter a path, e.g. /repos/acme/*/issues.' : 'The path starts with /, e.g. /repos/acme/*/issues.');
+    const problem = !p
+      ? 'Enter a path, e.g. /repos/acme/*/issues.'
+      : !p.startsWith('/')
+        ? 'The path starts with /, e.g. /repos/acme/*/issues.'
+        : /\s/.test(p)
+          ? "Paths can't have spaces. Use * for a part that changes."
+          : p.includes('//')
+            ? 'The path has an empty part (//). Remove the extra /.'
+            : p.length > 1 && p.endsWith('/')
+              ? 'Remove the / at the end of the path.'
+              : '';
+    if (problem) {
+      setErr(problem);
       pathRef.current?.focus();
       return;
     }
@@ -114,7 +125,7 @@ export function AllowForm({ bot, m, onCancel }) {
     setErr('');
     try {
       // Rule first: if it's refused, nothing has run yet. The server approves anything waiting that the rule covers.
-      await api.addRule(bot.id, { provider: r.provider, method: r.method, path, pins: chosen });
+      await api.addRule(bot.id, { provider: r.provider, method: r.method, path: p, pins: chosen });
       await api.decide(bot.id, m.id, 'approve').catch((x) => {
         if (x.message !== 'Nothing to decide') throw x;
       });

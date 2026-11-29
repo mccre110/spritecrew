@@ -419,18 +419,20 @@ const httpServer = app.listen(port, host, () => {
   console.log(`Open: http://localhost:${process.env.VITE_PORT || port}/?token=${TOKEN}`);
 });
 
+// A note in the chat once per stretch of use: not again until someone has said something since.
+const noteOnce = (bot, text) => {
+  for (const m of [...store.messages(bot.id)].reverse()) {
+    if (m.role === 'user' || m.role === 'bot') break;
+    if (m.text === text) return;
+  }
+  crew.say(bot.id, { role: 'system', text });
+};
 attachTerminals(httpServer, {
   backend,
   store,
-  onDesktop: (bot) => {
-    const text = 'You opened the desktop on this computer.';
-    if (store.messages(bot.id).at(-1)?.text !== text) crew.say(bot.id, { role: 'system', text });
-  },
+  onDesktop: (bot) => noteOnce(bot, `You opened ${bot.name}'s desktop.`),
   sameToken,
   allowedOrigin,
   // Noted once per stretch of terminal use, not every time the tab is reopened.
-  onOpen: (bot) => {
-    const text = 'You opened a terminal on this machine.';
-    if (store.messages(bot.id).at(-1)?.text !== text) crew.say(bot.id, { role: 'system', text });
-  },
+  onOpen: (bot) => noteOnce(bot, `You opened a terminal on ${bot.name}'s computer.`),
 });
