@@ -11,7 +11,7 @@ const MAX_BODY = 1024 * 1024;
 // methods (chat.postMessage?text=...), so a bare "is it a GET" check is unsafe.
 const SAFE_READS = {
   github: (p) => true,
-  crew: (p) => p === '/bots',
+  crew: (p) => ['/bots', '/routines', '/rules'].includes(p),
   slack_bot: (p) => /^\/[a-z]+(\.[a-z]+)*\.(list|history|info|replies|members)$/i.test(p),
 };
 
