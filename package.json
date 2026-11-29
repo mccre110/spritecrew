@@ -1,7 +1,7 @@
 {
   "name": "spritecrew",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "An open alternative to Grok Bot: a crew of always-on agents, each living on its own Fly.io Sprite.",
   "workspaces": [
     "server",

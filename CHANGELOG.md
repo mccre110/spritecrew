@@ -4,6 +4,8 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 
 ## Unreleased
 
+## 0.3.0 - 2026-11-29
+
 - Toasts move out of the way instead of covering the control you are on, and the "still needs a connector" note after a marketplace hire stays until you dismiss it. Routine, agent-key and group errors are tied to the field they are about, the Always-allow path hint is read out, the time zone saves once you settle on one, the Chat / Preview / Terminal tabs stay on one row at tablet widths, moving the caret closes the @mention list, and mentioning someone outside a group says so. Registry links with a trailing slash count as the same registry.
 - Fixed: picking an @mention closes the list, so the next Enter sends; arrowing back onto the Terminal tab after F6 no longer drops you into the shell, while a click on it always does; the New group "Pick at least one teammate" error points at the members; Back closes the phone menu. Hiring from the marketplace says which connectors the teammate still needs.
 - Keyboard and screen readers: the chat log can be scrolled by keyboard in every browser, the @mention box is announced as a combobox, the terminal takes focus only after you click its tab, and connector errors are read out. Toasts no longer run off the edge at tablet widths. Enter in the deny reason only denies once you have typed a reason. A missing name in teammate settings is flagged under Name, and "Approve and always allow" confirms with a toast.
