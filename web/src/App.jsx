@@ -106,6 +106,8 @@ export default function App() {
     }
   });
   const [drawer, setDrawer] = useState(false);
+  // Back or a link moves on: the phone menu shouldn't stay open over the new view.
+  useEffect(() => setDrawer(false), [route.view, route.id]);
   const [online, setOnline] = useState(true);
   const [authError, setAuthError] = useState(false);
   const loaded = useRef(new Set());
@@ -812,7 +814,12 @@ function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
       setErr('Give the group a name.');
       return nameRef.current?.focus();
     }
-    if (!list.length && bots.length) return setErr('Pick at least one teammate.');
+    if (!list.length && bots.length) {
+      setErr(MEMBER_ERR);
+      // Put focus where the fix is: the first member box.
+      setTimeout(() => document.querySelector('.member-picks input[type="checkbox"]')?.focus(), 0);
+      return;
+    }
     setBusy(true);
     setErr('');
     try {
@@ -857,10 +864,10 @@ function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
             onChange={(e) => setName(e.target.value)}
             placeholder="Launch team"
             aria-invalid={err === 'Give the group a name.' || undefined}
-            aria-describedby={err ? 'group-err' : undefined}
+            aria-describedby={err && err !== MEMBER_ERR ? 'group-err' : undefined}
           />
         </label>
-        <fieldset className="member-picks">
+        <fieldset className="member-picks" aria-describedby={err === MEMBER_ERR ? 'group-err' : undefined}>
           <legend className="small muted">Members</legend>
           {bots.map((b) => (
             <label key={b.id} className="member-pick">
@@ -895,6 +902,7 @@ function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
   );
 }
 
+const MEMBER_ERR = 'Pick at least one teammate.';
 function AuthNeeded() {
   return (
     <main className="center-card">
@@ -2042,20 +2050,25 @@ function Marketplace({ config, bots, onAdded, embedded, onRegistries }) {
     setErr('');
     try {
       const have = new Set((Array.isArray(config?.connectors) ? config.connectors : []).map((c) => c.provider));
-      onAdded(
-        await api.createBot({
-          name: t.name,
-          role: t.role,
-          setup: t.setup,
-          starters: t.starters,
-          template: t.id,
-          // The template's color, unless a teammate already wears it (then the server picks a free one).
-          color: t.color && !bots.some((b) => b.color === t.color) ? t.color : undefined,
-          desktop: t.desktop === true,
-          agent: config?.mode === 'sprites' ? t.agent : 'mock',
-          connectors: (t.connectors || []).filter((p) => have.has(p)),
-        }),
-      );
+      const missing = (t.connectors || []).filter((p) => !have.has(p)).map(providerName);
+      const made = await api.createBot({
+        name: t.name,
+        role: t.role,
+        setup: t.setup,
+        starters: t.starters,
+        template: t.id,
+        // The template's color, unless a teammate already wears it (then the server picks a free one).
+        color: t.color && !bots.some((b) => b.color === t.color) ? t.color : undefined,
+        desktop: t.desktop === true,
+        agent: config?.mode === 'sprites' ? t.agent : 'mock',
+        connectors: (t.connectors || []).filter((p) => have.has(p)),
+      });
+      onAdded(made);
+      // Hiring goes ahead without them, so say what it still needs.
+      if (missing.length)
+        toast(
+          `Hired ${made.name}. It still needs ${new Intl.ListFormat('en', { type: 'conjunction' }).format(missing)}; add ${missing.length > 1 ? 'them' : 'it'} from Connectors in the sidebar.`,
+        );
     } catch (e) {
       setErr(e.message);
       setBusy('');

@@ -3,17 +3,11 @@ import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { api } from './api.js';
+import { clickedTabNow } from './Tabs.jsx';
 
-// The terminal takes focus only when the person clicked its tab and focus is still there (or nowhere),
-// so arrowing across the tabs never drops them into the shell, and a slow connection still focuses after a click.
-let lastPointer = null;
-if (typeof window !== 'undefined') window.addEventListener('pointerdown', (e) => (lastPointer = e.target), true);
-const clickedTab = () => {
-  const tab = lastPointer?.closest?.('[role="tab"]');
-  if (!tab || !tab.id.endsWith('-tab-terminal')) return false;
-  const a = document.activeElement;
-  return a === tab || !a || a === document.body;
-};
+// The terminal takes focus only when the person clicked its tab (see Tabs.jsx), so arrowing across
+// the tabs never drops them into the shell, and a slow connection still focuses after a click.
+const clickedTab = () => clickedTabNow('terminal');
 
 // A real shell on the bot's machine. Stays connected while you flip between Chat and Terminal.
 export default function Terminal({ bot, config, active, onLeave }) {
