@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from './api.js';
+import { Markdown, Inline } from './Markdown.jsx';
 
 const handle = (b) => b.name.replace(/\s+/g, '');
 const initial = (n) => (n || '?').trim()[0]?.toUpperCase() || '?';
@@ -72,7 +73,7 @@ export function Room({ bots, messages, onOpenBot }) {
                       <button className="linkish" onClick={() => onOpenBot(m.botId)}>{m.botName}</button>
                     </div>
                   )}
-                  <div className="text">{m.text}</div>
+                  <div className="text">{m.role === 'bot' ? <Markdown text={m.text} /> : <Inline text={m.text} />}</div>
                 </div>
               )))}
             {working.map((b) => <div key={b.id} className="typing" role="status">{b.name} is working…</div>)}

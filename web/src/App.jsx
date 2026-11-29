@@ -7,6 +7,7 @@ import { Room } from './Room.jsx';
 import { Preview } from './Preview.jsx';
 import { Rules, AllowForm } from './Rules.jsx';
 import { Activity } from './Activity.jsx';
+import { Markdown, Inline, safeUrl } from './Markdown.jsx';
 
 const Terminal = lazy(() => import('./Terminal.jsx'));
 
@@ -491,7 +492,9 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onDeleted, onSett
       <div className="chat-pane" hidden={tab !== 'chat'}>
       <div className="messages" role="log" aria-live="polite" aria-label={`Conversation with ${bot.name}`}>
         <div className="column">
-          {visible.map((m) => <Message key={m.id} bot={bot} bots={bots} onOpenBot={onOpenBot} m={m} onSettings={onSettings} />)}
+          {groupSteps(visible).map((g) => (g.steps
+            ? <Steps key={g.steps[0].id} steps={g.steps} live={g.last && bot.status === 'working'} />
+            : <Message key={g.id} bot={bot} bots={bots} onOpenBot={onOpenBot} m={g} onSettings={onSettings} />))}
           {bot.status === 'working' && <div className="typing" role="status">{bot.name} is working…</div>}
           <div ref={end} />
         </div>
@@ -523,6 +526,34 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onDeleted, onSett
   );
 }
 
+// Runs of tool calls collapse into one "steps" line, so the bot's words stay readable.
+function groupSteps(list) {
+  const out = [];
+  for (const m of list) {
+    if (m.role === 'tool') {
+      const prev = out.at(-1);
+      if (prev?.steps) prev.steps.push(m); else out.push({ steps: [m] });
+    } else out.push(m);
+  }
+  if (out.at(-1)?.steps) out.at(-1).last = true;
+  return out;
+}
+
+function Steps({ steps, live }) {
+  const [open, setOpen] = useState(false);
+  const latest = steps.at(-1).text;
+  return (
+    <div className="steps-log">
+      <button className="steps-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span aria-hidden className="caret">{open ? '▾' : '▸'}</span>
+        {steps.length === 1 ? '1 step' : `${steps.length} steps`}
+        {!open && <span className="steps-last">{live ? '· ' : '· last: '}{latest.split('\n')[0]}</span>}
+      </button>
+      {open && <ol>{steps.map((m) => <li key={m.id} className="tool">{m.text}</li>)}</ol>}
+    </div>
+  );
+}
+
 function Message({ bot, bots = [], onOpenBot, m, onSettings }) {
   if (m.role === 'tool') return <div className="tool">{m.text}</div>;
   if (m.role === 'system' && m.kind === 'needs-key') return (
@@ -541,7 +572,7 @@ function Message({ bot, bots = [], onOpenBot, m, onSettings }) {
           <button className="linkish" onClick={() => onOpenBot?.(m.handoff.from)}>{m.handoff.fromName}</button>
         </div>
       )}
-      <div className="text"><Linkify text={m.text} /></div>
+      <div className="text">{m.role === 'bot' ? <Markdown text={m.text} /> : <Inline text={m.text} />}</div>
     </div>
   );
 }
@@ -642,16 +673,6 @@ function Outcome({ m, handoff }) {
       {url && <a className="chip-link" href={url} target="_blank" rel="noreferrer">View on {new URL(url).hostname.replace(/^www\./, '')} ↗</a>}
     </div>
   );
-}
-
-const SAFE_HOSTS = /(^|\.)(github\.com|slack\.com)$/;
-function safeUrl(u) {
-  try { const x = new URL(u); return x.protocol === 'https:' && SAFE_HOSTS.test(x.hostname) ? x.href : null; } catch { return null; }
-}
-
-function Linkify({ text }) {
-  const parts = String(text).split(/(https:\/\/[^\s)]+)/g);
-  return parts.map((p, i) => (i % 2 && safeUrl(p) ? <a key={i} href={p} target="_blank" rel="noreferrer">{p}</a> : p));
 }
 
 function Marketplace({ config, bots, onAdded, embedded }) {
