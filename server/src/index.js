@@ -160,7 +160,7 @@ app.post(
 );
 app.patch(
   '/api/bots/:id',
-  wrap(async (req, res) => res.json(crew.setColor(req.params.id, req.body.color))),
+  wrap(async (req, res) => res.json(crew.updateProfile(req.params.id, req.body || {}))),
 );
 app.delete(
   '/api/bots/:id',
@@ -173,9 +173,26 @@ app.get('/api/bots/:id/messages', (req, res) =>
   store.bot(req.params.id) ? res.json(store.messages(req.params.id)) : res.status(404).json({ error: 'No such bot' }),
 );
 // The browser reports its time zone with each message, so bots can schedule routines in your local time.
+// Once you pick one in Settings it's pinned, and browsers (a laptop in another zone, a test runner) no longer change it.
 const notePrefs = (body) => {
-  if (typeof body?.tz === 'string' && validTz(body.tz)) store.setPref('tz', body.tz);
+  if (!store.prefs().tzPinned && typeof body?.tz === 'string' && validTz(body.tz)) store.setPref('tz', body.tz);
 };
+const showPrefs = () => ({ tz: store.prefs().tz || null, tzPinned: !!store.prefs().tzPinned });
+app.get('/api/prefs', (_req, res) => res.json(showPrefs()));
+app.put(
+  '/api/prefs',
+  wrap(async (req, res) => {
+    if ('tz' in (req.body || {})) {
+      const tz = req.body.tz;
+      if (tz === null) store.setPref('tzPinned', false);
+      else if (typeof tz === 'string' && validTz(tz)) {
+        store.setPref('tz', tz);
+        store.setPref('tzPinned', true);
+      } else throw new Error('Unknown time zone');
+    }
+    res.json(showPrefs());
+  }),
+);
 app.post(
   '/api/bots/:id/messages',
   wrap(async (req, res) => {

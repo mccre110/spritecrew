@@ -4,7 +4,13 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 
 ## Unreleased
 
-- Version number in the app (☰ menu and Settings › About), a What's new list, and a Reload prompt when the server is updated under an open tab.
+- Settings open in a window over the current view (⚙ or Ctrl/Cmd+,): General, Agent keys, Usage & cost and About.
+- Pick your time zone in Settings › General; once picked, other browsers no longer change it.
+- Teammate settings panel (⚙ in the thread header): rename, color, edit the role, connectors and rules, routines, memory, export and delete. Threads now have Chat, Preview and Terminal tabs.
+- Routine times are shown and set in your crew time zone.
+- The Memory tab loads while a teammate is busy.
+- Pick a color when you hire a teammate; + beside Teammates hires one, and New group left the menu.
+- Version number in Settings › About with the changelog, and a Reload prompt when the server is updated under an open tab.
 - `npm run deploy` only deploys a clean checkout of `main` that matches GitHub, and records the commit it deployed.
 - `npm run release -- patch|minor|major` bumps the version and dates the changelog.
 

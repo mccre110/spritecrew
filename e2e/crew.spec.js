@@ -17,6 +17,14 @@ async function hire(page, name, role = 'Test teammate') {
   await expect(page.getByText(`${name} is ready`)).toBeVisible();
 }
 
+// Opens a teammate's settings drawer on a section and returns the drawer.
+async function mate(page, name, section) {
+  await page.getByRole('button', { name: `${name} settings` }).click();
+  const d = page.getByRole('dialog', { name: `${name} settings` });
+  await d.getByRole('tab', { name: new RegExp(`^${section}`) }).click();
+  return d;
+}
+
 async function send(page, text) {
   await page.getByRole('textbox', { name: /^Message / }).fill(text);
   await page.getByRole('button', { name: 'Send' }).click();
@@ -136,7 +144,7 @@ test('long names and paths do not break the layout', async ({ page }) => {
   await expect(page.locator('.approval.pending')).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
-  await expect(page.getByRole('button', { name: 'Delete' })).toBeInViewport();
+  await expect(page.getByRole('button', { name: `${long} settings` })).toBeInViewport();
   await page.locator('.approval.pending').getByRole('button', { name: 'Deny' }).click();
 });
 
@@ -155,8 +163,9 @@ test('phone layout: drawer navigation, no sideways scroll', async ({ page }) => 
 test('delete a teammate selects another one', async ({ page }) => {
   const name = uniq('Temp');
   await hire(page, name);
-  page.once('dialog', (d) => d.accept());
-  await page.getByRole('button', { name: 'Delete' }).click();
+  const d = await mate(page, name, 'Profile');
+  await d.getByRole('button', { name: `Delete ${name}…` }).click();
+  await d.getByRole('button', { name: 'Yes, delete' }).click();
   await expect(page.locator('.sidebar')).not.toContainText(name);
   await expect(page.locator('.thread h2')).toBeVisible();
 });
@@ -241,7 +250,7 @@ test('connector catalog: search, key-with-URL, dashboard-only and managed option
 test('routines: schedule one, see when it runs next, run it now', async ({ page }) => {
   const name = uniq('Herald');
   await hire(page, name);
-  await page.getByRole('tab', { name: /^Routines/ }).click();
+  const d = await mate(page, name, 'Routines');
   await expect(page.getByText('No routines yet.')).toBeVisible();
   const form = page.getByRole('form', { name: 'New routine' });
   await form.getByLabel(`What should ${name} do?`).fill('say good morning');
@@ -253,17 +262,17 @@ test('routines: schedule one, see when it runs next, run it now', async ({ page 
   const item = page.locator('.routine', { hasText: 'Morning hello' });
   await expect(item).toContainText('Every Friday at 08:30');
   await expect(item).toContainText(/Next: Fri/);
-  await expect(page.getByRole('tab', { name: 'Routines · 1' })).toBeVisible();
+  await expect(d.getByRole('tab', { name: 'Routines · 1' })).toBeVisible();
 
   await item.getByLabel('Morning hello enabled').click();
   await expect(item).toContainText('Paused');
-  await expect(page.getByRole('tab', { name: 'Routines', exact: true })).toBeVisible();
+  await expect(d.getByRole('tab', { name: 'Routines', exact: true })).toBeVisible();
 
   await item.getByRole('button', { name: 'Run now' }).click();
   await expect(page.locator('.bubble.user').last()).toContainText('Routine: Morning hello');
   await expect(page.locator('.bubble.bot').last()).toContainText('I got: "say good morning"');
 
-  await page.getByRole('tab', { name: /^Routines/ }).click();
+  await mate(page, name, 'Routines');
   page.once('dialog', (d) => d.accept());
   await page.locator('.routine', { hasText: 'Morning hello' }).getByRole('button', { name: 'Delete' }).click();
   await expect(page.getByText('No routines yet.')).toBeVisible();
@@ -275,7 +284,7 @@ test('memory: the bot keeps notes, you can edit them, and checkpoints roll back'
   await send(page, 'remember the deploy branch is release');
   await expect(page.locator('.bubble.bot').last()).toContainText('Noted in MEMORY.md');
 
-  await page.getByRole('tab', { name: 'Memory' }).click();
+  await mate(page, name, 'Memory');
   const box = page.getByRole('textbox', { name: `${name}'s memory` });
   await expect(box).toHaveValue(/the deploy branch is release/);
   await page.getByRole('button', { name: 'Save checkpoint' }).click();
@@ -284,16 +293,16 @@ test('memory: the bot keeps notes, you can edit them, and checkpoints roll back'
   await box.fill('# Memory\n\n- the deploy branch is main\n');
   await page.getByRole('button', { name: 'Save memory' }).click();
   await expect(page.getByRole('status')).toHaveText('Saved.');
-  await page.getByRole('tab', { name: 'Chat' }).click();
+  await page.keyboard.press('Escape');
   await send(page, 'what do you remember?');
   await expect(page.locator('.bubble.bot').last()).toContainText('the deploy branch is main');
 
-  await page.getByRole('tab', { name: 'Memory' }).click();
+  await mate(page, name, 'Memory');
   page.once('dialog', (d) => d.accept());
   await page.locator('.routine', { hasText: /^v1/ }).getByRole('button', { name: 'Roll back' }).click();
   await expect(box).toHaveValue(/the deploy branch is release/);
   await expect(page.getByRole('list', { name: 'Saved checkpoints' })).toContainText('Before rolling back to v1');
-  await page.getByRole('tab', { name: 'Chat' }).click();
+  await page.keyboard.press('Escape');
   await expect(page.locator('.system').last()).toContainText('Rolled');
 });
 
@@ -375,11 +384,11 @@ test('always-allow: approve once with a rule, the next one runs on its own, remo
   await expect(page.locator('.bubble.bot').last()).toContainText('Posted to #general');
   await expect(page.getByRole('alert').filter({ hasText: 'Needs your approval' })).toHaveCount(0);
 
-  await page.getByRole('tab', { name: 'Rules · 1' }).click();
-  const rules = page.getByRole('list', { name: 'Rules' });
+  const d = await mate(page, name, 'Access · 1');
+  const rules = d.getByRole('list', { name: 'Rules' });
   await expect(rules).toContainText('Used 1 time');
   await rules.getByRole('button', { name: 'Remove' }).click();
-  await expect(page.getByText(`No rules yet. ${name} asks before every write.`)).toBeVisible();
+  await expect(d.getByText('No rules yet.')).toBeVisible();
 });
 
 test('activity: turns, cost and calls show up per teammate', async ({ page }) => {
@@ -387,9 +396,9 @@ test('activity: turns, cost and calls show up per teammate', async ({ page }) =>
   await hire(page, name);
   await send(page, 'research sprites');
   await expect(page.locator('.bubble.bot').last()).toContainText('Kagi found');
-  await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('menuitem', { name: 'Activity & cost' }).click();
-  await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Usage & cost' }).click();
+  await expect(page.getByRole('heading', { name: 'Usage & cost' })).toBeVisible();
   const row = page.getByRole('table', { name: 'Activity per teammate' }).getByRole('row').filter({ hasText: name });
   await expect(row.getByRole('cell').nth(0)).toHaveText('1'); // turns
   await expect(row.getByRole('cell').nth(3)).toHaveText('$0.012');
@@ -430,7 +439,7 @@ test('groups: create one with chosen members, only they answer, rename and delet
   await expect(page.getByRole('button', { name: /Ops crew/ })).toHaveCount(0);
 });
 
-test('sidebar: + on Teammates opens the form, the color is picked at hire, the menu has no New group', async ({ page }) => {
+test('sidebar: + on Teammates opens the form, the color is picked at hire', async ({ page }) => {
   await hire(page, uniq('Ivo'));
   await expect(page.getByRole('button', { name: '+ New teammate' })).toHaveCount(0); // only shown when the crew is empty
   await page.getByRole('navigation', { name: 'Teammates' }).getByRole('button', { name: 'New teammate' }).click();
@@ -439,10 +448,7 @@ test('sidebar: + on Teammates opens the form, the color is picked at hire, the m
   await page.getByRole('button', { name: '#0d9488' }).click();
   await page.getByRole('button', { name: 'Create Sprite' }).click();
   await expect(page.getByRole('heading', { name })).toBeVisible();
-  await expect(page.getByRole('button', { name: `Change ${name}'s color` })).toHaveCSS('background-image', /13, 148, 136/);
-  await page.getByRole('button', { name: 'Menu' }).click();
-  await expect(page.getByRole('menu')).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: /New group/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: `${name}'s profile` })).toHaveCSS('background-image', /13, 148, 136/);
 });
 
 test('chat renders Markdown and folds tool calls; a direct message is framed as direct', async ({ page }) => {
@@ -461,7 +467,7 @@ test('chat renders Markdown and folds tool calls; a direct message is framed as 
   await expect(page.locator('.bubble.bot').last()).toContainText('(mock agent, direct) I got: "hello"');
 });
 
-test('a bot asks to add a routine; approving puts it in the Routines tab', async ({ page }) => {
+test('a bot asks to add a routine; approving puts it in its Routines', async ({ page }) => {
   const name = uniq('Remy');
   await hire(page, name);
   const box = page.getByRole('textbox', { name: `Message ${name}` });
@@ -472,16 +478,29 @@ test('a bot asks to add a routine; approving puts it in the Routines tab', async
   await expect(card.getByRole('button', { name: 'Always allow…' })).toHaveCount(0);
   await card.getByRole('button', { name: 'Approve' }).click();
   await expect(page.locator('.bubble.bot').last()).toContainText('runs every day at 09:00');
-  await page.getByRole('tab', { name: /Routines/ }).click();
-  await expect(page.getByText('check the weather', { exact: false }).first()).toBeVisible();
+  const d = await mate(page, name, 'Routines');
+  await expect(d.getByText('check the weather', { exact: false }).first()).toBeVisible();
 });
 
-test('profile color: pick one from the avatar, and the sidebar resizes', async ({ page }) => {
+test('profile: the avatar opens it, pick a color, rename, edit the role; the sidebar resizes', async ({ page }) => {
   const name = uniq('Nico');
   await hire(page, name);
-  await page.getByRole('button', { name: `Change ${name}'s color` }).click();
-  await page.getByRole('button', { name: '#16a34a' }).click();
-  await expect(page.getByRole('button', { name: `Change ${name}'s color` })).toHaveCSS('background-image', /22, 163, 74/);
+  await page.getByRole('button', { name: `${name}'s profile` }).click();
+  const d = page.getByRole('dialog', { name: `${name} settings` });
+  await d.getByRole('button', { name: '#16a34a' }).click();
+  await expect(page.locator('.thread header .avatar')).toHaveCSS('background-image', /22, 163, 74/);
+  const renamed = uniq('Nina');
+  await d.getByLabel('Name').fill(renamed);
+  await d.getByRole('button', { name: 'Rename' }).click();
+  const d2 = page.getByRole('dialog', { name: `${renamed} settings` });
+  await expect(d2).toBeVisible();
+  await d2.getByLabel('Role').fill('Writes release notes');
+  await d2.getByRole('button', { name: 'Save role' }).click();
+  await expect(d2.getByRole('status')).toContainText('Role saved');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('heading', { name: renamed })).toBeVisible();
+  await expect(page.locator('.botrow', { hasText: renamed })).toBeVisible();
+  await expect(page.locator('.system').last()).toContainText('Role updated');
   const bar = page.getByRole('separator', { name: 'Resize sidebar' });
   await bar.focus();
   await bar.press('ArrowRight');
@@ -494,7 +513,7 @@ test('picked connectors: writes still ask, Always allow pre-approves one kind of
   await page.getByLabel('Name').fill(name);
   await page.getByLabel('Role').fill('Posts updates');
   const picks = page.getByRole('group', { name: 'Connectors' });
-  await picks.getByRole('checkbox', { name: 'slack_bot' }).check();
+  await picks.getByRole('checkbox', { name: 'Slack' }).check();
   await page.getByRole('button', { name: 'Create Sprite' }).click();
   await expect(page.getByText(`${name} is ready`)).toBeVisible();
   await send(page, 'post to slack');
@@ -507,21 +526,22 @@ test('picked connectors: writes still ask, Always allow pre-approves one kind of
   await expect(page.locator('.rule-note').last()).toContainText('Allowed by your rule');
   await expect(page.getByRole('alert').filter({ hasText: 'Needs your approval' })).toHaveCount(0);
 
-  await page.getByRole('tab', { name: /^Rules/ }).click();
-  const box = page.getByRole('group', { name: 'Connectors' }).getByRole('checkbox', { name: 'slack_bot' });
+  const d = await mate(page, name, 'Access');
+  const box = d.getByRole('checkbox', { name: 'Slack' });
   await expect(box).toBeChecked();
   await box.uncheck();
-  await page.getByRole('tab', { name: 'Chat' }).click();
+  await page.keyboard.press('Escape');
   await expect(page.locator('.system').last()).toContainText('no picked connectors');
 });
 
-test("version: the menu shows it, What's new lists the changelog, a new build offers Reload", async ({ page }) => {
+test('version: Settings › About shows it and the changelog, a new build offers Reload', async ({ page }) => {
   const version = JSON.parse(await (await page.request.get('/api/config', { headers: { 'X-Crew-Token': TOKEN } })).text()).version;
-  await page.getByRole('button', { name: 'Menu' }).click();
-  await page.getByRole('menuitem', { name: new RegExp(`What's new.*v${version.replaceAll('.', '\\.')}`) }).click();
-  const dlg = page.getByRole('dialog', { name: "What's new" });
-  await expect(dlg.getByRole('heading', { name: new RegExp(`v${version.replaceAll('.', '\\.')}`) })).toContainText('running');
-  await dlg.getByRole('button', { name: 'Close' }).click();
+  await page.keyboard.press('Control+,');
+  const dlg = page.getByRole('dialog', { name: 'Settings' });
+  await dlg.getByRole('button', { name: 'About' }).click();
+  await expect(dlg).toContainText(`v${version}`);
+  await expect(dlg.getByRole('region', { name: `v${version}` })).toContainText('running');
+  await dlg.getByRole('button', { name: 'Close settings' }).click();
   // Pretend the server was redeployed: the next config has another commit, then the event stream reconnects.
   await page.route('**/api/config', async (route) => {
     const r = await route.fetch();
@@ -529,4 +549,22 @@ test("version: the menu shows it, What's new lists the changelog, a new build of
   });
   await page.evaluate(() => window.dispatchEvent(new Event('crew:resync')));
   await expect(page.getByRole('status').filter({ hasText: 'Spritecrew was updated' })).toBeVisible();
+});
+
+test('settings: a modal over the current view; pick a time zone and it sticks', async ({ page }) => {
+  const name = uniq('Zed');
+  await hire(page, name);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const dlg = page.getByRole('dialog', { name: 'Settings' });
+  await dlg.getByLabel('Time zone').selectOption('America/Los_Angeles');
+  await expect(dlg.getByLabel('Time zone')).toHaveValue('America/Los_Angeles');
+  await dlg.getByRole('button', { name: 'Agent keys' }).click();
+  await expect(dlg).toContainText('Shared by every teammate');
+  await page.keyboard.press('Escape');
+  await expect(dlg).toHaveCount(0);
+  await expect(page.getByRole('heading', { name })).toBeVisible(); // still where you were
+  await send(page, 'hello');
+  const prefs = await (await page.request.get('/api/prefs', { headers: { 'X-Crew-Token': TOKEN } })).json();
+  expect(prefs).toEqual({ tz: 'America/Los_Angeles', tzPinned: true });
+  await page.request.put('/api/prefs', { headers: { 'X-Crew-Token': TOKEN }, data: { tz: null } });
 });

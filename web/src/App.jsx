@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { lazy, Suspense } from 'react';
 import { api } from './api.js';
-import { Routines } from './Routines.jsx';
-import { Memory } from './Memory.jsx';
 import { Room } from './Room.jsx';
 import { Preview } from './Preview.jsx';
-import { Rules, AllowForm } from './Rules.jsx';
-import { Activity } from './Activity.jsx';
+import { AllowForm } from './Rules.jsx';
 import { Markdown, Inline, safeUrl } from './Markdown.jsx';
 import { PALETTE, colorOf, avatarStyle } from './colors.js';
-import { PickList, BotPicks } from './ConnectorPicks.jsx';
+import { PickList } from './ConnectorPicks.jsx';
+import { Swatches } from './Swatches.jsx';
+import { SettingsDialog, versionLabel } from './SettingsDialog.jsx';
+import { TeammateSettings } from './TeammateSettings.jsx';
 
 const Terminal = lazy(() => import('./Terminal.jsx'));
 
@@ -50,7 +50,10 @@ export default function App() {
   const [bots, setBots] = useState(null);
   const [active, setActive] = useState(null);
   const [threads, setThreads] = useState({});
-  const [view, setView] = useState('thread'); // thread | group | new | market | settings | activity
+  const [view, setView] = useState('thread'); // thread | group | new | market
+  const [settings, setSettings] = useState(null); // null | a section of the Settings modal
+  const [mate, setMate] = useState(null); // null | a section of the active teammate's settings drawer
+  const [prefs, setPrefs] = useState(null);
   const [groups, setGroups] = useState([]);
   const [activeGroup, setActiveGroup] = useState(ROOM);
   const [editingGroup, setEditingGroup] = useState(null); // null | 'new' | group id
@@ -67,7 +70,6 @@ export default function App() {
   const loaded = useRef(new Set());
   const build = useRef(null); // the server build this tab loaded; a different one after a reconnect means a deploy
   const [updated, setUpdated] = useState(false);
-  const [whatsNew, setWhatsNew] = useState(false);
 
   const loadThread = useCallback(
     (id) =>
@@ -83,8 +85,9 @@ export default function App() {
   // Full resync: on first load and after every event-stream reconnect (e.g. server restart).
   const resync = useCallback(async () => {
     try {
-      const [cfg, list, gs] = await Promise.all([api.config(), api.bots(), api.groups()]);
+      const [cfg, list, gs, pf] = await Promise.all([api.config(), api.bots(), api.groups(), api.prefs()]);
       setConfig(cfg);
+      setPrefs(pf);
       const b = `${cfg.version}+${cfg.commit}`;
       if (!build.current) build.current = b;
       else if (build.current !== b) setUpdated(true);
@@ -158,6 +161,18 @@ export default function App() {
     for (const b of bots || []) if (!loaded.current.has(b.id)) loadThread(b.id);
   }, [bots, loadThread]);
 
+  // Ctrl/Cmd+, opens Settings.
+  useEffect(() => {
+    const key = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === ',') {
+        e.preventDefault();
+        setSettings((s) => s || 'general');
+      }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []);
+
   if (authError) return <AuthNeeded />;
 
   const bot = (bots || []).find((b) => b.id === active);
@@ -173,8 +188,7 @@ export default function App() {
   };
 
   let main;
-  if (view === 'activity') main = <Activity bots={bots || []} onOpenBot={(id) => go('thread', id)} />;
-  else if (view === 'group' && group)
+  if (view === 'group' && group)
     main = (
       <Room
         key={group.id}
@@ -185,7 +199,6 @@ export default function App() {
         onEdit={() => setEditingGroup(group.id)}
       />
     );
-  else if (view === 'settings') main = <Settings onDone={bots?.length ? () => go('thread') : null} />;
   else if (view === 'market') main = <Marketplace config={config} bots={bots || []} onAdded={(b) => go('thread', b.id)} />;
   else if (view === 'new') main = <NewBot config={config} onCreated={(b) => go('thread', b.id)} onCancel={bots?.length ? () => go('thread') : null} />;
   else if (bots && !bots.length) main = <Welcome config={config} bots={bots} onAdded={(b) => go('thread', b.id)} onBuild={() => go('new')} />;
@@ -199,7 +212,8 @@ export default function App() {
         config={config}
         messages={threads[bot.id] || []}
         onDeleted={afterDelete}
-        onSettings={() => go('settings')}
+        onSettings={() => setSettings('keys')}
+        onMate={setMate}
       />
     );
   else main = <div className="empty muted">Loading…</div>;
@@ -312,7 +326,14 @@ export default function App() {
           </nav>
         </div>
         <div className="side-foot">
-          <MainMenu view={view} go={go} config={config} onWhatsNew={() => setWhatsNew(true)} />
+          <button
+            className={`icon-btn menu-btn ${settings ? 'active' : ''}`}
+            aria-label="Settings"
+            title={`Settings${config?.version ? ` · ${versionLabel(config)}` : ''}`}
+            onClick={() => setSettings('general')}
+          >
+            ⚙
+          </button>
           <Connectors config={config} />
         </div>
         <div
@@ -335,7 +356,33 @@ export default function App() {
         />
       </aside>
       <main className="main">{main}</main>
-      {whatsNew && <WhatsNew config={config} onClose={() => setWhatsNew(false)} />}
+      {settings && (
+        <SettingsDialog
+          section={settings}
+          onSection={setSettings}
+          onClose={() => setSettings(null)}
+          config={config}
+          bots={bots || []}
+          prefs={prefs}
+          onPrefs={setPrefs}
+          onOpenBot={(id) => go('thread', id)}
+        />
+      )}
+      {mate && bot && view === 'thread' && (
+        <TeammateSettings
+          key={bot.id}
+          bot={bot}
+          config={config}
+          tz={prefs?.tz}
+          section={mate}
+          onSection={setMate}
+          onClose={() => setMate(null)}
+          onDeleted={(id) => {
+            setMate(null);
+            afterDelete(id);
+          }}
+        />
+      )}
       {editingGroup && (
         <GroupDialog
           bots={bots || []}
@@ -392,111 +439,6 @@ function usePopup() {
     };
   }, [open]);
   return { open, setOpen, box };
-}
-
-// Bottom-left menu: settings and the less frequent places.
-function MainMenu({ view, go, config, onWhatsNew }) {
-  const { open, setOpen, box } = usePopup();
-  const [notif, setNotif] = useState(() => ('Notification' in window ? Notification.permission : 'unsupported'));
-  const pick = (fn) => () => {
-    setOpen(false);
-    fn();
-  };
-  return (
-    <div className="main-menu" ref={box}>
-      {open && (
-        <div className="menu-pop" role="menu" aria-label="Menu">
-          <button role="menuitem" className={view === 'settings' ? 'on' : ''} onClick={pick(() => go('settings'))}>
-            <span aria-hidden>⚙</span> Agent keys
-          </button>
-          <button role="menuitem" className={view === 'activity' ? 'on' : ''} onClick={pick(() => go('activity'))}>
-            <span aria-hidden>$</span> Activity &amp; cost
-          </button>
-          {notif === 'default' && (
-            <button
-              role="menuitem"
-              onClick={pick(() =>
-                Notification.requestPermission()
-                  .then(setNotif)
-                  .catch(() => {}),
-              )}
-            >
-              <span aria-hidden>🔔</span> Turn on notifications
-            </button>
-          )}
-          {notif === 'denied' && <div className="menu-note muted small">Notifications are blocked in this browser's site settings.</div>}
-          <hr />
-          <a role="menuitem" href="https://github.com/mccre110/spritecrew#readme" target="_blank" rel="noreferrer">
-            <span aria-hidden>?</span> Help &amp; docs ↗
-          </a>
-          {config?.version && (
-            <button role="menuitem" className="menu-version" onClick={pick(onWhatsNew)}>
-              <span>What's new</span>
-              <span className="muted small">{versionLabel(config)}</span>
-            </button>
-          )}
-        </div>
-      )}
-      <button
-        className={`icon-btn menu-btn ${open || view === 'settings' || view === 'activity' ? 'active' : ''}`}
-        aria-label="Menu"
-        title="Settings and more"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        ☰
-      </button>
-    </div>
-  );
-}
-
-const versionLabel = (c) => `v${c.version}${c.commit ? ` · ${c.commit}` : ''}`;
-
-// The changelog, newest first, with the running version on top.
-function WhatsNew({ config, onClose }) {
-  const dlg = useRef(null);
-  const [log, setLog] = useState(null);
-  const [err, setErr] = useState('');
-  useEffect(() => {
-    dlg.current?.showModal();
-    api
-      .changelog()
-      .then(setLog)
-      .catch((x) => setErr(x.message));
-  }, []);
-  return (
-    <dialog ref={dlg} className="modal whats-new" onClose={onClose} aria-labelledby="whats-new-title">
-      <form method="dialog" className="modal-x">
-        <button aria-label="Close">✕</button>
-      </form>
-      <h2 id="whats-new-title">What's new</h2>
-      <p className="muted small">
-        Running {versionLabel(config)}
-        {config.built ? `, deployed ${new Date(config.built).toLocaleString()}` : ''}.
-      </p>
-      {err && <div className="err">{err}</div>}
-      {!log && !err && <div className="muted">Loading…</div>}
-      {(log || [])
-        .filter((r) => r.items.length)
-        .map((r) => (
-          <section key={r.version} className="release">
-            <h3>
-              {r.version === 'Unreleased' ? 'Coming in the next release' : `v${r.version}`}
-              {r.date && <span className="muted small"> · {r.date}</span>}
-              {r.version === config.version && <span className="chip ok">running</span>}
-            </h3>
-            <ul>
-              {r.items.map((t, i) => (
-                <li key={i}>
-                  <Inline text={t} />
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-    </dialog>
-  );
 }
 
 function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
@@ -987,92 +929,7 @@ function NewBot({ config, onCreated, onCancel }) {
   );
 }
 
-// Agent keys: set once, every teammate's agent gets them on its next turn. The server never sends values back.
-function Settings({ onDone }) {
-  const [keys, setKeys] = useState(null);
-  const [draft, setDraft] = useState({});
-  const [msg, setMsg] = useState('');
-  const [err, setErr] = useState('');
-  useEffect(() => {
-    api
-      .settings()
-      .then((r) => setKeys(r.keys))
-      .catch((x) => setErr(x.message));
-  }, []);
-  const save = async (patch) => {
-    setErr('');
-    setMsg('');
-    try {
-      const r = await api.saveSettings(patch);
-      setKeys(r.keys);
-      setDraft({});
-      setMsg('Saved. Teammates use it from their next message.');
-    } catch (x) {
-      setErr(x.message);
-    }
-  };
-  const submit = (e) => {
-    e.preventDefault();
-    const patch = Object.fromEntries(Object.entries(draft).filter(([, v]) => v.trim()));
-    if (Object.keys(patch).length) save(patch);
-  };
-  return (
-    <form className="newbot settings" onSubmit={submit}>
-      <h2>Agent keys</h2>
-      <p className="muted">
-        Each teammate's coding agent needs to sign in. Paste a key once here and every teammate uses it. Keys stay on your Spritecrew server, and the app never
-        shows them again. A teammate's Sprite receives the key for each turn only.
-      </p>
-      {!keys && !err && <div className="muted">Loading…</div>}
-      {(keys || []).map((k) => (
-        <label key={k.key}>
-          <span>
-            {k.label} {k.set ? <span className="ok-chip">set</span> : <span className="muted small">not set</span>}
-          </span>
-          <input
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            value={draft[k.key] || ''}
-            placeholder={k.set ? '•••••••• (paste to replace)' : k.key}
-            onChange={(e) => setDraft({ ...draft, [k.key]: e.target.value })}
-            aria-label={k.label}
-          />
-          <span className="muted small">
-            {k.hint}{' '}
-            {k.set && (
-              <button type="button" className="link" onClick={() => save({ [k.key]: '' })}>
-                Remove
-              </button>
-            )}
-          </span>
-        </label>
-      ))}
-      {err && (
-        <div className="err" role="alert">
-          {err}
-        </div>
-      )}
-      {msg && (
-        <div className="ok small" role="status">
-          {msg}
-        </div>
-      )}
-      <div className="row">
-        <button className="primary" type="submit" disabled={!Object.values(draft).some((v) => v.trim())}>
-          Save keys
-        </button>
-        {onDone && (
-          <button type="button" className="ghost" onClick={onDone}>
-            Back
-          </button>
-        )}
-      </div>
-    </form>
-  );
-}
-
-function Thread({ bot, bots = [], onOpenBot, config, messages, onDeleted, onSettings }) {
+function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMate }) {
   const [tab, setTab] = useState('chat');
   const [termOpened, setTermOpened] = useState(false);
   const [text, setText] = useState('');
@@ -1083,7 +940,6 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onDeleted, onSett
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' });
   }, [messages.length, messages.at(-1)?.state]);
-  const busy = bot.status === 'working' || bot.status === 'waiting';
   const ready = bot.status !== 'provisioning';
 
   const send = async (e) => {
@@ -1103,23 +959,6 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onDeleted, onSett
       input.current?.focus();
     }
   };
-  const del = async () => {
-    if (!confirm(`Delete ${bot.name}? This destroys its Sprite and everything on it.`)) return;
-    try {
-      await api.deleteBot(bot.id);
-      onDeleted(bot.id);
-    } catch (x) {
-      setErr(x.message);
-    }
-  };
-  const exportIt = async () => {
-    const t = await api.exportBot(bot.id);
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(t, null, 2) + '\n'], { type: 'application/json' }));
-    a.download = `${bot.id}.json`;
-    a.click();
-  };
-
   // sbot commands are shown as approval cards; hide the raw command line to avoid saying it twice.
   const visible = messages.filter((m) => !(m.role === 'tool' && m.text.startsWith('$ sbot ')));
   const showStarters = ready && !messages.some((m) => m.role === 'user') && bot.starters?.length > 0;
@@ -1127,13 +966,19 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onDeleted, onSett
   return (
     <div className="thread">
       <header>
-        <ColorPicker bot={bot} />
+        <button
+          className="avatar avatar-btn"
+          style={avatarStyle(bot)}
+          aria-label={`${bot.name}'s profile`}
+          title="Profile and color"
+          onClick={() => onMate('profile')}
+        >
+          {initial(bot.name)}
+        </button>
         <div className="title">
           <h2>{bot.name}</h2>
-          <div className="pill">
-            <span className={`dot ${bot.status === 'error' ? 'bad' : bot.status === 'provisioning' ? 'idle' : 'ok'}`} aria-hidden />
-            {config?.mode === 'sprites' ? 'Sprite' : config?.mode === 'docker' ? 'Container' : 'Local'}{' '}
-            <code>{bot.spriteName?.replace(/^(local|docker):/, '') || '…'}</code>
+          <div className={`status s-${bot.status}`}>
+            {STATUS[bot.status] || bot.status}
             <span className="muted"> · {AGENT_LABEL[bot.agent] || bot.agent}</span>
           </div>
         </div>
@@ -1141,17 +986,8 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onDeleted, onSett
           <button role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'on' : ''} onClick={() => setTab('chat')}>
             Chat
           </button>
-          <button role="tab" aria-selected={tab === 'routines'} className={tab === 'routines' ? 'on' : ''} onClick={() => setTab('routines')}>
-            Routines{bot.routines?.some((r) => r.enabled) ? ` · ${bot.routines.filter((r) => r.enabled).length}` : ''}
-          </button>
-          <button role="tab" aria-selected={tab === 'rules'} className={tab === 'rules' ? 'on' : ''} onClick={() => setTab('rules')}>
-            Rules{bot.rules?.length ? ` · ${bot.rules.length}` : ''}
-          </button>
           <button role="tab" aria-selected={tab === 'preview'} className={tab === 'preview' ? 'on' : ''} disabled={!ready} onClick={() => setTab('preview')}>
             Preview
-          </button>
-          <button role="tab" aria-selected={tab === 'memory'} className={tab === 'memory' ? 'on' : ''} disabled={!ready} onClick={() => setTab('memory')}>
-            Memory
           </button>
           <button
             role="tab"
@@ -1167,16 +1003,13 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onDeleted, onSett
           </button>
         </div>
         <div className="actions">
-          {busy && (
+          {bot.status === 'working' && (
             <button className="warn-btn" onClick={() => api.stop(bot.id).catch((x) => setErr(x.message))}>
               Stop
             </button>
           )}
-          <button className="ghost" onClick={exportIt} title="Download this teammate as a marketplace template">
-            Export
-          </button>
-          <button className="ghost danger" onClick={del}>
-            Delete
+          <button className="icon-btn gear" aria-label={`${bot.name} settings`} title="Routines, access, memory and profile" onClick={() => onMate('profile')}>
+            ⚙
           </button>
         </div>
       </header>
@@ -1187,19 +1020,7 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onDeleted, onSett
           </Suspense>
         </div>
       )}
-      {tab === 'routines' && <Routines bot={bot} onRan={() => setTab('chat')} />}
-      {tab === 'memory' && <Memory bot={bot} />}
       {tab === 'preview' && <Preview bot={bot} active />}
-      {tab === 'rules' && (
-        <>
-          <div className="routines-pane picks-pane">
-            <div className="column">
-              <BotPicks key={bot.id} bot={bot} config={config} />
-            </div>
-          </div>
-          <Rules bot={bot} />
-        </>
-      )}
       <div className="chat-pane" hidden={tab !== 'chat'}>
         <div className="messages" role="log" aria-live="polite" aria-label={`Conversation with ${bot.name}`}>
           <div className="column">
@@ -1306,66 +1127,6 @@ function Steps({ steps, live }) {
   );
 }
 
-// Palette swatches plus a custom color and a random pick.
-export function Swatches({ value, onChange }) {
-  return (
-    <>
-      <div className="swatches">
-        {PALETTE.map((c) => (
-          <button
-            type="button"
-            key={c}
-            className={`swatch ${value === c ? 'on' : ''}`}
-            style={{ background: c }}
-            aria-label={c}
-            aria-pressed={value === c}
-            onClick={() => onChange(c)}
-          />
-        ))}
-      </div>
-      <div className="row small">
-        <label className="custom-color">
-          Custom <input type="color" value={value} onChange={(e) => onChange(e.target.value)} />
-        </label>
-        <button type="button" className="ghost small" onClick={() => onChange(PALETTE[Math.floor(Math.random() * PALETTE.length)])}>
-          Random
-        </button>
-      </div>
-    </>
-  );
-}
-
-// Click the avatar to pick the teammate's profile color.
-function ColorPicker({ bot }) {
-  const { open, setOpen, box } = usePopup();
-  const [err, setErr] = useState('');
-  const set = (c) =>
-    api
-      .setColor(bot.id, c)
-      .then(() => setErr(''))
-      .catch((x) => setErr(x.message));
-  return (
-    <div className="color-pick" ref={box}>
-      <button
-        className="avatar avatar-btn"
-        style={avatarStyle(bot)}
-        aria-label={`Change ${bot.name}'s color`}
-        title="Change color"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        {initial(bot.name)}
-      </button>
-      {open && (
-        <div className="color-pop" role="dialog" aria-label={`${bot.name}'s color`}>
-          <Swatches value={colorOf(bot)} onChange={set} />
-          {err && <div className="err">{err}</div>}
-        </div>
-      )}
-    </div>
-  );
-}
-
 function Message({ bot, bots = [], onOpenBot, m, onSettings }) {
   if (m.role === 'tool') return <div className="tool">{m.text}</div>;
   if (m.role === 'system' && m.kind === 'needs-key')
@@ -1374,7 +1135,7 @@ function Message({ bot, bots = [], onOpenBot, m, onSettings }) {
         {m.text}{' '}
         {onSettings && (
           <button className="link" onClick={onSettings}>
-            Open Settings
+            Add key
           </button>
         )}
       </div>
@@ -1593,7 +1354,7 @@ function ownChange(r) {
     /* shown raw */
   }
   if (m[1] === 'routines') {
-    const note = 'Spritecrew runs routines itself, so they keep firing when the bot is idle or restarted. You can edit or pause them in the Routines tab.';
+    const note = 'Spritecrew runs routines on schedule, even while the bot is idle. Edit or pause them in its settings (⚙ › Routines).';
     if (r.method === 'POST')
       return {
         tag: 'ROUTINE',
@@ -1620,7 +1381,7 @@ function ownChange(r) {
     tag: 'RULE',
     title: 'Add an always-allow rule',
     detail: `${b.method || ''} ${providerName(b.provider || '')} ${b.path || ''}${pins ? ` where ${pins}` : ''}`,
-    note: 'Matching requests will run without asking you. You can remove the rule in the Rules tab.',
+    note: 'Matching requests run without asking. Remove it in its settings (⚙ › Access).',
     noRule: true,
   };
 }

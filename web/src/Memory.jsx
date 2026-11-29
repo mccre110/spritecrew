@@ -29,7 +29,7 @@ export function Memory({ bot, onRolledBack }) {
     });
   // Reload when the bot finishes a turn: it may have written new notes.
   useEffect(() => {
-    if (idle && text === saved) loadMemory();
+    if ((idle || text === null) && text === saved) loadMemory();
   }, [bot.id, idle]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     loadCps();
@@ -79,9 +79,7 @@ export function Memory({ bot, onRolledBack }) {
       <div className="column">
         <section className="routine-form" aria-label="Memory">
           <h3>Memory</h3>
-          <p className="muted small">
-            {bot.name} reads <code>~/work/MEMORY.md</code> at the start of every turn and adds what it learns. Edit it to correct or teach it something.
-          </p>
+          <p className="muted small">{bot.name} reads this every turn and adds what it learns. Edit it to correct or teach it.</p>
           <textarea
             aria-label={`${bot.name}'s memory`}
             className="memory-text"
@@ -114,20 +112,13 @@ export function Memory({ bot, onRolledBack }) {
 
         <section className="routine-form" aria-label="Checkpoints">
           <h3>Checkpoints</h3>
-          <p className="muted small">
-            A checkpoint saves {bot.name}'s whole machine: files, installed tools and memory. Roll back if a turn goes wrong. The chat history isn't changed.
-          </p>
+          <p className="muted small">Snapshots {bot.name}'s files, tools and memory. Roll back if a turn goes wrong; chat isn't affected.</p>
           <div className="row-actions">
-            <input
-              aria-label="Checkpoint note"
-              value={comment}
-              maxLength={120}
-              onChange={(e) => setComment(e.target.value)}
-              placeholder="What's this point? (optional)"
-            />
-            <button className="primary" disabled={!idle || !!busy} onClick={checkpoint}>
+            <input aria-label="Checkpoint note" value={comment} maxLength={120} onChange={(e) => setComment(e.target.value)} placeholder="Note (optional)" />
+            <button className="primary" disabled={!idle || !!busy} onClick={checkpoint} title={idle ? undefined : `Available when ${bot.name} is idle`}>
               {busy === 'checkpoint' ? 'Saving…' : 'Save checkpoint'}
             </button>
+            {!idle && <span className="muted small">Available when {bot.name} is idle.</span>}
           </div>
           {cps === null ? (
             <p className="muted small">Loading…</p>

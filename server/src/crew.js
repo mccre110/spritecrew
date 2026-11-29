@@ -203,11 +203,34 @@ export class Crew extends EventEmitter {
   }
 
   setColor(id, color) {
-    if (!store.bot(id)) throw new Error('No such bot');
-    if (!/^#[0-9a-fA-F]{6}$/.test(String(color))) throw new Error('Pick a color like #7c3aed.');
-    const bot = store.updateBot(id, { color: color.toLowerCase() });
-    this.emitBot(bot);
-    return bot;
+    return this.updateProfile(id, { color });
+  }
+
+  // Name, color and role prompt. A new name or role rewrites the role docs before the next turn.
+  updateProfile(id, { color, name, role }) {
+    const bot = store.bot(id);
+    if (!bot) throw new Error('No such bot');
+    const patch = {};
+    if (color !== undefined) {
+      if (!/^#[0-9a-fA-F]{6}$/.test(String(color))) throw new Error('Pick a color like #7c3aed.');
+      patch.color = color.toLowerCase();
+    }
+    if (name !== undefined) {
+      name = String(name).replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (!name) throw new Error('Give your teammate a name.');
+      if (name !== bot.name) patch.name = name;
+    }
+    if (role !== undefined) {
+      role = String(role).slice(0, 8000);
+      if (role !== bot.role) patch.role = role;
+    }
+    if (patch.name || patch.role !== undefined) patch.roleVersion = null;
+    const was = bot.name;
+    const next = store.updateBot(id, patch);
+    this.emitBot(next);
+    const said = [patch.name && `Renamed from ${was} to ${patch.name}.`, patch.role !== undefined && 'Role updated. It applies from the next message.'];
+    if (said.some(Boolean)) this.say(id, { role: 'system', text: said.filter(Boolean).join(' ') });
+    return next;
   }
 
   async getMemory(id) {
@@ -451,8 +474,8 @@ export class Crew extends EventEmitter {
         role: 'system',
         kind: 'needs-key',
         text: secrets.hasFor(bot.agent)
-          ? `${AGENTS[bot.agent].label} rejected the key in Settings. Paste a fresh one under Settings → Agent keys.`
-          : `${AGENTS[bot.agent].label} isn't signed in on this Sprite. Open Settings → Agent keys and paste ${bot.agent === 'claude' ? 'a token from `claude setup-token`' : 'an API key'} once; every teammate uses it from the next message.`,
+          ? `${AGENTS[bot.agent].label} rejected the key in Settings. Paste a fresh one in Settings › Agent keys.`
+          : `${AGENTS[bot.agent].label} isn't signed in on this Sprite. Open Settings › Agent keys and paste ${bot.agent === 'claude' ? 'a token from `claude setup-token`' : 'an API key'} once; every teammate uses it from the next message.`,
       });
     store.updateBot(bot.id, { turns: (bot.turns || 0) + 1 });
     this.emitBot(record(bot.id, { turns: 1, seconds: Math.round((Date.now() - started) / 1000), ...usage }));
@@ -609,7 +632,7 @@ export class Crew extends EventEmitter {
             const made = this.routines.create(bot.id, withTz(body));
             this.say(bot.id, {
               role: 'system',
-              text: `Added routine "${made.name}": ${describeSchedule(made.schedule)} (${made.schedule.tz}). It's in the Routines tab.`,
+              text: `Added routine "${made.name}": ${describeSchedule(made.schedule)} (${made.schedule.tz}). It's under ⚙ › Routines.`,
             });
             return json(201, showRoutine(made));
           }

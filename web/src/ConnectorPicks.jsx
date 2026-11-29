@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { api } from './api.js';
 
+const NAMES = { github: 'GitHub', kagi: 'Kagi', slack_bot: 'Slack', slack: 'Slack', openrouter: 'OpenRouter' };
+const nameOf = (p) => NAMES[p] || p;
+
 const connected = (config) => [...new Set((Array.isArray(config?.connectors) ? config.connectors : []).map((c) => c.provider))];
 
 // Checkboxes for the connectors a bot may use without asking. Unticked ones still work, with an approval card.
@@ -10,15 +13,12 @@ export function PickList({ config, value, onChange, name = 'this teammate' }) {
   return (
     <fieldset className="picks">
       <legend>Connectors</legend>
-      <span className="muted small">
-        {name} can read from these without asking. Every write (posting, creating, deleting) still asks you; use <strong>Always allow</strong> on a card to
-        pre-approve one kind of write. It can ask for other connectors too, and you approve each request.
-      </span>
+      <span className="muted small">{name} can read from these without asking. Writes always ask you first.</span>
       <div className="pick-row">
         {all.map((p) => (
           <label key={p} className="toggle">
             <input type="checkbox" checked={value.includes(p)} onChange={(e) => onChange(e.target.checked ? [...value, p] : value.filter((x) => x !== p))} />
-            {p}
+            {nameOf(p)}
           </label>
         ))}
       </div>
@@ -26,7 +26,7 @@ export function PickList({ config, value, onChange, name = 'this teammate' }) {
   );
 }
 
-// Per-bot editor, shown in the Rules tab.
+// Per-bot editor, in the teammate's settings (Access).
 export function BotPicks({ bot, config }) {
   const [picks, setPicks] = useState(bot.connectors || []);
   const [err, setErr] = useState('');
