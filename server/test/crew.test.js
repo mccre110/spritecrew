@@ -345,11 +345,14 @@ test('crew room: mentioned bots get the message with context, replies land in th
   assert.ok(!msgs(b.id).some((m) => m.group));
   await until(() => store.bot(a.id).status === 'idle');
   crew.postToRoom('@all second round');
-  await until(() => msgs(ROOM).filter((m) => m.role === 'bot').length >= 3);
-  const last = msgs(a.id)
-    .filter((m) => m.role === 'user')
-    .at(-1);
-  assert.equal(last.text, '@all second round');
+  // Everyone gets it, one at a time.
+  await until(
+    () =>
+      msgs(a.id)
+        .filter((m) => m.role === 'user')
+        .at(-1).text === '@all second round',
+    { timeout: 30000 },
+  );
 });
 
 test('always-allow rules: matching writes run without a card, others still ask; a new rule clears matching pendings', async () => {
@@ -543,6 +546,51 @@ test('a color picked at hire is kept; a bad one falls back to a palette color', 
   const b = await crew.createBot({ name: 'Odd', agent: 'mock', color: 'red; x' });
   assert.match(b.color, /^#[0-9a-f]{6}$/);
   await until(() => store.bot(b.id).status === 'idle' && store.bot(a.id).status === 'idle');
+});
+
+test('groups take turns: teammates answer in the order mentioned, each seeing the replies before it', async () => {
+  const crew = new Crew(localBackend());
+  const a = await readyBot(crew, 'Turn A');
+  const b = await readyBot(crew, 'Turn B');
+  const g = crew.createGroup({ name: 'Poets', members: [a.id, b.id] });
+  assert.deepEqual(crew.postToGroup(g.id, `@${b.id} @${a.id} write a poem together`), [b.id, a.id]);
+  // Only the first teammate is working; the second waits its turn.
+  await until(() => store.bot(b.id).status === 'working');
+  assert.ok(!msgs(a.id).some((m) => m.role === 'user'), 'A waits for B');
+  await until(() => msgs(g.id).filter((m) => m.role === 'bot').length === 2);
+  const [first, second] = msgs(g.id).filter((m) => m.role === 'bot');
+  assert.equal(first.botId, b.id);
+  assert.match(first.text, /group Poets\) I got/);
+  assert.equal(second.botId, a.id);
+  assert.match(second.text, /group Poets, after Turn B\) I got/); // A's prompt had B's reply
+  await until(() => store.bot(a.id).status === 'idle');
+  assert.equal(crew.lines.size, 0);
+});
+
+test('a handoff made from a group keeps the work in the group', async () => {
+  const crew = new Crew(localBackend());
+  const a = await readyBot(crew, 'Hand A');
+  const b = await readyBot(crew, 'Hand B');
+  const g = crew.createGroup({ name: 'Poem room', members: [a.id, b.id] });
+  crew.postToGroup(g.id, `@${a.id} hand off to ${b.id}: write the poem`);
+  const p = await until(() => pending(a.id));
+  await crew.decide(a.id, p.id, 'approve');
+  await until(() => msgs(b.id).some((m) => m.role === 'user'));
+  const got = msgs(b.id).find((m) => m.role === 'user');
+  assert.deepEqual(got.handoff, { from: a.id, fromName: 'Hand A', group: { id: g.id, name: 'Poem room' } });
+  assert.deepEqual(got.group, { id: g.id, name: 'Poem room' });
+  // B's answer and A's reply to it both land in the group, not only in their own threads.
+  await until(() => msgs(g.id).filter((m) => m.role === 'bot').length === 3);
+  const said = msgs(g.id).filter((m) => m.role === 'bot');
+  assert.deepEqual(
+    said.map((m) => m.botId),
+    [a.id, b.id, a.id],
+  );
+  assert.match(said[2].text, /^Thanks\. Passing it on:/);
+  const back = msgs(a.id).find((m) => m.handoff?.reply);
+  assert.deepEqual(back.group, { id: g.id, name: 'Poem room' });
+  assert.equal(back.handoff.inGroup, true);
+  await until(() => store.bot(a.id).status === 'idle' && store.bot(b.id).status === 'idle');
 });
 
 test('groups: names are unique, the Crew room stays, and a busy teammate is noted', async () => {

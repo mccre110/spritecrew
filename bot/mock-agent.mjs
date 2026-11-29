@@ -8,6 +8,8 @@ import { readFileSync, appendFileSync, existsSync } from 'node:fs';
 const full = readFileSync(process.argv[2], 'utf8');
 // Prompts open with where the message came from, then "Message:". The mock acts on the message at the end.
 const group = /^\[Group chat "([^"]*)"\]/.exec(full)?.[1];
+// In a group, teammates answer in turn; say whose replies this one saw.
+const after = /Teammates answer one at a time\. (.+?) already answered this message/.exec(full)?.[1];
 const source = /^\[([^\]]+)\]/.exec(full)?.[1] || '';
 const prompt = full.includes('\n\nMessage:\n\n') ? full.split('\n\nMessage:\n\n').at(-1) : full;
 const emit = (o) => process.stdout.write(JSON.stringify(o) + '\n');
@@ -65,8 +67,8 @@ if (/^[^\n]{1,60} replied:/.test(prompt)) {
   ).unref();
   await sleep(300);
   say(`Serving a page on port ${port}. Open the Preview tab to see it.`);
-} else if (/^\s*hand ?off to /i.test(prompt)) {
-  const [, to, msg] = prompt.match(/^\s*hand ?off to ([\w-]+):?\s*([\s\S]*)/i);
+} else if (/^\s*(@[\w-]+\s+)?hand ?off to /i.test(prompt)) {
+  const [, to, msg] = prompt.match(/^\s*(?:@[\w-]+\s+)?hand ?off to ([\w-]+):?\s*([\s\S]*)/i);
   const r = sbot(['handoff', to.toLowerCase(), msg.trim() || 'Please take a look.', '--why', `Ask ${to} to take this`]);
   say(r.code === 0 ? `Handed it to ${to}. I'll pass on the reply.` : `Couldn't hand off. ${r.out}`);
 } else if (/^\s*remember\b/i.test(prompt)) {
@@ -121,7 +123,7 @@ if (/^[^\n]{1,60} replied:/.test(prompt)) {
   say(r.code === 0 ? 'Posted to #general.' : `Didn't post. ${r.out}`);
 } else {
   say(
-    `(mock agent${group ? `, group ${group}` : source === 'Direct message' ? ', direct' : ''}) I got: "${prompt.trim().slice(0, 200)}". Ask me to "file an issue on owner/repo" or "post to slack" to see an approval.`,
+    `(mock agent${group ? `, group ${group}` : source === 'Direct message' ? ', direct' : ''}${after ? `, after ${after}` : ''}) I got: "${prompt.trim().slice(0, 200)}". Ask me to "file an issue on owner/repo" or "post to slack" to see an approval.`,
   );
 }
 // Made-up usage so the Activity view has numbers in local mode.

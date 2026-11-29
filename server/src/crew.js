@@ -117,9 +117,17 @@ export function frame(text, meta = {}) {
   let head;
   if (meta.routine)
     head = `[Routine "${meta.routine.name}"] Your scheduled routine fired${meta.routine.why === 'manual' ? ' (the human pressed Run now)' : ''}. Do what it asks. Your reply goes to your own thread with the human.`;
-  else if (meta.handoff?.reply) head = `[Handoff reply] ${meta.handoff.fromName}, a teammate, answered the work you handed off. This is not from the human.`;
+  else if (meta.handoff?.reply)
+    head =
+      `[Handoff reply] ${meta.handoff.fromName}, a teammate, answered the work you handed off. This is not from the human.` +
+      (meta.group
+        ? ` You handed it off from the group chat "${meta.group.name}", so your reply is posted there for everyone.` +
+          (meta.handoff.inGroup ? ` ${meta.handoff.fromName}'s reply is already in the group: don't repeat it, just add what's new or say it's done.` : '')
+        : '');
   else if (meta.handoff)
-    head = `[Handoff from ${meta.handoff.fromName}] A teammate handed you this work (the human approved it). Your reply goes back to ${meta.handoff.fromName} when you finish.`;
+    head =
+      `[Handoff from ${meta.handoff.fromName}] A teammate handed you this work (the human approved it). Your reply goes back to ${meta.handoff.fromName} when you finish.` +
+      (meta.group ? ` It came from the group chat "${meta.group.name}", so your reply is also posted there for everyone.` : '');
   else head = `[Direct message] The human is messaging you directly, one to one, in your own thread. This is not a group chat; only the human sees your reply.`;
   return `${head}${tzNote()}\n\nMessage:\n\n${text}`;
 }
@@ -138,6 +146,11 @@ export class Crew extends EventEmitter {
     this.backend = backend;
     this.running = new Map(); // botId -> { proc, poll }
     this.queue = new Map(); // botId -> [text]
+    // Group chats take turns: a message that mentions several teammates goes to one at a time,
+    // so each sees what the ones before it said. groupId -> { active: botId, waiting: [{ botId, ... }] }
+    this.lines = new Map();
+    this.turnGroups = new Map(); // botId -> groups its running turn answers in (handoffs carry them on)
+    this.afterTurn = new Map(); // botId -> handoffs from a group turn, delivered once its reply is in the group
     this.checking = new Set(); // botIds with an outbox scan in flight
   }
 
@@ -436,6 +449,10 @@ export class Crew extends EventEmitter {
     this.stop(id);
     // Drop queued messages, or a new teammate with the same name (same id) would answer them.
     this.queue.delete(id);
+    for (const [gid, line] of this.lines) {
+      line.waiting = line.waiting.filter((w) => w.botId !== id);
+      if (line.active === id) this.groupTurnDone(gid, id);
+    }
     await this.backend.deleteBot(bot);
     store.removeBot(id);
     this.emit('event', { type: 'bot_removed', botId: id });
@@ -478,25 +495,24 @@ export class Crew extends EventEmitter {
     const batch = q.splice(0);
     const text = batch.map((x) => x.text).join('\n\n');
     // Teammates that handed work to this bot get its reply back when the turn ends.
-    const replyTo = [
-      ...new Set(
-        batch
-          .map((x) => x.meta?.handoff)
-          .filter((h) => h && !h.reply)
-          .map((h) => h.from),
-      ),
-    ];
+    // A handoff made from a group remembers the group, so its reply lands back there.
+    const replyTo = batch.map((x) => x.meta?.handoff).filter((h) => h && !h.reply);
     const groups = [...new Set(batch.map((x) => x.meta?.group?.id).filter(Boolean))];
+    this.turnGroups.set(id, groups);
     this.runTurn(bot, text)
       .then((said) => {
-        this.replyToHandoffs(bot, replyTo, said);
         for (const g of groups)
           if (store.group(g)) this.say(g, { role: 'bot', botId: bot.id, botName: bot.name, text: said || `(${bot.name} finished without a reply)` });
+        this.replyToHandoffs(bot, replyTo, said, groups);
       })
       .catch((e) => this.say(id, { role: 'system', text: `Turn failed: ${e.message}` }))
       .finally(() => {
         this.running.delete(id);
+        this.turnGroups.delete(id);
+        for (const fn of this.afterTurn.get(id) || []) fn();
+        this.afterTurn.delete(id);
         this.setStatus(id, 'idle');
+        for (const g of groups) this.groupTurnDone(g, id);
         this.drain(id);
       });
   }
@@ -598,8 +614,7 @@ export class Crew extends EventEmitter {
     let targets = mentioned(text, members);
     // In a one-bot group with no @mention at all, there's nobody else to mean.
     if (!targets.length && !/(^|[^\w@])@[\w-]/.test(text) && members.length === 1 && members[0].status !== 'error') targets = members;
-    const history = store.messages(gid).slice(-12);
-    this.say(gid, { role: 'user', text, mentions: targets.map((b) => b.id) });
+    const said = this.say(gid, { role: 'user', text, mentions: targets.map((b) => b.id) });
     if (!targets.length) {
       this.say(gid, {
         role: 'system',
@@ -609,10 +624,17 @@ export class Crew extends EventEmitter {
       });
       return [];
     }
-    const context = history
-      .filter((m) => m.role !== 'system')
-      .map((m) => `${m.role === 'user' ? 'Human' : m.botName}: ${m.text.slice(0, 1500)}`)
-      .join('\n\n');
+    // Teammates answer in the order you mentioned them (store order for @all).
+    const lower = text.toLowerCase();
+    const at = (b) => {
+      const hits = [b.id, b.name.toLowerCase().replace(/\s+/g, '')].map((t) => lower.indexOf('@' + t)).filter((i) => i >= 0);
+      return hits.length ? Math.min(...hits) : Infinity;
+    };
+    targets = targets
+      .map((b, i) => [b, at(b), i])
+      .sort((x, y) => x[1] - y[1] || x[2] - y[2])
+      .map(([b]) => b);
+    const ok = [];
     for (const b of targets) {
       if (b.status === 'error') {
         this.say(gid, { role: 'system', text: `${b.name} is broken, so it didn't get this.` });
@@ -622,19 +644,66 @@ export class Crew extends EventEmitter {
       if (b.status === 'waiting') this.say(gid, { role: 'system', text: `${b.name} is waiting on your OK in its own thread. It'll answer after that.` });
       else if (b.status === 'working' || b.status === 'provisioning')
         this.say(gid, { role: 'system', text: `${b.name} is busy. It'll answer when it's done.` });
-      const others = targets.filter((x) => x.id !== b.id).map((x) => x.name);
-      const everyone = members.filter((x) => x.id !== b.id).map((x) => x.name);
+      ok.push(b);
+    }
+    const line = this.lines.get(gid) || this.lines.set(gid, { active: null, waiting: [] }).get(gid);
+    ok.forEach((b, i) =>
+      line.waiting.push({ botId: b.id, text, askId: said.id, before: ok.slice(0, i).map((x) => x.name), after: ok.slice(i + 1).map((x) => x.name) }),
+    );
+    this.nextInLine(gid);
+    return targets.map((b) => b.id);
+  }
+
+  // Hand the group's next waiting message to its teammate. The prompt is built now, not when you
+  // posted, so it shows what the teammates before it just said.
+  nextInLine(gid) {
+    const line = this.lines.get(gid);
+    const g = store.group(gid);
+    if (!line || !g) return this.lines.delete(gid);
+    while (!line.active && line.waiting.length) {
+      const w = line.waiting.shift();
+      const b = store.bot(w.botId);
+      if (!b || b.status === 'error' || !this.members(g).some((m) => m.id === b.id)) continue;
+      const everyone = this.members(g)
+        .filter((x) => x.id !== b.id)
+        .map((x) => x.name);
+      const history = store.messages(gid);
+      const upTo = history.findIndex((m) => m.id === w.askId);
+      const context = history
+        .slice(0, upTo < 0 ? history.length : upTo)
+        .slice(-12)
+        .filter((m) => m.role !== 'system')
+        .map((m) => `${m.role === 'user' ? 'Human' : m.botName}: ${m.text.slice(0, 1500)}`)
+        .join('\n\n');
+      const since = upTo < 0 ? [] : history.slice(upTo + 1).filter((m) => m.role === 'bot');
+      const order = [
+        w.before.length &&
+          `Teammates answer one at a time. ${w.before.join(', ')} already answered this message (below), so build on what they said: don't redo their part or contradict a plan they set out unless it's wrong, and say why if so.`,
+        w.after.length && `${w.after.join(', ')} will answer after you and will see your reply, so do your part and leave theirs to them.`,
+      ]
+        .filter(Boolean)
+        .join(' ');
       const prompt = [
-        `[Group chat "${g.name}"] The human mentioned you in the group chat "${g.name}"${others.length ? ` (also asked: ${others.join(', ')})` : ''}. ` +
-          `Members besides you: ${everyone.join(', ') || 'none'}. Your reply is posted to the group for everyone. This is not your direct thread with the human.${tzNote()}`,
+        `[Group chat "${g.name}"] The human mentioned you in the group chat "${g.name}"${w.before.length + w.after.length ? ` (also asked: ${[...w.before, ...w.after].join(', ')})` : ''}. ` +
+          `Members besides you: ${everyone.join(', ') || 'none'}. Your reply is posted to the group for everyone. This is not your direct thread with the human. ` +
+          `Answer in your reply here; don't send the answer to the human some other way.${order ? ' ' + order : ''}${tzNote()}`,
         context && `Recent conversation:\n\n${context}`,
-        `Message:\n\n${text}`,
+        since.length && `Teammates' replies to this message so far:\n\n${since.map((m) => `${m.botName}: ${m.text.slice(0, 4000)}`).join('\n\n')}`,
+        `Message:\n\n${w.text}`,
       ]
         .filter(Boolean)
         .join('\n\n---\n\n');
-      this.send(b.id, text, { group: { id: g.id, name: g.name }, prompt });
+      // A teammate tied up elsewhere (say, waiting on your OK) answers when it's free, without holding up the rest.
+      if (b.status === 'idle' && !this.running.has(b.id)) line.active = b.id;
+      this.send(b.id, w.text, { group: { id: g.id, name: g.name }, prompt });
     }
-    return targets.map((b) => b.id);
+    if (!line.active && !line.waiting.length) this.lines.delete(gid);
+  }
+  groupTurnDone(gid, botId) {
+    const line = this.lines.get(gid);
+    if (!line || line.active !== botId) return;
+    line.active = null;
+    this.nextInLine(gid);
   }
   postToRoom(text) {
     return this.postToGroup(ROOM, text);
@@ -688,12 +757,19 @@ export class Crew extends EventEmitter {
     this.emit('event', { type: 'group_removed', groupId: id });
   }
 
-  replyToHandoffs(bot, sources, said) {
-    for (const from of sources) {
-      if (!store.bot(from)) continue;
+  replyToHandoffs(bot, sources, said, postedIn = []) {
+    const seen = new Set();
+    for (const h of sources) {
+      if (!store.bot(h.from) || seen.has(h.from + (h.group?.id || ''))) continue;
+      seen.add(h.from + (h.group?.id || ''));
       const text = `${bot.name} replied:\n\n${(said || '(no reply)').slice(-4000)}`;
+      const group = h.group && store.group(h.group.id) ? h.group : undefined;
       // Replies go back without another approval (you approved the ask), and never trigger a reply of their own.
-      this.send(from, text, { handoff: { from: bot.id, fromName: bot.name, reply: true } });
+      // One asked from a group goes back tagged with it, so the teammate's answer lands in the group, not its own thread.
+      this.send(h.from, text, {
+        handoff: { from: bot.id, fromName: bot.name, reply: true, ...(group && postedIn.includes(group.id) ? { inGroup: true } : {}) },
+        ...(group ? { group } : {}),
+      });
     }
   }
 
@@ -725,7 +801,18 @@ export class Crew extends EventEmitter {
         .trim()
         .slice(0, 8000);
       if (!message) return json(400, { error: 'Body needs {"message": "..."}' });
-      this.send(target.id, message, { handoff: { from: bot.id, fromName: bot.name } });
+      // Handing off from a group turn keeps the work in that group: the reply comes back there.
+      const gid = (this.turnGroups.get(bot.id) || []).find((g) => store.group(g));
+      const g = gid && store.group(gid);
+      const group = g ? { id: g.id, name: g.name } : undefined;
+      const member = g && this.members(g).some((x) => x.id === target.id);
+      const deliver = () => {
+        if (store.bot(target.id))
+          this.send(target.id, message, { handoff: { from: bot.id, fromName: bot.name, ...(group ? { group } : {}) }, ...(member ? { group } : {}) });
+      };
+      // From a group, wait for this turn's reply to land there first, so the group reads in order.
+      if (group && this.running.has(bot.id)) (this.afterTurn.get(bot.id) || this.afterTurn.set(bot.id, []).get(bot.id)).push(deliver);
+      else deliver();
       return json(202, { ok: true, delivered_to: target.name, note: `${target.name}'s reply will arrive as a new message to you after this turn.` });
     }
     const r = /^\/(routines|rules)(?:\/([A-Za-z0-9-]{1,40}))?$/.exec(path);
