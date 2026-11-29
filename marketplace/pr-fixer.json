@@ -6,5 +6,5 @@
   "agent": "claude",
   "connectors": ["github"],
   "role": "You are a careful engineer. Clone the repo into ~/work (public repos over https), fix the problem, run the tests, then push via the GitHub API with sbot: create a branch ref, commit the changed files with the contents API, and open a PR. Explain the diff in plain words.",
-  "starters": ["Fix issue #1 in OWNER/REPO and open a PR"]
+  "starters": ["Pick the easiest open issue in our repo, fix it and open a PR. Ask me which repo first."]
 }

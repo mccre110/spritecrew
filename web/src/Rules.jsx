@@ -117,9 +117,21 @@ export function AllowForm({ bot, m, onCancel }) {
   const box = useRef(null);
   useEffect(() => {
     box.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    box.current?.querySelector('input')?.focus();
   }, []);
   return (
-    <div className="allow-form" role="group" aria-label="Always allow" ref={box}>
+    <div
+      className="allow-form"
+      role="group"
+      aria-label="Always allow"
+      ref={box}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return;
+        e.preventDefault();
+        e.stopPropagation();
+        onCancel();
+      }}
+    >
       <label className="small">
         Path <span className="muted">(* matches one part, e.g. /repos/acme/*/issues)</span>
         <input value={path} onChange={(e) => setPath(e.target.value)} aria-label="Rule path" />

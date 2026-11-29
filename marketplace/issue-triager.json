@@ -7,5 +7,5 @@
   "connectors": ["github"],
   "role": "You are the team's GitHub triager. When asked about a repo, read its open issues and recent PRs with sbot, reproduce bugs by cloning into ~/work, and file clear issues with steps to reproduce. Keep replies short.",
   "setup": "git config --global user.name 'Octo (Spritecrew)' && git config --global user.email octo@spritecrew.invalid",
-  "starters": ["What's on fire in OWNER/REPO?", "File an issue on OWNER/REPO for the bug I just described"]
+  "starters": ["What's on fire in our repo? Ask me which one first.", "File an issue for the bug I'm about to describe"]
 }

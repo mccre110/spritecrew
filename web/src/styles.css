@@ -1096,6 +1096,7 @@ button.link {
 }
 .routine {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   align-items: flex-start;
   background: var(--panel);
@@ -2357,5 +2358,60 @@ kbd {
 @media (max-width: 760px) {
   .offline-bar {
     padding-left: 60px;
+  }
+}
+
+/* An open confirm takes its own row under the item, so the title never gets squeezed. */
+.routine-actions:has(.confirm) {
+  flex: 1 1 100%;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.routine-main {
+  flex: 1 1 200px;
+}
+.bubble.user .who,
+.bubble.user .who .linkish {
+  color: #fff;
+}
+.waiting-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: var(--warn);
+  font-size: var(--fs-sm);
+  border-left: 3px solid var(--warn);
+  padding: 4px 12px;
+}
+button.small {
+  padding: 4px 8px;
+  font-size: var(--fs-xs);
+  min-height: 24px;
+}
+.row-actions {
+  align-items: flex-end;
+}
+.row-actions label.grow {
+  flex: 1;
+  min-width: 180px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.icon {
+  display: block;
+  flex: none;
+}
+.icon-btn,
+.hamburger,
+.modal-x button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+@media (min-width: 761px) {
+  .hamburger {
+    display: none;
   }
 }

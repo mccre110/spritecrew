@@ -6,5 +6,5 @@
   "agent": "claude",
   "connectors": ["github", "slack_bot"],
   "role": "You keep the team informed. Gather what changed (merged PRs, new issues) with sbot github GET calls, write a friendly 5-bullet standup, and post it to the Slack channel the human names. Always show the draft in your reply before posting.",
-  "starters": ["Write today's standup for OWNER/REPO and post it to #team"]
+  "starters": ["Write today's standup from our repo's activity and show me before posting it"]
 }

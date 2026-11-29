@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Icon } from './Icon.jsx';
 import { api } from './api.js';
 import { Markdown, Inline } from './Markdown.jsx';
 import { avatarStyle } from './colors.js';
+import { Stamp, withDays, DayDivider } from './Chat.jsx';
 
 const handle = (b) => b.name.replace(/\s+/g, '');
 const initial = (n) => (n || '?').trim()[0]?.toUpperCase() || '?';
@@ -69,7 +71,10 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
       input.current?.focus();
     }
   };
-  const working = bots.filter((b) => b.status === 'working' && messages.some((m) => m.mentions?.includes(b.id)));
+  const asked = (b) => messages.some((m) => m.mentions?.includes(b.id));
+  const working = bots.filter((b) => b.status === 'working' && asked(b));
+  // A teammate stuck on an approval would look silent here: say so, with a way to the card.
+  const waiting = bots.filter((b) => b.status === 'waiting' && asked(b));
 
   return (
     <div className="thread room">
@@ -77,14 +82,18 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
         <div className="title">
           <h1># {group.name}</h1>
           <div className="muted small group-members">
-            {group.everyone ? 'Everyone on the crew' : bots.length ? bots.map((b) => b.name).join(', ') : 'No teammates yet'}
-            {' · '}
-            {bots.length === 1 ? `messages go to ${bots[0].name}` : '@mention who should answer'}
+            {group.everyone
+              ? 'Everyone on the crew'
+              : bots.length
+                ? bots.map((b) => b.name).join(', ')
+                : "No teammates yet. Add some in this group's settings."}
+            {bots.length === 1 && ` · messages go to ${bots[0].name}`}
+            {bots.length > 1 && ' · @mention who should answer'}
           </div>
         </div>
         <div className="actions">
           <button className="icon-btn gear" aria-label={`${group.name} settings`} title="Name and members" onClick={onEdit}>
-            ⚙
+            <Icon name="gear" />
           </button>
         </div>
       </header>
@@ -105,8 +114,10 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
                 </button>
               </div>
             )}
-            {messages.map((m) =>
-              m.role === 'system' ? (
+            {withDays(messages).map((m) =>
+              m.day ? (
+                <DayDivider key={m.key} day={m.day} />
+              ) : m.role === 'system' ? (
                 <div key={m.id} className="system">
                   {m.text}
                 </div>
@@ -120,6 +131,12 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
                       <button className="linkish" onClick={() => onOpenBot(m.botId)}>
                         {m.botName}
                       </button>
+                      {m.ts && <Stamp ts={m.ts} />}
+                    </div>
+                  )}
+                  {m.role === 'user' && m.ts && (
+                    <div className="who you">
+                      <Stamp ts={m.ts} />
                     </div>
                   )}
                   <div className="text">{m.role === 'bot' ? <Markdown text={m.text} /> : <Inline text={m.text} />}</div>
@@ -129,6 +146,14 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
             {working.map((b) => (
               <div key={b.id} className="typing" role="status">
                 {b.name} is working…
+              </div>
+            ))}
+            {waiting.map((b) => (
+              <div key={b.id} className="waiting-row" role="status">
+                <span>{b.name} needs your OK before it can answer.</span>
+                <button className="secondary small" onClick={() => onOpenBot(b.id)}>
+                  Open {b.name}
+                </button>
               </div>
             ))}
             <div ref={end} />

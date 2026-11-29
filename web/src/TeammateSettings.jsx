@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from './Icon.jsx';
 import { api } from './api.js';
 import { Routines } from './Routines.jsx';
 import { Memory } from './Memory.jsx';
@@ -40,7 +41,7 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
         <h2 id="mate-title">{bot.name} settings</h2>
         <form method="dialog">
           <button className="icon-btn close-x" aria-label="Close">
-            ✕
+            <Icon name="close" />
           </button>
         </form>
       </div>

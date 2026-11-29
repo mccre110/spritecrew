@@ -131,6 +131,22 @@ test('delete removes the bot and its messages', async () => {
   assert.deepEqual(store.messages(bot.id), []);
 });
 
+test('deleting a teammate mid-turn, with an approval waiting, never reports a missing bot', async () => {
+  const crew = new Crew(localBackend());
+  const bot = await readyBot(crew, 'Midway');
+  const events = [];
+  crew.on('event', (e) => events.push(e));
+  crew.send(bot.id, 'file an issue on octocat/hello-world');
+  await until(() => pending(bot.id));
+  await crew.deleteBot(bot.id);
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.ok(events.some((e) => e.type === 'bot_removed'));
+  assert.deepEqual(
+    events.filter((e) => e.type === 'bot' && !e.bot),
+    [],
+  );
+});
+
 test('outbox files are consumed, so nothing replays after a restart', async () => {
   const backend = localBackend();
   const crew = new Crew(backend);

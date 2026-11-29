@@ -30,7 +30,18 @@ export function ConfirmButton({ label, question, yes, onConfirm, disabled, class
       </button>
     );
   return (
-    <span className="confirm" role="group" aria-label={question}>
+    <span
+      className="confirm"
+      role="group"
+      aria-label={question}
+      onKeyDown={(e) => {
+        // Esc means Keep here, not "close the whole window".
+        if (e.key !== 'Escape') return;
+        e.preventDefault();
+        e.stopPropagation();
+        setAsking(false);
+      }}
+    >
       <span className={small ? 'small' : ''}>{question}</span>
       <button type="button" className={'ghost danger' + size} disabled={busy} onClick={go}>
         {yes}
