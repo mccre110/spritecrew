@@ -17,6 +17,7 @@ import { setCrewTz, hhmm } from './time.js';
 import { Stamp, withDays, DayDivider } from './Chat.jsx';
 
 const Terminal = lazy(() => import('./Terminal.jsx'));
+const Desktop = lazy(() => import('./Desktop.jsx'));
 
 const STATUS = { provisioning: 'Setting up…', idle: 'Idle', working: 'Working…', waiting: 'Needs your OK', error: 'Error' };
 const PROVIDER = { github: 'GitHub', kagi: 'Kagi', slack_bot: 'Slack', slack: 'Slack', openrouter: 'OpenRouter' };
@@ -49,7 +50,7 @@ function notifyApproval(botId, m) {
 
 // Where you are lives in the URL hash, so reload, Back and links all work:
 // #/t/ada[/preview|/terminal], #/g/<group>, #/new, #/market, plus ?settings=<section> or ?mate=<section> for the overlays.
-const TABS = ['chat', 'preview', 'terminal'];
+const TABS = ['chat', 'preview', 'terminal', 'desktop'];
 // Phones, and short landscape screens, get the drawer layout (keep in step with styles.css).
 const PHONE = '(max-width: 760px), (max-height: 500px) and (max-width: 1000px)';
 function parseHash(h = location.hash) {
@@ -1197,7 +1198,14 @@ function Welcome({ config, bots, onAdded, onBuild }) {
 
 function NewBot({ config, onCreated, onCancel }) {
   const agents = config?.agents || [];
-  const [form, setForm] = useState(() => ({ name: '', role: '', agent: '', connectors: [], color: PALETTE[Math.floor(Math.random() * PALETTE.length)] }));
+  const [form, setForm] = useState(() => ({
+    name: '',
+    role: '',
+    agent: '',
+    connectors: [],
+    desktop: false,
+    color: PALETTE[Math.floor(Math.random() * PALETTE.length)],
+  }));
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const agent = form.agent || (config?.mode === 'sprites' ? 'claude' : 'mock');
@@ -1280,6 +1288,13 @@ function NewBot({ config, onCreated, onCancel }) {
         onChange={(connectors) => setForm({ ...form, connectors })}
         name={form.name.trim() || 'This teammate'}
       />
+      <label className="toggle desktop-toggle">
+        <input type="checkbox" checked={form.desktop} onChange={(e) => setForm({ ...form, desktop: e.target.checked })} />
+        <span>
+          Give it a desktop
+          <span className="small muted block">A screen with a browser you can watch, or take control of, in a Desktop tab. It uses a bit more memory.</span>
+        </span>
+      </label>
       {err && !nameErr && (
         <div className="err" role="alert">
           {err}
@@ -1307,6 +1322,15 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMat
   useEffect(() => {
     if (tab === 'terminal') setTermOpened(true);
   }, [tab]);
+  // The Desktop tab only exists while the teammate's desktop is on; it stays connected once opened, like the terminal.
+  const hasDesktop = !!bot.desktop?.on;
+  const [deskOpened, setDeskOpened] = useState(false);
+  useEffect(() => {
+    if (tab === 'desktop' && hasDesktop) setDeskOpened(true);
+    if (!hasDesktop) setDeskOpened(false);
+    if (tab === 'desktop' && !hasDesktop) setTab('chat');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, hasDesktop]);
   const tabBtn = useRef(null);
   useEffect(() => {
     if (tab === 'chat' && matchMedia('(pointer: fine)').matches && !document.querySelector('dialog[open]')) input.current?.focus();
@@ -1361,6 +1385,9 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMat
     { key: 'chat', label: 'Chat' },
     { key: 'preview', label: 'Preview', disabled: !ready, title: ready ? 'What it serves on the web' : `Available once ${bot.name} is set up` },
     { key: 'terminal', label: 'Terminal', disabled: !ready, title: ready ? `A shell on ${bot.name}'s computer` : `Available once ${bot.name} is set up` },
+    ...(hasDesktop
+      ? [{ key: 'desktop', label: 'Desktop', disabled: !ready, title: ready ? `${bot.name}'s screen` : `Available once ${bot.name} is set up` }]
+      : []),
   ];
 
   return (
@@ -1398,6 +1425,13 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMat
         <div className="term-pane" hidden={tab !== 'terminal'} role="tabpanel" id={panelId('view', 'terminal')} aria-labelledby={tabId('view', 'terminal')}>
           <Suspense fallback={<div className="muted empty">Loading terminal…</div>}>
             <Terminal bot={bot} config={config} active={tab === 'terminal'} onLeave={() => tabBtn.current?.focus()} />
+          </Suspense>
+        </div>
+      )}
+      {deskOpened && (
+        <div className="term-pane" hidden={tab !== 'desktop'} role="tabpanel" id={panelId('view', 'desktop')} aria-labelledby={tabId('view', 'desktop')}>
+          <Suspense fallback={<div className="muted empty">Loading desktop…</div>}>
+            <Desktop bot={bot} active={tab === 'desktop'} onLeave={() => tabBtn.current?.focus()} />
           </Suspense>
         </div>
       )}

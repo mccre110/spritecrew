@@ -1,12 +1,16 @@
 // Per-bot terminals: a WebSocket at /api/bots/:id/terminal bridged to a TTY on the bot's machine.
 // Client -> server: JSON {t:'i', d:'keys'} or {t:'r', c:cols, r:rows}. Server -> client: raw output bytes.
 // The crew token (?token=) and same-origin check guard the upgrade, like every other /api route.
+// /api/bots/:id/desktop is the same, carrying raw VNC (RFB) bytes to the bot's desktop for noVNC.
 import { WebSocketServer } from 'ws';
+import { bridgeDesktop } from './desktop.js';
 
 const clamp = (n, lo, hi, d) => (Number.isFinite(+n) ? Math.max(lo, Math.min(hi, Math.floor(+n))) : d);
 
-export function attachTerminals(server, { backend, store, sameToken, allowedOrigin, onOpen }) {
+export function attachTerminals(server, { backend, store, sameToken, allowedOrigin, onOpen, onDesktop }) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+  // noVNC may offer the "binary" subprotocol; accept it, or none.
+  const vnc = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024, handleProtocols: (p) => (p.has('binary') ? 'binary' : false) });
   const reject = (socket, code, msg) => {
     socket.write(`HTTP/1.1 ${code} ${msg}\r\nConnection: close\r\n\r\n`);
     socket.destroy();
@@ -14,12 +18,25 @@ export function attachTerminals(server, { backend, store, sameToken, allowedOrig
 
   server.on('upgrade', (req, socket, head) => {
     const u = new URL(req.url, 'http://local');
-    const m = u.pathname.match(/^\/api\/bots\/([A-Za-z0-9-]{1,64})\/terminal$/);
+    const m = u.pathname.match(/^\/api\/bots\/([A-Za-z0-9-]{1,64})\/(terminal|desktop)$/);
     if (!m) return reject(socket, 404, 'Not Found');
     if (!sameToken(u.searchParams.get('token')) && !sameToken(req.headers['x-crew-token'])) return reject(socket, 401, 'Unauthorized');
     if (!allowedOrigin(req.headers.origin, req.headers.host)) return reject(socket, 403, 'Forbidden');
     const bot = store.bot(m[1]);
     if (!bot?.spriteName || bot.status === 'provisioning') return reject(socket, 409, 'Bot Not Ready');
+    if (m[2] === 'desktop') {
+      if (!bot.desktop?.on || bot.desktop.state !== 'ready' || !backend.openDesktop) return reject(socket, 409, 'No Desktop');
+      return vnc.handleUpgrade(req, socket, head, (ws) => {
+        let stream;
+        try {
+          stream = backend.openDesktop(bot);
+        } catch (e) {
+          return ws.close(1011, String(e.message).slice(0, 120));
+        }
+        onDesktop?.(bot);
+        bridgeDesktop(ws, stream);
+      });
+    }
     wss.handleUpgrade(req, socket, head, (ws) =>
       session(ws, bot, clamp(u.searchParams.get('cols'), 10, 1000, 80), clamp(u.searchParams.get('rows'), 5, 500, 24)),
     );

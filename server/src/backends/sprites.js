@@ -6,6 +6,7 @@ import { createInterface } from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { gatewayUrl } from '../requests.js';
 import { DESK_POLICY } from '../connectors.js';
+import { INSTALL_SCRIPT, SERVICES, VNC_PORT, DISPLAY } from '../desktop.js';
 
 const API = process.env.SPRITES_API || 'https://api.sprites.dev';
 export const BOT_LABEL = 'crew-bot';
@@ -146,7 +147,8 @@ export function spritesBackend(token) {
 
     // An interactive shell on the bot's Sprite, through the Sprites TTY exec API.
     openTerminal(bot, { cols, rows }) {
-      const c = sprite(bot).spawn('bash', ['-l'], { tty: true, cols, rows, cwd: `${bot.home}/work`, env: { TERM: 'xterm-256color' } });
+      const env = { TERM: 'xterm-256color', ...(bot.desktop?.state === 'ready' ? { DISPLAY } : {}) };
+      const c = sprite(bot).spawn('bash', ['-l'], { tty: true, cols, rows, cwd: `${bot.home}/work`, env });
       let exited = false;
       return {
         onData: (cb) => c.stdout.on('data', cb),
@@ -272,6 +274,78 @@ export function spritesBackend(token) {
     },
     async setPreviewPublic(bot, on) {
       await retry(() => sprite(bot).updateURLSettings({ auth: on ? 'public' : 'sprite' }));
+    },
+    // Desktop: packages once, then three Sprite services (they come back by themselves when the Sprite wakes).
+    async enableDesktop(bot, log = () => {}) {
+      const s = sprite(bot);
+      const run = s.spawn('bash', ['-lc', INSTALL_SCRIPT], { env: { SUDO: 'sudo' } });
+      const out = [];
+      createInterface({ input: run.stdout }).on('line', (l) => out.push(l));
+      createInterface({ input: run.stderr }).on('line', (l) => out.push(l));
+      const code = await run.wait().catch(() => 1);
+      if (code !== 0) throw new Error(`installing the desktop failed:\n${out.slice(-15).join('\n')}`);
+      for (const l of out) if (/could not be installed/.test(l)) log(l);
+      for (const [name, cmd] of SERVICES) {
+        await retry(() => s.deleteService(name)).catch(() => {});
+        await drainStream(await retry(() => s.createService(name, { cmd: 'bash', args: ['-c', cmd] }, '2s')));
+      }
+      // x11vnc takes a moment after the services report started.
+      await retry(() =>
+        s.execFile('bash', ['-c', `for i in $(seq 50); do (exec 3<>/dev/tcp/127.0.0.1/${VNC_PORT}) 2>/dev/null && exit 0; sleep 0.2; done; exit 1`]),
+      );
+    },
+    async disableDesktop(bot) {
+      const s = sprite(bot);
+      for (const [name] of [...SERVICES].reverse())
+        await retry(() => s.deleteService(name)).catch((e) => {
+          if (!/not.?found|404/i.test(e?.message)) throw e;
+        });
+    },
+    // A raw byte stream to the bot's VNC port, through the Sprites proxy API (wss://.../v1/sprites/<name>/proxy).
+    // Only this server holds the Sprites token, so the desktop is never reachable from the Sprite's public URL.
+    openDesktop(bot) {
+      const ws = new WebSocket(`${API.replace(/^http/, 'ws')}/v1/sprites/${encodeURIComponent(bot.spriteName)}/proxy`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      ws.binaryType = 'arraybuffer';
+      let dataCb = () => {},
+        closeCb = () => {};
+      let connected = false,
+        closed = false;
+      const early = [];
+      const finish = (why) => {
+        if (closed) return;
+        closed = true;
+        try {
+          ws.close();
+        } catch {
+          /* not open */
+        }
+        closeCb(why);
+      };
+      ws.addEventListener('open', () => ws.send(JSON.stringify({ host: 'localhost', port: VNC_PORT })));
+      ws.addEventListener('message', (e) => {
+        if (typeof e.data === 'string') {
+          if (connected) return;
+          let r = {};
+          try {
+            r = JSON.parse(e.data);
+          } catch {
+            /* not JSON */
+          }
+          if (r.status !== 'connected') return finish(`desktop not reachable${r.message || r.error ? `: ${r.message || r.error}` : ''}`);
+          connected = true;
+          for (const d of early.splice(0)) ws.send(d);
+        } else dataCb(Buffer.from(e.data));
+      });
+      ws.addEventListener('close', () => finish(connected ? 'desktop closed' : 'desktop not reachable'));
+      ws.addEventListener('error', () => finish('desktop connection failed'));
+      return {
+        onData: (cb) => (dataCb = cb),
+        onClose: (cb) => (closeCb = cb),
+        write: (d) => (connected ? ws.send(d) : early.push(d)),
+        close: () => finish(),
+      };
     },
     // Sprite checkpoints snapshot the whole machine; restoring rolls it back.
     async checkpoints(bot) {

@@ -27,6 +27,8 @@ await backend.init();
 // Bots left mid-turn by a restart go back to idle.
 for (const b of store.bots()) {
   if (['working', 'waiting', 'provisioning'].includes(b.status)) store.updateBot(b.id, { status: b.spriteName ? 'idle' : 'error' });
+  if (['installing', 'removing'].includes(b.desktop?.state))
+    store.updateBot(b.id, { desktop: { ...b.desktop, state: 'error', error: 'Spritecrew restarted while this was in progress. Try again.' } });
   for (const m of store.messages(b.id))
     if (m.role === 'approval' && m.state === 'pending')
       store.updateMessage(b.id, m.id, { state: 'expired', note: 'Spritecrew restarted before you answered. Ask again if you still want it done.' });
@@ -271,6 +273,10 @@ app.post(
   '/api/bots/:id/preview',
   wrap(async (req, res) => res.json(await crew.setPreviewPublic(req.params.id, req.body.public === true))),
 );
+app.post(
+  '/api/bots/:id/desktop',
+  wrap(async (req, res) => res.json(await crew.setDesktop(req.params.id, req.body?.enabled === true))),
+);
 app.get(
   '/api/bots/:id/memory',
   wrap(async (req, res) => res.json({ text: await crew.getMemory(req.params.id) })),
@@ -368,6 +374,10 @@ const httpServer = app.listen(port, host, () => {
 attachTerminals(httpServer, {
   backend,
   store,
+  onDesktop: (bot) => {
+    const text = 'You opened the desktop on this computer.';
+    if (store.messages(bot.id).at(-1)?.text !== text) crew.say(bot.id, { role: 'system', text });
+  },
   sameToken,
   allowedOrigin,
   // Noted once per stretch of terminal use, not every time the tab is reopened.

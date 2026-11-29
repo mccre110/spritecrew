@@ -91,6 +91,14 @@ Ask a bot in chat ("send me the weather every day at 9") and it asks to add a ro
 
 Bots are told to serve anything with a web UI on `$PORT` (8080 on a Sprite) in the background. The **Preview** tab checks whether something is listening and shows it live in a frame, with Reload and Open. On Sprites it uses the bot Sprite's own URL, which stays private (signed-in Sprites users only) until you choose **Make link public** and confirm. That change is noted in the bot's thread. Local mode gives each bot its own localhost port; Docker publishes 8080 on a random localhost port.
 
+### Desktop (optional)
+
+Some work needs a screen: clicking through a web app, filling in a form, watching a browser test run. **Turn on desktop** (under Profile in a teammate's settings, or **Give it a desktop** when you hire one) gives that teammate a screen with a browser and adds a **Desktop** tab. It's off by default, so only teammates that need a screen pay for one: about 60 MB of memory while it runs, plus a one-time install of a minute or two.
+
+The tab opens in **Watch**, which only shows the screen. **Take control** (or double-click the screen) sends your mouse and keyboard; press F6 to move focus back out. **Full screen** fills the window. Right-click the desktop for a menu with Browser and Terminal. The teammate gets `DISPLAY=:1` in its turns and terminal, and its role doc tells it how to open apps there.
+
+On a Sprite, turning it on installs Xvfb, the openbox window manager, x11vnc and Google Chrome, and runs them as three Sprite services (`crew-xvfb`, `crew-wm`, `crew-vnc`) that come back by themselves when the Sprite wakes. Sprites have no built-in desktop, so this is all there is to it. VNC listens only inside the Sprite. The tab connects to the Spritecrew server over a WebSocket that needs the crew token, and the server reaches port 5900 through the Sprites proxy API. The desktop is never on the Sprite's own URL, so **Public link** in Preview doesn't expose it. **Turn off desktop…** asks first, then closes what's open and removes the services (the packages stay, so turning it back on is quick). Docker mode installs the same packages in the container. Local mode shows a small stand-in desktop drawn by the server and installs nothing on your machine.
+
 ### Picking connectors
 
 When you hire a teammate you tick its connectors (a marketplace template ticks its own list, among the ones you've connected). Reads from those run without asking. A few safe reads run for every teammate whatever you tick: GitHub reads, Kagi search and page extraction, and Slack's list and history methods. Every write and delete, on every connector, still gets an approval card; **Always allow…** on a card pre-approves that one kind of write (see below). The bot can still ask for unpicked connectors, and you approve each request. Slack performs writes over `GET`, so Slack GETs only skip the card for its read methods. Change the picks under **Access** in its settings.
@@ -119,9 +127,9 @@ Every place has its own link: `#/t/<teammate>` (plus `/preview` or `/terminal`),
 
 ### Teammate settings
 
-A thread has three tabs: **Chat**, **Preview** and **Terminal**. Everything you change less often is behind **⚙** in the thread header (or click the teammate's avatar), in a panel on the right so the chat stays in view:
+A thread has three tabs: **Chat**, **Preview** and **Terminal**, plus **Desktop** for a teammate with its desktop on. Everything you change less often is behind **⚙** in the thread header (or click the teammate's avatar), in a panel on the right so the chat stays in view:
 
-- **Profile**: name, color and role prompt, saved together with **Save changes** (the role applies from the next message); export as a template, or delete. Names are unique: hiring a marketplace teammate you already have adds a number ("Scout 2").
+- **Profile**: name, color and role prompt, saved together with **Save changes** (the role applies from the next message); turn its desktop on or off; export as a template, or delete. Names are unique: hiring a marketplace teammate you already have adds a number ("Scout 2").
 - **Access**: the connectors it may read from without asking, and its always-allow rules.
 - **Routines** and **Memory** (with checkpoints), described below.
 
@@ -151,7 +159,7 @@ Routines and teammates use your time zone. Until you pick one in **Settings › 
 ```bash
 npm run format:check                                 # Prettier (npm run format fixes it)
 npm test                                             # server tests: validation, approvals, auth API, routines, rules, Docker integration (skips without a daemon)
-npx playwright install chromium && npm run test:e2e  # browser e2e tests: approvals, routines, groups, handoffs, preview, rules, activity, phone layout, restart recovery
+npx playwright install chromium && npm run test:e2e  # browser e2e tests: approvals, routines, groups, handoffs, preview, desktop, rules, activity, phone layout, restart recovery
 cd desktop && npm i && xvfb-run -a node smoke.test.mjs  # Electron smoke test (drop xvfb-run on a Mac)
 ```
 
