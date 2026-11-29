@@ -19,3 +19,5 @@ Only `main` goes to the home Sprite. `npm run deploy -w server` refuses to run u
 `-- --allow-branch` skips that check, for a throwaway Sprite only (set `HOME_SPRITE` to something other than your real home Sprite).
 
 An open tab notices when the server it talks to is updated and offers **Reload**.
+
+The deploy script runs commands on the Sprite over a WebSocket. If that can't connect (some sandboxes only proxy plain HTTPS), it stops with "failed on the Sprite" before changing anything that matters; deploy from a machine with direct network access instead.
