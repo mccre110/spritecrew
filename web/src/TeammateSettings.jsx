@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './Icon.jsx';
 import { api } from './api.js';
 import { Routines } from './Routines.jsx';
@@ -27,15 +27,27 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
   const tab = useRef(null);
   // Unsaved edits (profile, memory, a routine draft) aren't thrown away by Esc or ✕: you're asked first.
   const [dirtyBy, setDirtyBy] = useState({});
+  // The ref is read by the close handlers, so they never see a stale render.
+  const dirtyNow = useRef({});
   const onDirty = useMemo(
-    () => Object.fromEntries(['profile', 'memory', 'routines'].map((k) => [k, (d) => setDirtyBy((m) => (!!m[k] === d ? m : { ...m, [k]: d }))])),
+    () =>
+      Object.fromEntries(
+        ['profile', 'memory', 'routines'].map((k) => [
+          k,
+          (d) => {
+            dirtyNow.current = { ...dirtyNow.current, [k]: d };
+            setDirtyBy((m) => (!!m[k] === d ? m : { ...m, [k]: d }));
+          },
+        ]),
+      ),
     [],
   );
   const unsaved = Object.keys(dirtyBy).filter((k) => dirtyBy[k]);
+  const anyUnsaved = () => Object.values(dirtyNow.current).some(Boolean);
   const [leaving, setLeaving] = useState(false);
   const keep = useRef(null);
   const tryClose = (e) => {
-    if (unsaved.length) {
+    if (anyUnsaved()) {
       e?.preventDefault();
       setLeaving(true);
     } else if (!e) dlg.current?.close();
@@ -59,7 +71,7 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
   // so a close with unsaved edits reopens the drawer and asks instead.
   const discarding = useRef(false);
   const closed = () => {
-    if (unsaved.length && !discarding.current) {
+    if (anyUnsaved() && !discarding.current) {
       dlg.current?.showModal();
       setLeaving(true);
       setTimeout(() => keep.current?.focus(), 0);
@@ -74,7 +86,7 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
       onClose={closed}
       onCancel={tryClose}
       onKeyDown={(e) => {
-        if (e.key === 'Escape' && !e.defaultPrevented && unsaved.length) {
+        if (e.key === 'Escape' && !e.defaultPrevented && anyUnsaved()) {
           e.preventDefault();
           setLeaving(true);
         }
@@ -168,7 +180,8 @@ function Profile({ bot, onDeleted, onDirty }) {
     ...(role !== (bot.role || '') ? { role } : {}),
   };
   const dirty = Object.keys(changes).length > 0;
-  useEffect(() => {
+  // A layout effect, so the drawer knows before the next key press (an Esc right after typing).
+  useLayoutEffect(() => {
     onDirty?.(dirty);
     return () => onDirty?.(false);
   }, [dirty, onDirty]);

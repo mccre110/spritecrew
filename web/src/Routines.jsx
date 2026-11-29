@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { whenDay, hhmm } from './time.js';
 import { ConfirmButton, toast } from './Confirm.jsx';
@@ -40,7 +40,8 @@ export function Routines({ bot, onRan, tz: crewTz, onDirty }) {
     if (err) setErr('');
   };
   const dirty = !!(form.prompt.trim() || form.name.trim());
-  useEffect(() => {
+  // A layout effect, so the drawer knows before the next key press (an Esc right after typing).
+  useLayoutEffect(() => {
     onDirty?.(dirty);
     return () => onDirty?.(false);
   }, [dirty, onDirty]);

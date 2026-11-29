@@ -1668,6 +1668,8 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
   }
   const decide = async (decision) => {
     if (sending) return;
+    // Disabling the button you pressed would drop focus to the page, so hold it on the card first.
+    if (card.current?.contains(document.activeElement)) card.current.focus();
     setSending(true);
     setErr('');
     decided.current = true;
