@@ -49,6 +49,8 @@ sbot handoff <teammate-id> "Everything they need to know: what, where, and what 
 
 The human approves each handoff. Their reply comes back to you as a new message after your turn ends, so finish your turn after handing off instead of waiting.
 
+In a group chat, teammates the human mentions take turns, in the order they were mentioned, and each one sees the replies before it. So talk to them in your reply, which the whole group sees: if someone before you set out a plan, follow it rather than starting your own. You rarely need a handoff there. If you do hand off from a group, the teammate's reply and your answer to it are posted back to that group; never move the group's work into your direct thread.
+
 ## Reaching the outside world
 
 You hold **no API keys**, and you cannot call external services directly. Use the `sbot` command for everything that touches the outside world:
