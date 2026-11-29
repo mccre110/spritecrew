@@ -21,6 +21,17 @@ const AUTH_FAIL = /not logged in|please run \/login|invalid api key|authenticati
 
 const MEMORY_MAX = 32_000;
 
+const cleanPicks = (list) => [...new Set((Array.isArray(list) ? list : []).map(String).filter((p) => /^[a-z][a-z0-9_]{0,31}$/.test(p) && p !== 'crew'))].slice(0, 20);
+function providerLine(all, picked) {
+  const pre = all.filter((p) => picked.includes(p));
+  const ask = all.filter((p) => !picked.includes(p));
+  if (!all.length) return 'none yet (plus `crew`, for teammates)';
+  return [
+    pre.length && `${pre.join(', ')} (pre-approved for you: these run without asking)`,
+    ask.length && `${ask.join(', ')} (writes wait for the human's approval)`,
+  ].filter(Boolean).join('; ') + '. Plus `crew`, for teammates';
+}
+
 // @octo, @Patch, @all. Matches a bot's id or its name without spaces, case-insensitively.
 export function mentioned(text, bots) {
   const tags = [...String(text).matchAll(/(^|[^\w@])@([\w-]{1,64})/g)].map((m) => m[2].toLowerCase());
@@ -50,7 +61,7 @@ export class Crew extends EventEmitter {
   }
   setStatus(id, status) { this.emitBot(store.updateBot(id, { status })); }
 
-  async createBot({ name, role = '', agent = 'claude', setup, template, starters }) {
+  async createBot({ name, role = '', agent = 'claude', setup, template, starters, connectors }) {
     name = String(name || '').trim().slice(0, 40);
     if (!name) throw new Error('Give your teammate a name.');
     if (!AGENTS[agent]) throw new Error(`Unknown agent "${agent}"`);
@@ -59,7 +70,7 @@ export class Crew extends EventEmitter {
     starters = Array.isArray(starters) ? starters.slice(0, 6).map((x) => String(x).slice(0, 200)) : undefined;
     let id = slug(name);
     while (store.bot(id)) id = `${slug(name)}-${Math.random().toString(36).slice(2, 5)}`;
-    const bot = store.addBot({ id, name, role, agent, setup, template, starters, status: 'provisioning', turns: 0, created: now() });
+    const bot = store.addBot({ id, name, role, agent, setup, template, starters, connectors: cleanPicks(connectors), status: 'provisioning', turns: 0, created: now() });
     this.emitBot(bot);
     this.provision(bot).catch((e) => {
       this.say(id, { role: 'system', text: `Could not set up this bot's Sprite: ${e.message}` });
@@ -76,7 +87,7 @@ export class Crew extends EventEmitter {
     const roleDoc = asset('ROLE_TEMPLATE.md')
       .replaceAll('{{name}}', bot.name)
       .replaceAll('{{role}}', bot.role || 'A helpful generalist teammate.')
-      .replaceAll('{{providers}}', [...new Set(providers)].join(', ') || 'none yet');
+      .replaceAll('{{providers}}', providerLine([...new Set(providers)], bot.connectors || []));
     for (const f of ['AGENTS.md', 'GEMINI.md']) await this.backend.writeFile(bot, `work/${f}`, roleDoc);
     // Claude Code imports @files from CLAUDE.md, so memory lands in its context without a tool call.
     await this.backend.writeFile(bot, 'work/CLAUDE.md', `${roleDoc}\n@MEMORY.md\n`);
@@ -104,6 +115,16 @@ export class Crew extends EventEmitter {
     text = String(text ?? '');
     if (text.length > MEMORY_MAX) throw new Error(`Memory is limited to ${MEMORY_MAX / 1000}k characters.`);
     await this.backend.writeFile(bot, 'work/MEMORY.md', text);
+  }
+
+  // Connectors this bot may use without asking. Everything else still goes through an approval card.
+  setConnectors(id, list) {
+    const bot = store.bot(id);
+    if (!bot) throw new Error('No such bot');
+    const connectors = cleanPicks(list);
+    this.emitBot(store.updateBot(id, { connectors }));
+    this.say(id, { role: 'system', text: connectors.length ? `Pre-approved for ${bot.name}: ${connectors.join(', ')}. Other connectors still ask you first.` : `${bot.name} now asks before every write.` });
+    return connectors;
   }
 
   async addRule(id, input) {
@@ -349,8 +370,13 @@ export class Crew extends EventEmitter {
           continue;
         }
         const rule = !isSafeRead(req) && (store.bot(bot.id).rules || []).find((r) => ruleMatches(r, req));
+        const picked = !isSafeRead(req) && !rule && (store.bot(bot.id).connectors || []).includes(req.provider);
         if (isSafeRead(req)) {
           const msg = this.say(bot.id, { role: 'approval', request: req, state: 'auto', text: `Read ${req.provider} ${req.path}` });
+          await this.execute(bot, req, msg.id);
+        } else if (picked) {
+          // You pre-approved this connector for this bot when you hired it.
+          const msg = this.say(bot.id, { role: 'approval', request: req, state: 'approved', preapproved: true, text: req.why, decidedAt: now() });
           await this.execute(bot, req, msg.id);
         } else if (rule) {
           // You said yes to this kind of request ahead of time.

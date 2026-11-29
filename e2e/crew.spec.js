@@ -395,3 +395,27 @@ test('activity: turns, cost and calls show up per teammate', async ({ page }) =>
   await row.getByRole('button', { name }).click();
   await expect(page.getByRole('heading', { name })).toBeVisible();
 });
+
+test('pre-approved connectors: ticked at hire run without asking, untick to ask again', async ({ page }) => {
+  const name = uniq('Pia');
+  await page.getByRole('button', { name: '+ New teammate' }).click();
+  await page.getByLabel('Name').fill(name);
+  await page.getByLabel('Role').fill('Posts updates');
+  const picks = page.getByRole('group', { name: 'Pre-approved connectors' });
+  await picks.getByRole('checkbox', { name: 'slack_bot' }).check();
+  await page.getByRole('button', { name: 'Create Sprite' }).click();
+  await expect(page.getByText(`${name} is ready`)).toBeVisible();
+  await send(page, 'post to slack');
+  await expect(page.locator('.bubble.bot').last()).toContainText('Posted to #general');
+  await expect(page.locator('.rule-note').last()).toContainText('Pre-approved');
+  await expect(page.getByRole('alert').filter({ hasText: 'Needs your approval' })).toHaveCount(0);
+
+  await page.getByRole('tab', { name: /^Rules/ }).click();
+  const box = page.getByRole('group', { name: 'Pre-approved connectors' }).getByRole('checkbox', { name: 'slack_bot' });
+  await expect(box).toBeChecked();
+  await box.uncheck();
+  await page.getByRole('tab', { name: 'Chat' }).click();
+  await expect(page.locator('.system').last()).toContainText('asks before every write');
+  await send(page, 'post to slack again');
+  await expect(page.getByRole('alert').filter({ hasText: 'Needs your approval' })).toBeVisible();
+});

@@ -337,3 +337,28 @@ test('activity: turns, tokens, cost and connector calls are counted per bot and 
   assert.equal(row.daily.at(-1).turns, 2);
   assert.ok(s.totals.turns >= 2);
 });
+
+test('pre-approved connectors run without a card; others still ask; picks can change', async () => {
+  const crew = new Crew(localBackend());
+  const bot = await crew.createBot({ name: 'Picky', role: 'r', agent: 'mock', connectors: ['slack_bot', 'Bad!', 'crew', 'slack_bot'] });
+  assert.deepEqual(store.bot(bot.id).connectors, ['slack_bot']); // junk, duplicates and the built-in crew provider dropped
+  await until(() => store.bot(bot.id).status === 'idle');
+  const role = await localBackend().readFile(store.bot(bot.id), 'work/CLAUDE.md');
+  assert.match(role, /slack_bot \(pre-approved for you/);
+  assert.match(role, /github, kagi \(writes wait/);
+  crew.send(bot.id, 'post to slack');
+  await until(() => store.bot(bot.id).status === 'idle' && msgs(bot.id).some((m) => m.role === 'approval'));
+  const a = msgs(bot.id).find((m) => m.role === 'approval');
+  assert.equal(a.state, 'approved');
+  assert.equal(a.preapproved, true);
+  // A connector that isn't picked still works, through the approval card.
+  crew.send(bot.id, 'file an issue on acme/web');
+  await until(() => pending(bot.id));
+  assert.equal(pending(bot.id).request.provider, 'github');
+  await crew.decide(bot.id, pending(bot.id).id, 'approve');
+  await until(() => store.bot(bot.id).status === 'idle');
+  assert.deepEqual(crew.setConnectors(bot.id, []), []);
+  crew.send(bot.id, 'post to slack');
+  await until(() => pending(bot.id));
+  await crew.decide(bot.id, pending(bot.id).id, 'deny');
+});

@@ -266,3 +266,10 @@ table.activity thead th { color: var(--muted); font-weight: 500; font-size: 12px
 table.activity tbody tr:last-child > * { border-bottom: none; }
 table.activity .linkish { color: var(--text); text-decoration: none; font-weight: 600; }
 .tabs button { white-space: nowrap; }
+
+/* Pre-approved connector picks */
+.picks { border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.picks legend { font-size: 13px; color: var(--muted); margin-bottom: 4px; padding: 0; }
+.pick-row { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.routines-pane.picks-pane { flex: 0 0 auto; padding-bottom: 0; }
+.newbot .picks label, .picks label.toggle { flex-direction: row; align-items: center; gap: 6px; color: var(--text); }
