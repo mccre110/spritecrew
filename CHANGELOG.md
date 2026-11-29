@@ -4,6 +4,8 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 
 ## Unreleased
 
+- Settings › Marketplace keeps focus on the address after adding or removing a registry and checks the address before sending. Unsaved settings tabs show a dot, and "Keep editing" goes back to the edit. The highlighted @mention and the "Go to" list read in high-contrast mode, and "Go to" says how many match. Marketplace cards from other registries say where they came from.
+- Clearer errors for Always-allow paths and registry addresses (a login-only or missing registry says so). The first sidebar item's focus ring is no longer cut off, and "Can't reach Spritecrew" toasts clear when the connection is back.
 - Desktop view: an "in control" band and frame you can't miss, a screen-reader name for the screen, and F6 hands control back. The shortcut list says F6 leaves the desktop too.
 - Fixed: after visiting a second section of a teammate's settings, the earlier section stayed on screen.
 - Toasts sit at the bottom centre, clear of headers and close buttons. Approving or denying says so.

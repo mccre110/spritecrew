@@ -31,6 +31,8 @@ export function SettingsDialog({ section, onSection, onClose, config, bots, pref
     nav.current?.querySelector('[aria-current]')?.focus();
   }, []);
   const label = SECTIONS.find(([k]) => k === section)?.[1] || 'General';
+  const seenKeys = useRef(false);
+  if (section === 'keys') seenKeys.current = true;
   return (
     <dialog ref={dlg} className="modal settings-modal" onClose={onClose} aria-labelledby="settings-title">
       <Announcer />
@@ -55,7 +57,12 @@ export function SettingsDialog({ section, onSection, onClose, config, bots, pref
           </form>
         </div>
         {section === 'general' && <General prefs={prefs} onPrefs={onPrefs} />}
-        {section === 'keys' && <AgentKeys allMock={bots.length > 0 && bots.every((b) => b.agent === 'mock')} />}
+        {/* Kept mounted once opened, so a key you typed survives a look at another section. */}
+        {(section === 'keys' || seenKeys.current) && (
+          <div hidden={section !== 'keys'}>
+            <AgentKeys allMock={bots.length > 0 && bots.every((b) => b.agent === 'mock')} />
+          </div>
+        )}
         {section === 'marketplace' && <Registries />}
         {section === 'usage' && (
           <Activity
@@ -145,7 +152,7 @@ function General({ prefs, onPrefs }) {
       <div className="setting-row">
         <div>
           <div>Keyboard shortcuts</div>
-          <span className="muted small">Jump between teammates, approvals and settings. Press ? anywhere to see them.</span>
+          <span className="muted small">Jump between teammates, approvals and settings.{singleKeysOn() ? ' Press ? anywhere to see them.' : ''}</span>
         </div>
         <button className="ghost" onClick={() => window.dispatchEvent(new Event('crew:shortcuts'))}>
           Show
@@ -256,6 +263,11 @@ function Registries() {
   const add = async (e) => {
     e.preventDefault();
     if (!url.trim() || busy) return;
+    if (!/^https?:\/\/[^\s/]+\.?[^\s]*$/i.test(url.trim())) {
+      setErr('Enter the full address, starting with https://, e.g. https://example.com/crew.json.');
+      input.current?.focus();
+      return;
+    }
     setBusy(true);
     setErr('');
     try {
@@ -263,6 +275,8 @@ function Registries() {
       window.dispatchEvent(new Event('crew:registries'));
       setUrl('');
       toast('Registry added. Its teammates are in the Marketplace.');
+      // Add disables itself once the field is empty, so keep focus on the field.
+      setTimeout(() => input.current?.focus(), 0);
     } catch (x) {
       // A network error isn't the URL's fault, so it doesn't go under the field.
       if (x.status === 0) return toast(x.message);
@@ -277,6 +291,8 @@ function Registries() {
       setList(await api.removeRegistry(u));
       window.dispatchEvent(new Event('crew:registries'));
       toast('Registry removed.');
+      // Its row is gone; land on the field below.
+      setTimeout(() => input.current?.focus(), 0);
     } catch (x) {
       setLoadErr(x.message);
     }
@@ -311,13 +327,20 @@ function Registries() {
                   Set on server
                 </span>
               ) : (
-                <ConfirmButton small label="Remove" question="Remove this registry?" yes="Yes, remove" onConfirm={() => remove(r.url)} />
+                <ConfirmButton
+                  small
+                  label="Remove"
+                  name={`Remove registry ${r.url}`}
+                  question="Remove this registry?"
+                  yes="Yes, remove"
+                  onConfirm={() => remove(r.url)}
+                />
               )}
             </li>
           ))}
         </ul>
       )}
-      <form className="stack" onSubmit={add}>
+      <form className="stack" onSubmit={add} noValidate>
         <label>
           Add a registry
           <input
@@ -332,7 +355,7 @@ function Registries() {
               setUrl(e.target.value);
               setErr('');
             }}
-            aria-invalid={!!err}
+            aria-invalid={!!err || undefined}
             aria-describedby="registry-hint"
           />
           <span id="registry-hint" className={err ? 'err small' : 'muted small'} role={err ? 'alert' : undefined}>
@@ -417,7 +440,7 @@ export const singleKeysOn = () => {
 function SingleKeys() {
   const [on, setOn] = useState(singleKeysOn);
   return (
-    <label className="toggle setting-row">
+    <label className="setting-row single-keys">
       <input
         type="checkbox"
         checked={on}

@@ -41,7 +41,7 @@ export function parseRegistryUrl(s) {
   } catch {
     throw new Error("That isn't a URL. It should start with https://");
   }
-  if (!['https:', 'http:'].includes(u.protocol)) throw new Error('Use an https:// URL');
+  if (!['https:', 'http:'].includes(u.protocol)) throw new Error('Use an address starting with https:// (or http://).');
   if (u.username || u.password) throw new Error("Don't put a password in the URL");
   return u.href;
 }
@@ -52,9 +52,11 @@ export async function fetchRegistry(url) {
   try {
     r = await fetch(url, { signal: AbortSignal.timeout(5000) });
   } catch (e) {
-    throw new Error(e.name === 'TimeoutError' ? 'timed out' : "couldn't reach it");
+    throw new Error(e.name === 'TimeoutError' ? 'it took too long to answer' : 'nothing answered at that address. Check the URL and that the server is up');
   }
-  if (!r.ok) throw new Error(`got HTTP ${r.status}`);
+  if (r.status === 401 || r.status === 403) throw new Error('that address needs a login. Use a public link to a JSON list of teammates');
+  if (r.status === 404) throw new Error('nothing is at that address. Check the link points to the JSON file itself');
+  if (!r.ok) throw new Error(`the server answered with an error (${r.status}). Try again later or check the link`);
   let list;
   try {
     list = await r.json();

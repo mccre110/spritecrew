@@ -196,7 +196,7 @@ test('registries: add one from Settings, it shows in the marketplace, remove it'
   assert.deepEqual(await (await fetch(base + '/api/registries', { headers: auth })).json(), []);
   assert.match(await error(await send('POST', 'ftp://x.example/a.json')), /https/);
   assert.match(await error(await send('POST', 'not a url')), /isn't a URL/);
-  assert.match(await error(await send('POST', at('/missing.json'))), /Couldn't load it: got HTTP 404/);
+  assert.match(await error(await send('POST', at('/missing.json'))), /Couldn't load it: nothing is at that address/);
   assert.match(await error(await send('POST', at('/empty.json'))), /No teammates found/);
 
   const added = await (await send('POST', at('/crew.json'))).json();
@@ -206,7 +206,7 @@ test('registries: add one from Settings, it shows in the marketplace, remove it'
   assert.equal(market.find((m) => m.id === 'reg-mate')?.source, `127.0.0.1:${srv.address().port}`);
 
   delete routes['/crew.json'];
-  assert.match((await (await fetch(base + '/api/registries', { headers: auth })).json())[0].error, /HTTP 404/);
+  assert.match((await (await fetch(base + '/api/registries', { headers: auth })).json())[0].error, /nothing is at that address/);
 
   assert.deepEqual(await (await send('DELETE', at('/crew.json'))).json(), []);
   assert.match(await error(await send('DELETE', at('/crew.json'))), /No such registry/);

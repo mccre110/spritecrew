@@ -329,7 +329,7 @@ test('routines: schedule one, see when it runs next, run it now', async ({ page 
   await form.getByLabel(/^Name/).fill('Morning hello');
   await form.getByLabel('How often').selectOption('weekly');
   await form.getByLabel('Day', { exact: true }).selectOption('fri');
-  await form.getByLabel('Time', { exact: true }).fill('08:30');
+  await form.getByLabel(/^Time \(/).fill('08:30');
   await form.getByRole('button', { name: 'Add routine' }).click();
   const item = page.locator('.routine', { hasText: 'Morning hello' });
   await expect(item).toContainText('Every Friday at 8:30 AM');

@@ -67,8 +67,14 @@ export function Toasts() {
       setList((l) => [...l.slice(-2), { id, text: e.detail }]);
       setTimeout(() => setList((l) => l.filter((t) => t.id !== id)), 4000);
     };
+    // Once the server answers again, drop the "can't reach" toasts; they no longer apply.
+    const back = () => setList((l) => l.filter((t) => !/^Can't reach Spritecrew/.test(t.text)));
     window.addEventListener('crew:toast', on);
-    return () => window.removeEventListener('crew:toast', on);
+    window.addEventListener('crew:online', back);
+    return () => {
+      window.removeEventListener('crew:toast', on);
+      window.removeEventListener('crew:online', back);
+    };
   }, []);
   useEffect(() => {
     if (!host) return;
@@ -99,10 +105,20 @@ export function Announcer() {
     const on = (e) => {
       const mine = ref.current?.closest('dialog');
       const top = [...document.querySelectorAll('dialog[open]')].filter((d) => d.matches(':modal')).at(-1);
-      if (mine && mine === top) setText(e.detail);
+      if (mine && mine === top) {
+        // Clear first, so the same words twice in a row are still a change and get read out.
+        setText('');
+        setTimeout(() => setText(e.detail), 50);
+      }
     };
+    // Once the server answers again, drop the "can't reach" toasts; they no longer apply.
+    const back = () => setList((l) => l.filter((t) => !/^Can't reach Spritecrew/.test(t.text)));
     window.addEventListener('crew:toast', on);
-    return () => window.removeEventListener('crew:toast', on);
+    window.addEventListener('crew:online', back);
+    return () => {
+      window.removeEventListener('crew:toast', on);
+      window.removeEventListener('crew:online', back);
+    };
   }, []);
   return (
     <div ref={ref} className="sr-only" role="status" aria-live="polite">
