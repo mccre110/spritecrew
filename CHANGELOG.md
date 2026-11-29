@@ -4,6 +4,7 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 
 ## Unreleased
 
+- A landing page in `docs/`, published to GitHub Pages by a new `Pages` workflow on every push to `main` that touches it.
 - The README shows screenshots of the approval card, the phone view and the first-run screen.
 
 ## 0.4.1 - 2026-11-29
