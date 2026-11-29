@@ -395,3 +395,30 @@ test('activity: turns, cost and calls show up per teammate', async ({ page }) =>
   await row.getByRole('button', { name }).click();
   await expect(page.getByRole('heading', { name })).toBeVisible();
 });
+
+test('picked connectors: writes still ask, Always allow pre-approves one kind of write', async ({ page }) => {
+  const name = uniq('Pia');
+  await page.getByRole('button', { name: '+ New teammate' }).click();
+  await page.getByLabel('Name').fill(name);
+  await page.getByLabel('Role').fill('Posts updates');
+  const picks = page.getByRole('group', { name: 'Connectors' });
+  await picks.getByRole('checkbox', { name: 'slack_bot' }).check();
+  await page.getByRole('button', { name: 'Create Sprite' }).click();
+  await expect(page.getByText(`${name} is ready`)).toBeVisible();
+  await send(page, 'post to slack');
+  const card = page.getByRole('alert').filter({ hasText: 'Needs your approval' });
+  await expect(card).toBeVisible(); // picking Slack doesn't pre-approve writes
+  await card.getByRole('button', { name: 'Always allow…' }).click();
+  await card.getByRole('button', { name: 'Approve and always allow' }).click();
+  await expect(page.locator('.bubble.bot').last()).toContainText('Posted to #general');
+  await send(page, 'post to slack again');
+  await expect(page.locator('.rule-note').last()).toContainText('Allowed by your rule');
+  await expect(page.getByRole('alert').filter({ hasText: 'Needs your approval' })).toHaveCount(0);
+
+  await page.getByRole('tab', { name: /^Rules/ }).click();
+  const box = page.getByRole('group', { name: 'Connectors' }).getByRole('checkbox', { name: 'slack_bot' });
+  await expect(box).toBeChecked();
+  await box.uncheck();
+  await page.getByRole('tab', { name: 'Chat' }).click();
+  await expect(page.locator('.system').last()).toContainText('no picked connectors');
+});

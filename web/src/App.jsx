@@ -7,6 +7,7 @@ import { Room } from './Room.jsx';
 import { Preview } from './Preview.jsx';
 import { Rules, AllowForm } from './Rules.jsx';
 import { Activity } from './Activity.jsx';
+import { PickList, BotPicks } from './ConnectorPicks.jsx';
 
 const Terminal = lazy(() => import('./Terminal.jsx'));
 
@@ -338,7 +339,7 @@ function Welcome({ config, bots, onAdded, onBuild }) {
 
 function NewBot({ config, onCreated, onCancel }) {
   const agents = config?.agents || [];
-  const [form, setForm] = useState({ name: '', role: '', agent: '' });
+  const [form, setForm] = useState({ name: '', role: '', agent: '', connectors: [] });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const agent = form.agent || (config?.mode === 'sprites' ? 'claude' : 'mock');
@@ -361,6 +362,7 @@ function NewBot({ config, onCreated, onCancel }) {
           {agents.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
         </select>
       </label>
+      <PickList config={config} value={form.connectors} onChange={(connectors) => setForm({ ...form, connectors })} name={form.name.trim() || 'This teammate'} />
       {err && <div className="err" role="alert">{err}</div>}
       <div className="row">
         <button className="primary" type="submit" disabled={busy}>{busy ? 'Creating Sprite…' : 'Create Sprite'}</button>
@@ -487,7 +489,7 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onDeleted, onSett
       {tab === 'routines' && <Routines bot={bot} onRan={() => setTab('chat')} />}
       {tab === 'memory' && <Memory bot={bot} />}
       {tab === 'preview' && <Preview bot={bot} active />}
-      {tab === 'rules' && <Rules bot={bot} />}
+      {tab === 'rules' && <><div className="routines-pane picks-pane"><div className="column"><BotPicks key={bot.id} bot={bot} config={config} /></div></div><Rules bot={bot} /></>}
       <div className="chat-pane" hidden={tab !== 'chat'}>
       <div className="messages" role="log" aria-live="polite" aria-label={`Conversation with ${bot.name}`}>
         <div className="column">
@@ -609,6 +611,7 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
         ? <div className="lock small">{target?.name || handoffTo} gets this as a message and works on it in its own thread. Its reply comes back to {bot.name}.</div>
         : <div className="lock small">🔒 Runs through your {providerName(r.provider)} Connector. {bot.name} never sees the token.</div>)}
       {m.rule && m.state === 'approved' && <div className="rule-note small">⚡ Allowed by your rule: {m.rule.label}</div>}
+      {m.preapproved && m.state === 'approved' && <div className="rule-note small">⚡ Read from one of {bot.name}'s connectors ({providerName(r.provider)}), no approval needed</div>}
       {pending && allowing && <AllowForm bot={bot} m={m} onCancel={() => setAllowing(false)} />}
       {pending && !allowing && (
         <div className="buttons">
@@ -665,7 +668,8 @@ function Marketplace({ config, bots, onAdded, embedded }) {
     if (busy) return;
     setBusy(t.id); setErr('');
     try {
-      onAdded(await api.createBot({ name: t.name, role: t.role, setup: t.setup, starters: t.starters, template: t.id, agent: config?.mode === 'sprites' ? t.agent : 'mock' }));
+      const have = new Set((Array.isArray(config?.connectors) ? config.connectors : []).map((c) => c.provider));
+      onAdded(await api.createBot({ name: t.name, role: t.role, setup: t.setup, starters: t.starters, template: t.id, agent: config?.mode === 'sprites' ? t.agent : 'mock', connectors: (t.connectors || []).filter((p) => have.has(p)) }));
     } catch (e) { setErr(e.message); setBusy(''); }
   };
   const grid = (

@@ -34,7 +34,7 @@ You hold **no API keys**, and you cannot call external services directly. Use th
 sbot <provider> <METHOD> <path> [json-body] --why "one line the human will read"
 ```
 
-Connected providers on this crew: {{providers}} (plus `crew`, for teammates)
+Connected providers on this crew: {{providers}}.
 
 Examples:
 
@@ -46,7 +46,7 @@ sbot kagi POST /extract '{"pages":[{"url":"https://sprites.dev"}],"format":"json
 ```
 
 - `GET` requests (and Kagi `/search` and `/extract`) run right away.
-- Anything else (creating, posting, editing, deleting) **pauses until the human approves it** in the app. That is expected; just call sbot and wait.
+- Anything else (creating, posting, editing, deleting) **pauses until the human approves it** in the app, unless they've told the app to always allow that kind of request. That is expected; just call sbot and wait.
 - If sbot prints `DENIED`, do not retry. Tell the human what you would do differently.
 - Paths are the provider's normal REST API paths (GitHub REST API, Kagi via the Sprites Connector: `POST /search` and `POST /extract`, Slack Web API).
 - Always pass `--why` on writes, written for the human, in one sentence.

@@ -118,6 +118,7 @@ app.post('/api/bots/:id/stop', wrap(async (req, res) => { crew.stop(req.params.i
 app.get('/api/activity', (req, res) => res.json(summary(Math.min(30, Math.max(1, Number(req.query.days) || 14)))));
 app.get('/api/room/messages', (_req, res) => res.json(store.messages(ROOM)));
 app.post('/api/room/messages', wrap(async (req, res) => res.json({ ok: true, mentioned: crew.postToRoom(req.body.text) })));
+app.put('/api/bots/:id/connectors', wrap(async (req, res) => res.json({ connectors: crew.setConnectors(req.params.id, req.body.connectors) })));
 app.post('/api/bots/:id/rules', wrap(async (req, res) => res.json(await crew.addRule(req.params.id, req.body))));
 app.delete('/api/bots/:id/rules/:rid', wrap(async (req, res) => { crew.removeRule(req.params.id, req.params.rid); res.json({ ok: true }); }));
 app.get('/api/bots/:id/preview', wrap(async (req, res) => res.json(await crew.preview(req.params.id))));
