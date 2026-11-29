@@ -4,6 +4,11 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 
 ## Unreleased
 
+- Desktop view: an "in control" band and frame you can't miss, a screen-reader name for the screen, and F6 hands control back. The shortcut list says F6 leaves the desktop too.
+- Fixed: after visiting a second section of a teammate's settings, the earlier section stayed on screen.
+- Toasts sit at the bottom centre, clear of headers and close buttons. Approving or denying says so.
+- Single-key shortcuts (/ and ?) can be turned off in Settings › General. "Desktop notifications" is now "Browser alerts".
+- The Always-allow path explains spaces, empty parts and a trailing / before sending. Opening a teammate's desktop or terminal notes it in the chat once, not on every visit.
 - Add marketplace registries under **Settings › Marketplace**: paste a link to a JSON list of teammates and they show up in the Marketplace. `CREW_REGISTRY_URLS` still works and shows as set on the server.
 - Eight more marketplace teammates: Pixel (QA on its own desktop), Quill (docs), Juno (Linear project manager), Warden (security review), Tally (data analysis), Echo (copywriting), Sage (code tutor) and Beacon (CI on-call), across Claude Code, Codex and Gemini. Templates can set a profile `color` and turn on `desktop`.
 - Optional desktop per teammate: turn on **Desktop** in its settings, or when you hire it, to give it a screen with Chrome and a **Desktop** tab where you can watch it work or take control. Off by default. The view goes through Spritecrew, never the Sprite's public link.

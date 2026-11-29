@@ -260,7 +260,7 @@ test('terminal tab gives a live shell on the bot, and chat is still there after'
   await page.keyboard.press('Enter');
   await expect(page.locator('.xterm-rows')).toContainText('e2e-42');
   await page.getByRole('tab', { name: 'Chat' }).click();
-  await expect(page.getByText('You opened a terminal on this machine.')).toBeVisible();
+  await expect(page.getByText(/^You opened a terminal on .*'s computer\.$/)).toBeVisible();
   // Flipping back keeps the same session (scrollback still there).
   await page.getByRole('tab', { name: 'Terminal' }).click();
   await expect(page.locator('.xterm-rows')).toContainText('e2e-42');
@@ -815,7 +815,8 @@ test('desktop: off by default, turn it on in settings, watch, take control, F6 o
   const d = await mate(page, name, 'Profile');
   await expect(d.getByText('Off.', { exact: true })).toBeVisible();
   await d.getByRole('button', { name: 'Turn on desktop' }).click();
-  await expect(page.getByRole('status').filter({ hasText: `Setting up ${name}'s desktop.` })).toBeVisible();
+  // The button you pressed changes, so focus waits on the status line that reports progress.
+  await expect(d.locator('#desktop-state')).toBeFocused();
   await expect(d.getByText('On. Open the Desktop tab to watch or take control.')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByText(`${name}'s desktop is ready`)).toBeVisible();
@@ -838,12 +839,14 @@ test('desktop: off by default, turn it on in settings, watch, take control, F6 o
   // The screen takes the keyboard; F6 gives it back to the tabs.
   await page.keyboard.press('F6');
   await expect(page.getByRole('tab', { name: 'Desktop' })).toBeFocused();
+  // Leaving hands control back.
+  await expect(page.getByRole('button', { name: 'Watch' })).toHaveAttribute('aria-pressed', 'true');
   // The link keeps the tab across a reload.
   await page.reload();
   await expect(page.getByRole('tab', { name: 'Desktop' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.desktop-host canvas')).toBeVisible();
   await page.getByRole('tab', { name: 'Chat' }).click();
-  await expect(page.getByText('You opened the desktop on this computer.').first()).toBeVisible();
+  await expect(page.getByText(/^You opened .*'s desktop\.$/).first()).toBeVisible();
 
   // Turning it off asks first, then the tab goes away.
   const d2 = await mate(page, name, 'Profile');
@@ -881,7 +884,11 @@ test('unsaved edits survive a tab switch, and Back or a shortcut asks first', as
   const d = await mate(page, name, 'Profile');
   await d.getByLabel('Role').fill('Half-written role');
   await d.getByRole('tab', { name: /^Routines/ }).click();
+  // Only the selected section shows; the others are kept but hidden.
+  await expect(d.getByLabel('Role')).toBeHidden();
+  await expect(d.getByRole('form', { name: 'New routine' })).toBeVisible();
   await d.getByRole('tab', { name: /^Profile/ }).click();
+  await expect(d.getByRole('form', { name: 'New routine' })).toBeHidden();
   await expect(d.getByLabel('Role')).toHaveValue('Half-written role');
   // Shortcuts don't jump out from under the drawer.
   await page.keyboard.press('Control+,');
@@ -905,4 +912,21 @@ test('a half-written message waits for you when you come back to a teammate', as
   await expect(page.getByRole('textbox', { name: `Message ${b}` })).toHaveValue('');
   await page.locator('.botrow', { hasText: a }).click();
   await expect(page.getByRole('textbox', { name: `Message ${a}` })).toHaveValue('draft for later');
+});
+
+test('single-key shortcuts can be turned off in Settings', async ({ page }) => {
+  // Out of the composer (it may have focus), where ? is just a character.
+  const away = () => page.evaluate(() => document.activeElement?.blur());
+  await away();
+  await page.keyboard.press('?');
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+,');
+  const dlg = page.getByRole('dialog', { name: 'Settings', exact: true });
+  await dlg.getByLabel(/Single-key shortcuts/).uncheck();
+  await page.keyboard.press('Escape');
+  await away();
+  await page.keyboard.press('?');
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toHaveCount(0);
+  await page.evaluate(() => localStorage.removeItem('crewSingleKeys'));
 });

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from './Icon.jsx';
+import { singleKeysOn } from './SettingsDialog.jsx';
 import { api } from './api.js';
 import { Markdown, Inline } from './Markdown.jsx';
 import { avatarStyle } from './colors.js';
@@ -30,7 +31,7 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
   // "/" puts you in the composer, as in a one-to-one chat.
   useEffect(() => {
     const k = (e) => {
-      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || !singleKeysOn()) return;
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.closest?.('dialog')) return;
       e.preventDefault();
       input.current?.focus();

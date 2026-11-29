@@ -2239,7 +2239,8 @@ kbd {
 .toasts {
   position: fixed;
   left: 50%;
-  top: 16px;
+  /* Bottom centre, above the composer, so it never covers a header or close button. */
+  bottom: 112px;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
@@ -2602,14 +2603,18 @@ label.desktop-toggle .block {
 
 /* Over a dialog, toasts sit at its bottom edge, clear of its title and close button. */
 dialog .toasts {
+  position: absolute;
   top: auto;
   bottom: 16px;
+  max-width: calc(100% - 32px);
 }
-.drawer .toasts {
-  left: auto;
-  right: 16px;
-  transform: none;
-  max-width: calc(min(560px, 100vw) - 32px);
+.fine-only {
+  display: inline;
+}
+@media (pointer: coarse) {
+  .fine-only {
+    display: none;
+  }
 }
 
 /* Touch: bigger targets for the buttons you press most, and 16px fields so phones don't zoom on focus. */
@@ -2647,4 +2652,39 @@ dialog .toasts {
 .registry-url {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* Hidden drawer sections stay mounted but must not show (display:flex above would override [hidden]). */
+.drawer-body[hidden] {
+  display: none;
+}
+/* In control of a teammate's desktop: an unmissable band and frame above the canvas. */
+.control-banner {
+  background: var(--accent);
+  color: #fff;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  padding: 4px 12px;
+  text-align: center;
+}
+.control-banner kbd {
+  color: var(--text);
+}
+.desktop-host.in-control {
+  outline: 2px solid var(--accent2);
+  outline-offset: -2px;
+  position: relative;
+  z-index: 1;
+}
+/* Narrow phones: four view tabs fit on one row. */
+@media (max-width: 400px) {
+  .thread header .tabs button {
+    padding: 4px 6px;
+    font-size: var(--fs-xs);
+    min-width: 0;
+  }
+  .thread header .tabs {
+    min-width: 0;
+    max-width: 100%;
+  }
 }

@@ -123,7 +123,7 @@ function General({ prefs, onPrefs }) {
       )}
       <div className="setting-row">
         <div>
-          <div>Desktop notifications</div>
+          <div>Browser alerts</div>
           <span className="muted small">When a teammate needs your OK and this tab isn't in front.</span>
         </div>
         {notif === 'granted' && <span className="ok-chip">On</span>}
@@ -151,6 +151,7 @@ function General({ prefs, onPrefs }) {
           Show
         </button>
       </div>
+      <SingleKeys />
       {err && (
         <div className="err" role="alert">
           {err}
@@ -402,5 +403,37 @@ function About({ config }) {
           </section>
         ))}
     </div>
+  );
+}
+
+// / and ? work without a modifier; people using speech input or a switch can turn that off.
+export const singleKeysOn = () => {
+  try {
+    return localStorage.getItem('crewSingleKeys') !== 'off';
+  } catch {
+    return true;
+  }
+};
+function SingleKeys() {
+  const [on, setOn] = useState(singleKeysOn);
+  return (
+    <label className="toggle setting-row">
+      <input
+        type="checkbox"
+        checked={on}
+        onChange={(e) => {
+          setOn(e.target.checked);
+          try {
+            localStorage.setItem('crewSingleKeys', e.target.checked ? 'on' : 'off');
+          } catch {
+            /* private window: on for this visit only */
+          }
+        }}
+      />
+      <span>
+        Single-key shortcuts
+        <span className="muted small block"> / to write and ? for the list. Turn off if they get in the way of speech input.</span>
+      </span>
+    </label>
   );
 }

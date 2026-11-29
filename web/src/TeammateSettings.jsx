@@ -80,7 +80,8 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
   useEffect(() => {
     if (leaving && !unsaved.length) setLeaving(false);
   }, [leaving, unsaved.length]);
-  const what = unsaved.map((k) => ({ profile: 'profile', memory: 'memory', routines: 'new routine' })[k]).join(' and ');
+  const what = unsaved.map((k) => ({ profile: 'profile', memory: 'memory', routines: 'new routine' })[k]);
+  const whatText = new Intl.ListFormat(undefined, { style: 'long', type: 'conjunction' }).format(what);
   const ready = bot.status !== 'provisioning';
   const count = { routines: (bot.routines || []).length, access: (bot.rules || []).length };
   const base = 'mate';
@@ -121,9 +122,9 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
         </button>
       </div>
       {leaving && (
-        <div className="leave-bar" role="alertdialog" aria-label="Unsaved changes">
-          <span>
-            You have unsaved changes to {bot.name}'s {what}.
+        <div className="leave-bar" role="alertdialog" aria-label="Unsaved changes" aria-describedby="leave-msg">
+          <span id="leave-msg">
+            You have unsaved changes to {bot.name}'s {whatText}.
           </span>
           <button
             className="ghost danger small"
@@ -195,6 +196,8 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
                 tz={tz}
                 onDirty={onDirty.routines}
                 onRan={() => {
+                  // With edits still unsaved elsewhere in the drawer, stay here and just say it started.
+                  if (anyUnsaved()) return toast('Started. Its reply shows up in the chat.');
                   dlg.current?.close();
                   onRan?.();
                 }}
@@ -262,8 +265,9 @@ function Profile({ bot, onDeleted, onDirty }) {
   const del = async () => {
     try {
       await api.deleteBot(bot.id);
-      toast(`Deleted ${bot.name}.`);
       onDeleted(bot.id);
+      // After the drawer is gone, so the page's own live region reads it out.
+      setTimeout(() => toast(`Deleted ${bot.name}.`), 150);
     } catch (x) {
       setErr(x.message);
     }
@@ -380,7 +384,8 @@ function DesktopSetting({ bot }) {
     setErr('');
     try {
       await api.setDesktop(bot.id, on);
-      toast(on ? `Setting up ${bot.name}'s desktop.` : `Turning off ${bot.name}'s desktop.`);
+      // The button you pressed changes, so keep your place on the status line (it reports progress).
+      setTimeout(() => document.getElementById('desktop-state')?.focus(), 0);
     } catch (x) {
       setErr(x.message);
     } finally {
@@ -404,7 +409,7 @@ function DesktopSetting({ bot }) {
         A screen with a browser on {bot.name}'s computer, in a <strong>Desktop</strong> tab where you can watch it work or take control. It uses a bit more
         memory.
       </p>
-      <div id="desktop-state" className={`small desktop-state${d?.state === 'error' ? ' err' : ''}`} aria-live="polite">
+      <div id="desktop-state" tabIndex={-1} className={`small desktop-state${d?.state === 'error' ? ' err' : ''}`} aria-live="polite">
         {status}
       </div>
       <div className="row">
