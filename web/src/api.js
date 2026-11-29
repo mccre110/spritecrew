@@ -5,11 +5,20 @@ if (params.get('token')) {
   params.delete('token');
   history.replaceState(null, '', location.pathname + (params.size ? `?${params}` : '') + location.hash);
 }
-const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } };
+const tz = () => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    return undefined;
+  }
+};
 const token = () => localStorage.getItem('crewToken') || '';
 
 export class ApiError extends Error {
-  constructor(message, status) { super(message); this.status = status; }
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
 }
 
 async function call(url, init = {}) {

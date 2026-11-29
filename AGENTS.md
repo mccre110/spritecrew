@@ -1,0 +1,33 @@
+# AGENTS.md
+
+Notes for coding agents working on this repo. See `README.md` for what Spritecrew does.
+
+## Layout
+
+- `server/` Node 24 Express + WebSocket server (ES modules, no build step). `src/crew.js` runs bots and the approval queue; `src/backends/` has the `sprites`, `docker` and `local` backends.
+- `web/` React 19 + Vite chat UI. `npm run build` writes `web/dist`, which the server serves.
+- `bot/` files copied onto each bot: `sbot` (the only way out), `ROLE_TEMPLATE.md`, and `mock-agent.mjs` for local mode.
+- `e2e/` Playwright tests, `server/test/` `node:test` tests, `marketplace/` teammate templates, `desktop/` Electron wrapper, `docker/` the Sprite stand-in image.
+
+## Run
+
+Needs Node 24+. `npm install`, then `npm run dev:mock` (no accounts needed). `npm run dev:docker` and `npm run dev` use Docker and real Sprites.
+
+## Check your work
+
+Run all three before you open a PR. CI runs the same on every PR and on `main`.
+
+```bash
+npm run format        # Prettier; CI runs npm run format:check
+npm test              # server tests; the Docker one skips without a daemon, but runs in CI
+npx playwright install chromium && npm run test:e2e   # browser tests against a local-mode server on :8790
+```
+
+There is no linter or typechecker. Plain JavaScript, single quotes, 160-column lines (`.prettierrc.json`).
+
+## Conventions
+
+- Add a server test for server behaviour and a Playwright test for anything you can click. Tests use temp `CREW_DATA` dirs (`server/test/helpers.js`); never write to `data/`.
+- Every outside-world call from a bot must go through `sbot` and the approval queue. Don't add a path that skips it, and keep server-side validation in `src/requests.js` strict.
+- Update `README.md` when you add or change a user-facing feature.
+- Never commit `.env` or anything under `data/`.

@@ -1,44 +1,108 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
-<title>Spritecrew</title>
-<style>
-  :root { color-scheme: dark; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; background: #14110f; color: #f1e9e1; }
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; -webkit-app-region: drag; }
-  main { width: min(520px, 90vw); display: flex; flex-direction: column; gap: 14px; -webkit-app-region: no-drag; }
-  h1 { margin: 0; font-size: 28px; } h1 span { color: #c4b5fd; }
-  p { color: #a39789; margin: 0; line-height: 1.5; }
-  input { font: inherit; color: inherit; background: #100d0b; border: 1px solid #4a4038; border-radius: 8px; padding: 10px 12px; }
-  button { font: inherit; border-radius: 8px; padding: 10px 14px; cursor: pointer; border: 1px solid #4a4038; background: #231e1a; color: inherit; }
-  button.primary { background: #7c3aed; border-color: #7c3aed; color: white; font-weight: 600; }
-  :focus-visible { outline: 2px solid #c4b5fd; outline-offset: 2px; }
-  .err { color: #f87171; font-size: 13px; min-height: 1em; }
-  .or { text-align: center; color: #a39789; font-size: 13px; }
-</style>
-</head>
-<body>
-<main>
-  <h1><span>✦</span> Spritecrew</h1>
-  <p>Your teammates live on Fly Sprites. This app is just how you talk to them.</p>
-  <label for="url">Paste the link <code>npm run deploy</code> printed for your home Sprite</label>
-  <input id="url" placeholder="https://crew-home-….sprites.app/?token=…" autofocus />
-  <button class="primary" id="connect">Connect to my crew</button>
-  <div class="err" id="err" role="alert"></div>
-  <div class="or">or</div>
-  <button id="local">Run a crew on this Mac (uses the checkout this app lives in)</button>
-</main>
-<script>
-  const err = document.getElementById('err');
-  const go = async () => {
-    err.textContent = '';
-    const r = await window.spritecrew.connect(document.getElementById('url').value.trim());
-    if (r?.error) err.textContent = r.error;
-  };
-  document.getElementById('connect').onclick = go;
-  document.getElementById('url').onkeydown = (e) => { if (e.key === 'Enter') go(); };
-  document.getElementById('local').onclick = () => window.spritecrew.runLocal();
-</script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+    <title>Spritecrew</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family:
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          sans-serif;
+        background: #14110f;
+        color: #f1e9e1;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        -webkit-app-region: drag;
+      }
+      main {
+        width: min(520px, 90vw);
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        -webkit-app-region: no-drag;
+      }
+      h1 {
+        margin: 0;
+        font-size: 28px;
+      }
+      h1 span {
+        color: #c4b5fd;
+      }
+      p {
+        color: #a39789;
+        margin: 0;
+        line-height: 1.5;
+      }
+      input {
+        font: inherit;
+        color: inherit;
+        background: #100d0b;
+        border: 1px solid #4a4038;
+        border-radius: 8px;
+        padding: 10px 12px;
+      }
+      button {
+        font: inherit;
+        border-radius: 8px;
+        padding: 10px 14px;
+        cursor: pointer;
+        border: 1px solid #4a4038;
+        background: #231e1a;
+        color: inherit;
+      }
+      button.primary {
+        background: #7c3aed;
+        border-color: #7c3aed;
+        color: white;
+        font-weight: 600;
+      }
+      :focus-visible {
+        outline: 2px solid #c4b5fd;
+        outline-offset: 2px;
+      }
+      .err {
+        color: #f87171;
+        font-size: 13px;
+        min-height: 1em;
+      }
+      .or {
+        text-align: center;
+        color: #a39789;
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1><span>✦</span> Spritecrew</h1>
+      <p>Your teammates live on Fly Sprites. This app is just how you talk to them.</p>
+      <label for="url">Paste the link <code>npm run deploy</code> printed for your home Sprite</label>
+      <input id="url" placeholder="https://crew-home-….sprites.app/?token=…" autofocus />
+      <button class="primary" id="connect">Connect to my crew</button>
+      <div class="err" id="err" role="alert"></div>
+      <div class="or">or</div>
+      <button id="local">Run a crew on this Mac (uses the checkout this app lives in)</button>
+    </main>
+    <script>
+      const err = document.getElementById('err');
+      const go = async () => {
+        err.textContent = '';
+        const r = await window.spritecrew.connect(document.getElementById('url').value.trim());
+        if (r?.error) err.textContent = r.error;
+      };
+      document.getElementById('connect').onclick = go;
+      document.getElementById('url').onkeydown = (e) => {
+        if (e.key === 'Enter') go();
+      };
+      document.getElementById('local').onclick = () => window.spritecrew.runLocal();
+    </script>
+  </body>
 </html>

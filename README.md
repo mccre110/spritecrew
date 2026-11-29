@@ -97,7 +97,7 @@ When you hire a teammate you tick its connectors (a marketplace template ticks i
 
 ### Always-allow rules
 
-On any approval card, **Always allow…** turns your yes into a rule for that bot: same provider, method and path (with `*` for one path part, or a trailing `**`), optionally pinned to body fields such as `channel=#standup`. Where-it-goes fields are pinned by default; what-it-says fields are not. Matching requests then run without a card, marked "Allowed by your rule". Anything already waiting that the rule covers is approved at once. Rules are per bot, made only by you (a bot can't create or widen one), refuse wildcard-only paths, and are listed with usage counts in the **Rules** tab, where you can remove them.
+On any approval card, **Always allow…** turns your yes into a rule for that bot: same provider, method and path (with `*` for one path part, or a trailing `**`), optionally pinned to body fields such as `channel=#standup`. Where-it-goes fields are pinned by default; what-it-says fields are not. Matching requests then run without a card, marked "Allowed by your rule". Anything already waiting that the rule covers is approved at once. Rules are per bot and only exist once you approve them (a bot can propose one, but always with a card), refuse wildcard-only paths, and are listed with usage counts in the **Rules** tab, where you can remove them.
 
 ### Chat, sidebar and colors
 
@@ -105,24 +105,27 @@ Bot replies render Markdown (lists, bold, code, tables). Tool calls fold into on
 
 ### Activity and cost
 
-**Activity & cost** in the sidebar shows, per teammate over 7, 14 or 30 days: turns, average turn time, tokens, cost, connector calls (and how many you denied), and when it last worked, plus crew totals. Tokens and cost come from the agent CLI's own report: Claude Code gives both, Codex gives tokens, Gemini neither. Counts are kept on the bot as running totals plus 30 days of daily buckets.
+**Activity & cost** in the **☰** menu shows, per teammate over 7, 14 or 30 days: turns, average turn time, tokens, cost, connector calls (and how many you denied), and when it last worked, plus crew totals. Tokens and cost come from the agent CLI's own report: Claude Code gives both, Codex gives tokens, Gemini neither. Counts are kept on the bot as running totals plus 30 days of daily buckets.
 
 ## Security model
 
 - Bots hold no GitHub/Slack credentials. In real mode, `npm run setup -- --lock` restricts the Connectors to the desk Sprite, so a bot Sprite can't call the gateway even if it tries.
 - Everything a bot asks for goes through `sbot` and is validated server-side: request ids come from filenames, paths can't contain traversal, globs, `@` or encoded slashes, and the gateway URL must stay under `/v1/gateway/<provider>/<connection>/`. One approval is exactly one request.
-- Only allow-listed reads skip approval (GitHub `GET`s, Slack `*.list/history/info/replies`). Slack accepts writes over `GET`, so `GET /chat.postMessage` still asks you.
+- Only reads skip approval, and only on connectors you picked for that bot (GitHub `GET`s, Slack `*.list/history/info/replies`, and so on) or under an always-allow rule you approved. Slack accepts writes over `GET`, so `GET /chat.postMessage` still asks you.
 - Requests are consumed on pickup (no replay after restart), and pending approvals expire when the bot stops waiting.
 - The bot's LLM credentials do live on its Sprite if you pass them via `AGENT_ENV_PASSTHROUGH`. Logging in to the CLI on the Sprite keeps them off your laptop, but they are still on the bot's machine.
 - Local mock mode runs bots as plain processes on your machine (with a scrubbed environment). Use Docker mode for isolation.
 
-## Tests
+## Tests and CI
 
 ```bash
-npm test                                             # 55 server tests: validation, approvals, auth API, Docker integration (skips without a daemon)
-npx playwright install chromium && npm run test:e2e  # 18 browser e2e tests: approvals, routines, Kagi reads, phone layout, restart recovery
+npm run format:check                                 # Prettier (npm run format fixes it)
+npm test                                             # server tests: validation, approvals, auth API, routines, rules, Docker integration (skips without a daemon)
+npx playwright install chromium && npm run test:e2e  # browser e2e tests: approvals, routines, groups, handoffs, preview, rules, activity, phone layout, restart recovery
 cd desktop && npm i && xvfb-run -a node smoke.test.mjs  # Electron smoke test (drop xvfb-run on a Mac)
 ```
+
+GitHub Actions (`.github/workflows/ci.yml`) runs the format check, the server tests (with Docker, so the integration test really runs) and the e2e tests on every pull request and every push to `main`. If e2e fails, the Playwright traces are uploaded as an artifact on the run. Coding agents: see [`AGENTS.md`](AGENTS.md).
 
 ## Next steps (not built yet)
 

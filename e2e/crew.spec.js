@@ -86,7 +86,8 @@ test('denying tells the bot why and nothing runs', async ({ page }) => {
 });
 
 test('threads are separate per bot, drafts do not leak, state survives reload', async ({ page }) => {
-  const a = uniq('One'), b = uniq('Two');
+  const a = uniq('One'),
+    b = uniq('Two');
   await hire(page, a);
   await send(page, 'message for one');
   await expect(page.locator('.bubble.bot').last()).toContainText('message for one');
@@ -164,7 +165,7 @@ test('Kagi research runs as a read, with no approval card', async ({ page }) => 
   await hire(page, uniq('Scout'));
   await send(page, 'research fly.io sprites connectors');
   await expect(page.locator('.tool.read')).toContainText('read Kagi /search');
-  await expect(page.locator('.bubble.bot').last()).toContainText('Here\'s what Kagi found');
+  await expect(page.locator('.bubble.bot').last()).toContainText("Here's what Kagi found");
   await expect(page.locator('.approval.pending')).toHaveCount(0);
 });
 
@@ -297,7 +298,8 @@ test('memory: the bot keeps notes, you can edit them, and checkpoints roll back'
 });
 
 test('handoff: one bot asks another, you approve, the reply comes back', async ({ page }) => {
-  const patch = uniq('Patch'), octo = uniq('Octo');
+  const patch = uniq('Patch'),
+    octo = uniq('Octo');
   await hire(page, patch);
   await hire(page, octo);
   await send(page, `hand off to ${patch.toLowerCase()}: please fix the flaky login test`);
@@ -318,7 +320,8 @@ test('handoff: one bot asks another, you approve, the reply comes back', async (
 });
 
 test('crew room: @mention autocomplete, only mentioned bots answer, replies link to threads', async ({ page }) => {
-  const a = uniq('Rory'), b = uniq('Sasha');
+  const a = uniq('Rory'),
+    b = uniq('Sasha');
   await hire(page, a);
   await hire(page, b);
   await page.getByRole('button', { name: 'Crew room' }).click();
@@ -398,7 +401,8 @@ test('activity: turns, cost and calls show up per teammate', async ({ page }) =>
 });
 
 test('groups: create one with chosen members, only they answer, rename and delete it', async ({ page }) => {
-  const a = uniq('Gale'), b = uniq('Hugo');
+  const a = uniq('Gale'),
+    b = uniq('Hugo');
   await hire(page, a);
   await hire(page, b);
   await page.getByRole('button', { name: 'New group' }).click();

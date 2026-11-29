@@ -6,7 +6,12 @@ import { join } from 'node:path';
 import { DATA_DIR } from './store.js';
 
 export const AGENT_KEYS = [
-  { key: 'CLAUDE_CODE_OAUTH_TOKEN', agent: 'claude', label: 'Claude Code token', hint: 'Run `claude setup-token` on your laptop and paste the token. Uses your Claude subscription.' },
+  {
+    key: 'CLAUDE_CODE_OAUTH_TOKEN',
+    agent: 'claude',
+    label: 'Claude Code token',
+    hint: 'Run `claude setup-token` on your laptop and paste the token. Uses your Claude subscription.',
+  },
   { key: 'ANTHROPIC_API_KEY', agent: 'claude', label: 'Anthropic API key', hint: 'Or an API key from console.anthropic.com (billed per use).' },
   { key: 'OPENAI_API_KEY', agent: 'codex', label: 'OpenAI API key', hint: 'For Codex teammates.' },
   { key: 'GEMINI_API_KEY', agent: 'gemini', label: 'Gemini API key', hint: 'For Gemini CLI teammates.' },
@@ -30,7 +35,10 @@ export const secrets = {
     for (const [k, v] of Object.entries(patch)) {
       if (!KNOWN.has(k)) throw new Error(`Unknown setting ${k.slice(0, 40)}`);
       const s = String(v ?? '').trim();
-      if (!s) { delete next[k]; continue; }
+      if (!s) {
+        delete next[k];
+        continue;
+      }
       if (s.length > 4000 || /[\s\u0000-\u001f'"`$\\]/.test(s)) throw new Error(`${k} doesn't look like a key`);
       next[k] = s;
     }

@@ -14,10 +14,13 @@
     "start": "npm start -w server",
     "dev:docker": "concurrently -n server,web -c blue,magenta \"npm run dev:docker -w server\" \"npm run dev -w web\"",
     "test": "npm test -w server",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
-    "concurrently": "^9.1.0"
+    "concurrently": "^9.1.0",
+    "prettier": "3.6.2"
   }
 }

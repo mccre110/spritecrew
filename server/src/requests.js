@@ -35,7 +35,9 @@ export function validateRequest(raw, filename) {
   const body = raw.body == null ? '' : String(raw.body);
   if (body.length > MAX_BODY) throw new Error('body too large');
   if (body) JSON.parse(body); // throws on invalid JSON
-  const why = String(raw.why || '').replace(/[\u0000-\u001f‪-‮⁦-⁩]/g, ' ').slice(0, 300);
+  const why = String(raw.why || '')
+    .replace(/[\u0000-\u001f‪-‮⁦-⁩]/g, ' ')
+    .slice(0, 300);
   return { id, provider, method, path, body, why, created: Number(raw.created) || 0 };
 }
 

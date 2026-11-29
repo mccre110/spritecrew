@@ -14,39 +14,85 @@ export default function Terminal({ bot, config, active }) {
 
   useEffect(() => {
     const term = new XTerm({
-      cursorBlink: true, fontSize: 13, scrollback: 5000, allowProposedApi: false,
+      cursorBlink: true,
+      fontSize: 13,
+      scrollback: 5000,
+      allowProposedApi: false,
       fontFamily: "ui-monospace, 'SF Mono', Menlo, monospace",
       theme: { background: '#100d0b', foreground: '#f1e9e1', cursor: '#c4b5fd', selectionBackground: '#7c3aed66' },
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(host.current);
-    try { fit.fit(); } catch { /* hidden */ }
-    setState('connecting'); setReason('');
+    try {
+      fit.fit();
+    } catch {
+      /* hidden */
+    }
+    setState('connecting');
+    setReason('');
     const ws = new WebSocket(api.terminalUrl(bot.id, term.cols, term.rows));
     ws.binaryType = 'arraybuffer';
-    const send = (o) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(o)); };
-    ws.onopen = () => { setState('open'); term.focus(); };
+    const send = (o) => {
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(o));
+    };
+    ws.onopen = () => {
+      setState('open');
+      term.focus();
+    };
     ws.onmessage = (e) => term.write(typeof e.data === 'string' ? e.data : new Uint8Array(e.data));
-    ws.onclose = (e) => { setState('closed'); setReason(e.reason || (e.code === 1006 ? 'connection lost' : '')); };
+    ws.onclose = (e) => {
+      setState('closed');
+      setReason(e.reason || (e.code === 1006 ? 'connection lost' : ''));
+    };
     const input = term.onData((d) => send({ t: 'i', d }));
-    const resize = () => { try { fit.fit(); send({ t: 'r', c: term.cols, r: term.rows }); } catch { /* hidden */ } };
+    const resize = () => {
+      try {
+        fit.fit();
+        send({ t: 'r', c: term.cols, r: term.rows });
+      } catch {
+        /* hidden */
+      }
+    };
     const ro = new ResizeObserver(resize);
     ro.observe(host.current);
     ctl.current = { term, resize };
-    return () => { ro.disconnect(); input.dispose(); ws.close(); term.dispose(); ctl.current = null; };
+    return () => {
+      ro.disconnect();
+      input.dispose();
+      ws.close();
+      term.dispose();
+      ctl.current = null;
+    };
   }, [bot.id, attempt]);
 
-  useEffect(() => { if (active && ctl.current) { ctl.current.resize(); ctl.current.term.focus(); } }, [active]);
+  useEffect(() => {
+    if (active && ctl.current) {
+      ctl.current.resize();
+      ctl.current.term.focus();
+    }
+  }, [active]);
 
-  const where = config?.mode === 'sprites' ? `Sprite ${bot.spriteName}` : config?.mode === 'docker' ? `container ${bot.spriteName?.replace(/^docker:/, '')}` : 'a local folder (not sandboxed)';
+  const where =
+    config?.mode === 'sprites'
+      ? `Sprite ${bot.spriteName}`
+      : config?.mode === 'docker'
+        ? `container ${bot.spriteName?.replace(/^docker:/, '')}`
+        : 'a local folder (not sandboxed)';
   return (
     <div className="terminal">
       <div className="term-bar small">
         <span className={`dot ${state === 'open' ? 'ok' : state === 'closed' ? 'bad' : ''}`} aria-hidden />
         <span>{state === 'open' ? `Shell on ${where}` : state === 'closed' ? `Disconnected${reason ? `: ${reason}` : ''}` : 'Connecting…'}</span>
-        <span className="muted"> · Tip: run <code>claude</code> once here to sign the bot in.</span>
-        {state === 'closed' && <button className="ghost small" onClick={() => setAttempt((n) => n + 1)}>Reconnect</button>}
+        <span className="muted">
+          {' '}
+          · Tip: run <code>claude</code> once here to sign the bot in.
+        </span>
+        {state === 'closed' && (
+          <button className="ghost small" onClick={() => setAttempt((n) => n + 1)}>
+            Reconnect
+          </button>
+        )}
       </div>
       <div className="term-host" ref={host} aria-label={`Terminal on ${bot.name}`} />
     </div>
