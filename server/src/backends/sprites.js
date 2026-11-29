@@ -246,10 +246,11 @@ export function spritesBackend(token) {
       // command first (safe to retry), so the real request below runs exactly once.
       await retry(() => desk.execFile('true'));
       // curl exits non-zero on network errors: ExecError carries its output. Anything else is a real failure.
-      const run = () => desk.execFile('curl', args, { maxBuffer: 10 * 1024 * 1024 }).catch((e) => {
-        if (e && 'exitCode' in e && 'stdout' in e) return e;
-        throw e;
-      });
+      const run = () =>
+        desk.execFile('curl', args, { maxBuffer: 10 * 1024 * 1024 }).catch((e) => {
+          if (e && 'exitCode' in e && 'stdout' in e) return e;
+          throw e;
+        });
       // Reads are safe to repeat if the exec itself fails; writes are not, so they run once.
       const { stdout, stderr } = req.method === 'GET' ? await retry(run) : await run();
       const out = String(stdout || '');
