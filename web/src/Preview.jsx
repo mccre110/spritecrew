@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
+import { ConfirmButton, toast } from './Confirm.jsx';
 
 // Live view of whatever the bot serves on its port (8080 on a Sprite, via the Sprite's URL).
 export function Preview({ bot, active }) {
@@ -30,10 +31,10 @@ export function Preview({ bot, active }) {
   }, [active, p?.listening, load]);
 
   const share = async (on) => {
-    if (on && !confirm(`Make ${bot.name}'s app public? Anyone with the link can open it, without signing in.`)) return;
     setBusy(true);
     try {
       setP(await api.setPreviewPublic(bot.id, on));
+      toast(on ? 'Anyone with the link can open it now.' : 'The link is private again.');
     } catch (x) {
       setErr(x.message);
     } finally {
@@ -54,11 +55,21 @@ export function Preview({ bot, active }) {
           </code>
         )}
         <span className="spacer" />
-        {p?.canShare && (
-          <label className="toggle" title={p.public ? 'Anyone with the link can open it' : 'Only signed-in Sprites users in your org can open it'}>
-            <input type="checkbox" checked={!!p.public} disabled={busy} onChange={(e) => share(e.target.checked)} /> Public link
-          </label>
-        )}
+        {p?.canShare &&
+          (p.public ? (
+            <button className="ghost" disabled={busy} onClick={() => share(false)}>
+              Make link private
+            </button>
+          ) : (
+            <ConfirmButton
+              className="ghost"
+              label="Make link public"
+              question="Anyone with the link can open it, without signing in."
+              yes="Yes, make public"
+              disabled={busy}
+              onConfirm={() => share(true)}
+            />
+          ))}
         <button
           className="ghost"
           onClick={() => {
@@ -92,11 +103,9 @@ export function Preview({ bot, active }) {
           <div className="empty muted">
             <p>When {bot.name} builds something with a web page, it shows up here live.</p>
             <p className="small">
-              Try asking: “Build a small dashboard of our open issues and serve it so I can see it.” Bots serve on <code>$PORT</code> ({p.port}).
+              Try asking: “Build a small dashboard of our open issues and serve it so I can see it.” {bot.name}'s app needs to listen on port {p.port}.
             </p>
-            {p.canShare && !p.public && (
-              <p className="small">The Sprite's URL is private: you need to be signed in to Sprites in this browser, or turn on Public link.</p>
-            )}
+            {p.canShare && !p.public && <p className="small">The link is private: open it in a browser that's signed in to Sprites, or make it public.</p>}
           </div>
         )
       )}

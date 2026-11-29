@@ -1,5 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from './api.js';
+import { whenDay, hhmm } from './time.js';
+import { ConfirmButton, toast } from './Confirm.jsx';
 
 const DAYS = [
   ['mon', 'Monday'],
@@ -20,32 +22,30 @@ const localTz = () => {
 
 export function describe(s) {
   if (s.kind === 'hourly') return s.every === 1 ? 'Every hour' : `Every ${s.every} hours`;
-  const at = `at ${s.time}`;
+  const at = `at ${hhmm(s.time)}`;
   if (s.kind === 'daily') return `Every day ${at}`;
   if (s.kind === 'weekdays') return `Weekdays ${at}`;
   return `Every ${DAYS.find(([k]) => k === s.day)?.[1] || s.day} ${at}`;
 }
-const when = (ms, timeZone) => {
-  if (!ms) return '—';
-  const o = { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' };
-  try {
-    return new Date(ms).toLocaleString([], { ...o, timeZone });
-  } catch {
-    return new Date(ms).toLocaleString([], o);
-  }
-};
+const when = (ms) => (ms ? whenDay(ms) : '—');
 
 export function Routines({ bot, onRan, tz: crewTz }) {
   const list = bot.routines || [];
   const [form, setForm] = useState({ name: '', prompt: '', kind: 'weekdays', time: '09:00', day: 'mon', every: 4 });
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
+  const prompt = useRef(null);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const zone = crewTz || localTz();
 
   const add = async (e) => {
     e.preventDefault();
     if (saving) return;
+    if (!form.prompt.trim()) {
+      setErr('Say what it should do.');
+      prompt.current?.focus();
+      return;
+    }
     setSaving(true);
     setErr('');
     const schedule =
@@ -55,6 +55,7 @@ export function Routines({ bot, onRan, tz: crewTz }) {
     try {
       await api.addRoutine(bot.id, { name: form.name, prompt: form.prompt, schedule });
       setForm({ ...form, name: '', prompt: '' });
+      toast('Routine added.');
     } catch (x) {
       setErr(x.message);
     } finally {
@@ -80,12 +81,12 @@ export function Routines({ bot, onRan, tz: crewTz }) {
                 <span className="small">
                   {r.enabled ? (
                     <>
-                      Next: <time dateTime={new Date(r.nextRun).toISOString()}>{when(r.nextRun, zone)}</time>
+                      Next: <time dateTime={new Date(r.nextRun).toISOString()}>{when(r.nextRun)}</time>
                     </>
                   ) : (
                     'Paused'
                   )}
-                  {r.lastRun ? <span className="muted"> · last ran {when(r.lastRun, zone)}</span> : null}
+                  {r.lastRun ? <span className="muted"> · last ran {when(r.lastRun)}</span> : null}
                 </span>
                 <span className="muted small routine-prompt">{r.prompt}</span>
               </div>
@@ -111,14 +112,12 @@ export function Routines({ bot, onRan, tz: crewTz }) {
                 >
                   Run now
                 </button>
-                <button
-                  className="ghost danger"
-                  onClick={() => {
-                    if (confirm(`Delete the routine “${r.name}”?`)) act(() => api.deleteRoutine(bot.id, r.id));
-                  }}
-                >
-                  Delete
-                </button>
+                <ConfirmButton
+                  label="Delete"
+                  question={`Delete “${r.name}”?`}
+                  yes="Yes, delete"
+                  onConfirm={() => act(() => api.deleteRoutine(bot.id, r.id).then(() => toast(`Deleted the routine “${r.name}”.`)))}
+                />
               </div>
             </li>
           ))}
@@ -129,12 +128,14 @@ export function Routines({ bot, onRan, tz: crewTz }) {
           <label>
             What should {bot.name} do?
             <textarea
+              ref={prompt}
               rows={3}
+              aria-invalid={err === 'Say what it should do.' || undefined}
+              aria-describedby={err ? 'routine-err' : undefined}
               value={form.prompt}
               maxLength={4000}
               onChange={set('prompt')}
               placeholder="Post yesterday's merged PRs to the team as a standup summary."
-              required
             />
           </label>
           <label>
@@ -167,8 +168,8 @@ export function Routines({ bot, onRan, tz: crewTz }) {
             )}
             {form.kind === 'hourly' ? (
               <label>
-                Hours
-                <input aria-label="Hours" type="number" min={1} max={24} value={form.every} onChange={set('every')} />
+                Every how many hours (1–24)
+                <input type="number" inputMode="numeric" min={1} max={24} value={form.every} onChange={set('every')} />
               </label>
             ) : (
               <label>
@@ -178,11 +179,11 @@ export function Routines({ bot, onRan, tz: crewTz }) {
             )}
           </div>
           {err && (
-            <div className="err" role="alert">
+            <div className="err" role="alert" id="routine-err">
               {err}
             </div>
           )}
-          <button className="primary" type="submit" disabled={saving || !form.prompt.trim()}>
+          <button className="primary" type="submit" disabled={saving}>
             {saving ? 'Adding…' : 'Add routine'}
           </button>
         </form>

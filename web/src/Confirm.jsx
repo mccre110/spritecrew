@@ -1,0 +1,67 @@
+import { useEffect, useRef, useState } from 'react';
+
+// The one way to confirm something you can't undo: the button turns into a question with
+// "Yes, …" and "Keep", in place. Focus moves to Keep so Enter never deletes by accident.
+export function ConfirmButton({ label, question, yes, onConfirm, disabled, className = 'ghost danger', small }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const keep = useRef(null);
+  const first = useRef(null);
+  const wasAsking = useRef(false);
+  useEffect(() => {
+    if (asking) keep.current?.focus();
+    else if (wasAsking.current) first.current?.focus();
+    wasAsking.current = asking;
+  }, [asking]);
+  const go = async () => {
+    setBusy(true);
+    try {
+      await onConfirm();
+    } finally {
+      setBusy(false);
+      setAsking(false);
+    }
+  };
+  const size = small ? ' small' : '';
+  if (!asking)
+    return (
+      <button type="button" ref={first} className={className + size} disabled={disabled} onClick={() => setAsking(true)}>
+        {label}
+      </button>
+    );
+  return (
+    <span className="confirm" role="group" aria-label={question}>
+      <span className={small ? 'small' : ''}>{question}</span>
+      <button type="button" className={'ghost danger' + size} disabled={busy} onClick={go}>
+        {yes}
+      </button>
+      <button type="button" ref={keep} className={'ghost' + size} onClick={() => setAsking(false)}>
+        Keep
+      </button>
+    </span>
+  );
+}
+
+// A short-lived status line at the bottom of the screen: "Deleted Ada." Anyone can raise one.
+export const toast = (text) => window.dispatchEvent(new CustomEvent('crew:toast', { detail: text }));
+export function Toasts() {
+  const [list, setList] = useState([]);
+  useEffect(() => {
+    const on = (e) => {
+      const id = Math.random();
+      setList((l) => [...l.slice(-2), { id, text: e.detail }]);
+      setTimeout(() => setList((l) => l.filter((t) => t.id !== id)), 4000);
+    };
+    window.addEventListener('crew:toast', on);
+    return () => window.removeEventListener('crew:toast', on);
+  }, []);
+  return (
+    <div className="toasts" role="status" aria-live="polite">
+      {list.map((t) => (
+        <div key={t.id} className="toast">
+          {t.text}
+        </div>
+      ))}
+    </div>
+  );
+}

@@ -4,7 +4,7 @@ The version lives in `package.json` (the server, web and desktop packages follow
 
 ## Every pull request
 
-Add a line under `## Unreleased` in `CHANGELOG.md`, written for the person using the app ("Pick a color when you hire a teammate"), not for the code.
+Add a line under `## Unreleased` in `CHANGELOG.md`, written for the person using the app ("Pick a color when you hire a teammate"), not for the code. Start a line with "For developers:" when it only matters to people working on Spritecrew; the app's What's new list leaves those out.
 
 ## Cutting a release
 

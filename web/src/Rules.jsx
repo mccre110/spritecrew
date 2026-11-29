@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
+import { when } from './time.js';
+import { ConfirmButton, toast } from './Confirm.jsx';
 
 const DEFAULT_PINS = ['channel', 'channel_id', 'repo', 'owner', 'project', 'to', 'chat_id', 'base', 'head'];
-const when = (t) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 // The list of always-allow rules for one bot.
 export function Rules({ bot }) {
@@ -47,9 +48,17 @@ export function Rules({ bot }) {
                   </span>
                 </div>
                 <div className="routine-actions">
-                  <button className="ghost danger" onClick={() => api.deleteRule(bot.id, r.id).catch((x) => setErr(x.message))}>
-                    Remove
-                  </button>
+                  <ConfirmButton
+                    label="Remove"
+                    question="Ask every time again?"
+                    yes="Yes, remove"
+                    onConfirm={() =>
+                      api
+                        .deleteRule(bot.id, r.id)
+                        .then(() => toast(`Removed the rule “${r.label}”.`))
+                        .catch((x) => setErr(x.message))
+                    }
+                  />
                 </div>
               </li>
             ))}

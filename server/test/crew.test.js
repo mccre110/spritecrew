@@ -87,12 +87,32 @@ test('messages sent while busy are queued into the next turn', async () => {
   assert.match(replies[1].text, /hello two/);
 });
 
-test('duplicate names get unique ids; unknown agent is rejected', async () => {
+test('names are unique: a typed duplicate is refused, a second marketplace hire is numbered; unknown agent is rejected', async () => {
   const crew = new Crew(localBackend());
   const a = await readyBot(crew, 'Same');
-  const b = await readyBot(crew, 'Same');
+  await assert.rejects(crew.createBot({ name: 'same', agent: 'mock' }), /already have a teammate called same/);
+  const b = await crew.createBot({ name: 'Same', agent: 'mock', template: 'same' });
+  assert.equal(b.name, 'Same 2');
   assert.notEqual(a.id, b.id);
+  const other = await readyBot(crew, 'Other');
+  assert.throws(() => crew.updateProfile(other.id, { name: 'SAME' }), /already have a teammate called SAME/);
+  assert.equal(crew.updateProfile(other.id, { name: 'Other' }).name, 'Other');
   await assert.rejects(crew.createBot({ name: 'x', agent: 'nope' }), /Unknown agent/);
+});
+
+test('a failed agent run says so plainly, with the raw output tucked into details', async () => {
+  const crew = new Crew(localBackend());
+  const bot = await readyBot(crew, 'Failing');
+  const proc = {
+    onLine: (f) => setTimeout(() => f('boom: something broke', 'stderr'), 5),
+    wait: () => new Promise((r) => setTimeout(() => r(3), 20)),
+    kill() {},
+  };
+  crew.backend.spawnTurn = () => proc;
+  await crew.runTurn(store.bot(bot.id), 'hello');
+  const note = msgs(bot.id).findLast((m) => m.kind === 'error');
+  assert.match(note.text, /^Failing stopped with an error \(exit code 3\)/);
+  assert.match(note.detail, /boom: something broke/);
 });
 
 test('setup script runs on provisioning', async () => {

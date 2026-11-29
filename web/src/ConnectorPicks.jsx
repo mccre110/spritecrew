@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from './api.js';
+import { toast } from './Confirm.jsx';
 
 const NAMES = { github: 'GitHub', kagi: 'Kagi', slack_bot: 'Slack', slack: 'Slack', openrouter: 'OpenRouter' };
 const nameOf = (p) => NAMES[p] || p;
@@ -32,15 +33,18 @@ export function BotPicks({ bot, config }) {
   const [err, setErr] = useState('');
   const save = (next) => {
     setPicks(next);
-    api.setConnectors(bot.id, next).catch((x) => {
-      setErr(x.message);
-      setPicks(bot.connectors || []);
-    });
+    api.setConnectors(bot.id, next).then(
+      () => toast('Connectors saved.'),
+      (x) => {
+        setErr(x.message);
+        setPicks(bot.connectors || []);
+      },
+    );
   };
   return (
     <div className="routine-form">
       <PickList config={config} value={picks} onChange={save} name={bot.name} />
-      {!connected(config).length && <span className="muted small">No connectors yet.</span>}
+      {!connected(config).length && <span className="muted small">No connectors yet. Add one from Connectors at the bottom of the sidebar.</span>}
       {err && (
         <div className="err" role="alert">
           {err}

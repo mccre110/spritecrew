@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
-
-const when = (ms) => new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+import { when } from './time.js';
+import { ConfirmButton, toast } from './Confirm.jsx';
 
 // Memory: the bot's ~/work/MEMORY.md, which it reads every turn. Checkpoints: snapshots of its machine.
 export function Memory({ bot, onRolledBack }) {
@@ -59,19 +59,13 @@ export function Memory({ bot, onRolledBack }) {
       setComment('');
       await loadCps();
     });
-  const rollBack = (c) => {
-    if (
-      !confirm(
-        `Roll ${bot.name} back to ${c.id}? Its files, installs and memory go back to how they were then. The current state is saved first so you can undo.`,
-      )
-    )
-      return;
+  const rollBack = (c) =>
     doing(c.id, async () => {
       await api.restore(bot.id, c.id);
       await Promise.all([loadCps(), loadMemory()]);
+      toast(`Rolled ${bot.name} back to ${c.id}. The state before it was saved as a checkpoint.`);
       onRolledBack?.();
     });
-  };
   const dirty = text !== null && text !== saved;
 
   return (
@@ -139,9 +133,14 @@ export function Memory({ bot, onRolledBack }) {
                     </span>
                   </div>
                   <div className="routine-actions">
-                    <button className="ghost" disabled={!idle || !!busy} onClick={() => rollBack(c)}>
-                      {busy === c.id ? 'Rolling back…' : 'Roll back'}
-                    </button>
+                    <ConfirmButton
+                      className="ghost"
+                      label={busy === c.id ? 'Rolling back…' : 'Roll back'}
+                      question={`Put ${bot.name}'s files back to ${when(c.created)}?`}
+                      yes="Yes, roll back"
+                      disabled={!idle || !!busy}
+                      onConfirm={() => rollBack(c)}
+                    />
                   </div>
                 </li>
               ))}

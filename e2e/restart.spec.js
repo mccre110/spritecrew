@@ -35,17 +35,17 @@ test('pending approval expires and the UI recovers after a server restart', asyn
     await page.getByRole('textbox', { name: 'Message Phoenix' }).fill('post to slack');
     await page.getByRole('button', { name: 'Send' }).click();
     await expect(page.locator('.approval.pending')).toBeVisible();
-    await expect(page.locator('.badge')).toHaveText('1');
+    await expect(page.locator('.botrow .badge')).toHaveText('1');
 
     server.kill();
-    await expect(page.getByText('Reconnecting to the server')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText("Can't reach Spritecrew")).toBeVisible({ timeout: 10_000 });
     server = start();
     await up();
 
     await expect(page.locator('.approval.expired')).toBeVisible({ timeout: 15_000 });
     await expect(page.locator('.approval.pending')).toHaveCount(0);
-    await expect(page.locator('.badge')).toHaveCount(0);
-    await expect(page.getByText('Reconnecting to the server')).toHaveCount(0);
+    await expect(page.locator('.botrow .badge')).toHaveCount(0);
+    await expect(page.getByText("Can't reach Spritecrew")).toHaveCount(0);
     await expect(page.locator('.botrow', { hasText: 'Phoenix' })).toContainText('Idle');
   } finally {
     server.kill();

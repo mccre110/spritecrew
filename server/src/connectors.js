@@ -160,7 +160,8 @@ export function parseAddRequest(body = {}, catalog) {
     return { item, mode: 'managed' };
   }
   const api_key = str(body.api_key, 2000);
-  if (api_key.length < 8) throw new Error(`Paste your ${item.keyLabel}.`);
+  if (!api_key) throw new Error(`Paste your ${item.keyLabel}.`);
+  if (api_key.length < 8) throw new Error(`That ${item.keyLabel} looks too short. Copy the whole key and paste it again.`);
   const out = { item, mode: 'api_key', api_key };
   if (item.needsBaseUrl) out.base_api_url = httpsUrl(body.base_api_url, 'REST URL');
   return out;

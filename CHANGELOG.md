@@ -4,8 +4,21 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 
 ## Unreleased
 
-- Each release is tagged `vX.Y.Z` on GitHub with its changelog as the release notes, automatically once the release PR merges.
-- `npm run deploy` stops if a command on the Sprite fails to run at all, instead of carrying on without a build or with a bad crew token.
+- Every view has a link: reload keeps your place, Back and Forward work, and Back closes a settings window. The tab title counts waiting approvals.
+- Keyboard shortcuts: Ctrl/Cmd+K to jump to any teammate or group, Alt+↑/↓ between teammates, Alt+A to the next approval, / to write, ? for the list. F6 leaves the terminal.
+- Accessibility: stronger field borders, larger checkboxes, a full keyboard tab pattern, focus that stays put after approving or deleting, a phone sidebar that's out of the way when closed, colors named for screen readers, and reduced motion respected.
+- One way to confirm anything you can't undo, in place and in red, plus a short confirmation after deletes and saves. No more browser pop-ups.
+- Teammate names are unique; a second marketplace hire gets a number.
+- Profile saves name, color and role with one Save changes button.
+- Group chats ask for an @mention before sending instead of after, and a group needs at least one member.
+- When the server can't be reached, a bar over the chat says so with Retry now, and Send waits.
+- Agent failures show a short note with the raw output under Details.
+- Messages show their time, with a divider per day, all in your crew time zone.
+- Desktop alerts are offered on the first approval card instead of when you first send a message.
+- A new teammate's empty chat suggests a few first messages.
+- Faster loads: compressed responses and long-cached assets.
+- For developers: each release is tagged `vX.Y.Z` on GitHub with its changelog as the release notes, automatically once the release PR merges.
+- For developers: `npm run deploy` stops if a command on the Sprite fails to run at all, instead of carrying on without a build or with a bad crew token.
 
 ## 0.2.0 - 2026-11-29
 
@@ -22,8 +35,8 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 - Always allow creates the rule before approving, so a refused rule never leaves a request half done.
 - Sidebar previews show direct messages only; group replies no longer take them over.
 - Version number in Settings › About with the changelog, and a Reload prompt when the server is updated under an open tab.
-- `npm run deploy` only deploys a clean checkout of `main` that matches GitHub, and records the commit it deployed.
-- `npm run release -- patch|minor|major` bumps the version and dates the changelog.
+- For developers: `npm run deploy` only deploys a clean checkout of `main` that matches GitHub, and records the commit it deployed.
+- For developers: `npm run release -- patch|minor|major` bumps the version and dates the changelog.
 
 ## 0.1.0 - 2026-11-28
 

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { Activity } from './Activity.jsx';
 import { Inline } from './Markdown.jsx';
+import { ConfirmButton } from './Confirm.jsx';
+import { when } from './time.js';
 
 export const SECTIONS = [
   ['general', 'General'],
@@ -21,8 +23,10 @@ export const browserTz = () => {
 // Global settings in one modal, so the thread you were in stays put behind it.
 export function SettingsDialog({ section, onSection, onClose, config, bots, prefs, onPrefs, onOpenBot }) {
   const dlg = useRef(null);
+  const nav = useRef(null);
   useEffect(() => {
     dlg.current?.showModal();
+    nav.current?.querySelector('[aria-current]')?.focus();
   }, []);
   const label = SECTIONS.find(([k]) => k === section)?.[1] || 'General';
   return (
@@ -30,7 +34,7 @@ export function SettingsDialog({ section, onSection, onClose, config, bots, pref
       <h2 id="settings-title" className="sr-only">
         Settings
       </h2>
-      <nav className="settings-nav" aria-label="Settings sections">
+      <nav className="settings-nav" aria-label="Settings sections" ref={nav}>
         <div className="settings-nav-title">Settings</div>
         {SECTIONS.map(([k, name]) => (
           <button key={k} className={section === k ? 'on' : ''} aria-current={section === k ? 'page' : undefined} onClick={() => onSection(k)}>
@@ -48,7 +52,7 @@ export function SettingsDialog({ section, onSection, onClose, config, bots, pref
           </form>
         </div>
         {section === 'general' && <General prefs={prefs} onPrefs={onPrefs} />}
-        {section === 'keys' && <AgentKeys mode={config?.mode} />}
+        {section === 'keys' && <AgentKeys allMock={bots.length > 0 && bots.every((b) => b.agent === 'mock')} />}
         {section === 'usage' && (
           <Activity
             embedded
@@ -133,6 +137,15 @@ function General({ prefs, onPrefs }) {
         {notif === 'denied' && <span className="muted small">Blocked by the browser</span>}
         {notif === 'unsupported' && <span className="muted small">Not supported here</span>}
       </div>
+      <div className="setting-row">
+        <div>
+          <div>Keyboard shortcuts</div>
+          <span className="muted small">Jump between teammates, approvals and settings. Press ? anywhere to see them.</span>
+        </div>
+        <button className="ghost" onClick={() => window.dispatchEvent(new Event('crew:shortcuts'))}>
+          Show
+        </button>
+      </div>
       {err && (
         <div className="err" role="alert">
           {err}
@@ -143,12 +156,11 @@ function General({ prefs, onPrefs }) {
 }
 
 // Agent keys: set once, every teammate's agent gets them on its next turn. The server never sends values back.
-function AgentKeys({ mode }) {
+function AgentKeys({ allMock }) {
   const [keys, setKeys] = useState(null);
   const [draft, setDraft] = useState({});
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
-  const [removing, setRemoving] = useState('');
   useEffect(() => {
     api
       .settings()
@@ -158,7 +170,6 @@ function AgentKeys({ mode }) {
   const save = async (patch) => {
     setErr('');
     setMsg('');
-    setRemoving('');
     try {
       const r = await api.saveSettings(patch);
       setKeys(r.keys);
@@ -176,7 +187,7 @@ function AgentKeys({ mode }) {
   return (
     <form className="stack settings-section" onSubmit={submit}>
       <p className="muted">Shared by every teammate. Saved on your server and never shown again.</p>
-      {mode === 'local' && <p className="muted small">Local mock mode doesn't use these.</p>}
+      {allMock && <p className="muted small">Your teammates all use the mock agent, which doesn't need keys.</p>}
       {!keys && !err && <div className="muted">Loading…</div>}
       {(keys || []).map((k) => (
         <label key={k.key}>
@@ -194,21 +205,7 @@ function AgentKeys({ mode }) {
           />
           <span className="muted small">
             <Inline text={k.hint || ''} />{' '}
-            {k.set &&
-              (removing === k.key ? (
-                <>
-                  <button type="button" className="link danger" onClick={() => save({ [k.key]: '' })}>
-                    Yes, remove
-                  </button>{' '}
-                  <button type="button" className="link" onClick={() => setRemoving('')}>
-                    Keep
-                  </button>
-                </>
-              ) : (
-                <button type="button" className="link" onClick={() => setRemoving(k.key)}>
-                  Remove
-                </button>
-              ))}
+            {k.set && <ConfirmButton small label="Remove" question={`Remove the ${k.label}?`} yes="Yes, remove" onConfirm={() => save({ [k.key]: '' })} />}
           </span>
         </label>
       ))}
@@ -250,7 +247,7 @@ function About({ config }) {
         {config?.built && (
           <>
             <dt>Deployed</dt>
-            <dd>{new Date(config.built).toLocaleString()}</dd>
+            <dd>{when(config.built)}</dd>
           </>
         )}
         <dt>Running on</dt>
@@ -266,6 +263,7 @@ function About({ config }) {
       {err && <div className="err">{err}</div>}
       {!log && !err && <div className="muted">Loading…</div>}
       {(log || [])
+        .map((r) => ({ ...r, items: r.items.filter((t) => !/^For developers:/i.test(t)) }))
         .filter((r) => r.items.length)
         .map((r) => (
           <section key={r.version} className="release" aria-label={r.version === 'Unreleased' ? 'Next release' : `v${r.version}`}>

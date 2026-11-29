@@ -81,6 +81,8 @@ function cleanName(name) {
 function uniqueGroupName(name, except) {
   if (store.groups().some((g) => g.id !== except && g.name.toLowerCase() === name.toLowerCase())) throw new Error(`You already have a group called ${name}.`);
 }
+// Teammate names are unique (ignoring case), so @mentions and the sidebar are never ambiguous.
+const nameTaken = (name, except) => store.bots().some((b) => b.id !== except && b.name.toLowerCase() === name.toLowerCase());
 function cleanMembers(list) {
   if (!Array.isArray(list)) throw new Error('members must be a list of teammate ids');
   const ids = [...new Set(list.map(String))];
@@ -140,9 +142,17 @@ export class Crew extends EventEmitter {
 
   async createBot({ name, role = '', agent = 'claude', setup, template, starters, connectors, color }) {
     name = String(name || '')
+      .replace(/\s+/g, ' ')
       .trim()
       .slice(0, 40);
     if (!name) throw new Error('Give your teammate a name.');
+    if (nameTaken(name)) {
+      // A second copy of a marketplace teammate gets a number; a name you typed is yours to change.
+      if (!template) throw new Error(`You already have a teammate called ${name}. Pick another name.`);
+      let n = 2;
+      while (nameTaken(`${name} ${n}`)) n++;
+      name = `${name} ${n}`;
+    }
     if (!AGENTS[agent]) throw new Error(`Unknown agent "${agent}"`);
     role = String(role).slice(0, 8000);
     setup = setup ? String(setup).slice(0, 4000) : undefined;
@@ -165,14 +175,14 @@ export class Crew extends EventEmitter {
     });
     this.emitBot(bot);
     this.provision(bot).catch((e) => {
-      this.say(id, { role: 'system', text: `Could not set up this bot's Sprite: ${e.message}` });
+      this.say(id, { role: 'system', kind: 'error', text: `Couldn't set up ${name}'s computer.`, detail: e.message });
       this.setStatus(id, 'error');
     });
     return bot;
   }
 
   async provision(bot) {
-    this.say(bot.id, { role: 'system', text: this.backend.mode === 'sprites' ? `Creating Sprite crew-${bot.id}...` : 'Creating local stand-in Sprite...' });
+    this.say(bot.id, { role: 'system', text: `Setting up ${bot.name}'s computer…` });
     const { spriteName, home } = await this.backend.createBot(bot);
     Object.assign(bot, store.updateBot(bot.id, { spriteName, home }));
     await this.writeRoleDocs(bot);
@@ -182,9 +192,9 @@ export class Crew extends EventEmitter {
       const p = this.backend.spawnTurn(bot, bot.setup);
       const out = [];
       p.onLine((l) => out.push(l));
-      if ((await p.wait()) !== 0) this.say(bot.id, { role: 'system', text: `Setup script failed:\n${out.join('\n').slice(-1500)}` });
+      if ((await p.wait()) !== 0) this.say(bot.id, { role: 'system', kind: 'error', text: 'The setup script failed.', detail: out.join('\n').slice(-1500) });
     }
-    this.say(bot.id, { role: 'system', text: `${bot.name} is ready on ${spriteName}, running ${AGENTS[bot.agent].label}.` });
+    this.say(bot.id, { role: 'system', text: `${bot.name} is ready, running ${AGENTS[bot.agent].label}.` });
     this.setStatus(bot.id, 'idle');
     this.drain(bot.id);
   }
@@ -221,6 +231,7 @@ export class Crew extends EventEmitter {
     if (name !== undefined) {
       name = String(name).replace(/\s+/g, ' ').trim().slice(0, 40);
       if (!name) throw new Error('Give your teammate a name.');
+      if (nameTaken(name, id)) throw new Error(`You already have a teammate called ${name}.`);
       if (name !== bot.name) patch.name = name;
     }
     if (role !== undefined) {
@@ -373,6 +384,7 @@ export class Crew extends EventEmitter {
   stop(id) {
     const r = this.running.get(id);
     if (r) {
+      (this.stopping ||= new Set()).add(id);
       r.proc.kill();
       this.say(id, { role: 'system', text: 'Stopped.' });
     }
@@ -463,17 +475,24 @@ export class Crew extends EventEmitter {
           usage.input += ev.input;
           usage.output += ev.output;
           usage.cost += ev.cost;
-        } else if (ev.kind === 'done' && ev.error) this.say(bot.id, { role: 'system', text: `Agent error: ${ev.text}` });
+        } else if (ev.kind === 'done' && ev.error) this.say(bot.id, { role: 'system', kind: 'error', text: `${bot.name} hit an error.`, detail: ev.text });
         else if (ev.kind === 'raw' && stream !== 'stderr') raw.push(ev.text);
         else if (ev.kind === 'raw' && stream === 'stderr') raw.push(ev.text);
       }
     });
     const code = await proc.wait();
+    const wasStopped = !!this.stopping?.delete(bot.id);
     clearInterval(poll);
     await this.checkOutbox(bot).catch(() => {});
-    this.expirePending(bot.id, 'The bot stopped waiting before you answered.');
-    if (!replied && raw.length) this.say(bot.id, { role: code === 0 ? 'bot' : 'system', text: raw.join('\n').slice(-4000) });
-    else if (!replied && code !== 0) this.say(bot.id, { role: 'system', text: `Agent exited with code ${code}.` });
+    this.expirePending(bot.id, `${bot.name} finished its turn before you answered. Ask again if you still want it done.`);
+    if (!replied && raw.length && code === 0) this.say(bot.id, { role: 'bot', text: raw.join('\n').slice(-4000) });
+    else if (!replied && code !== 0 && !wasStopped)
+      this.say(bot.id, {
+        role: 'system',
+        kind: 'error',
+        text: `${bot.name} stopped with an error (exit code ${code}). Send your message again to retry.`,
+        detail: raw.join('\n').slice(-4000) || undefined,
+      });
     if (authFail)
       this.say(bot.id, {
         role: 'system',
