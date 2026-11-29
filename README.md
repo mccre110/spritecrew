@@ -91,6 +91,10 @@ Ask a bot in chat ("send me the weather every day at 9") and it asks to add a ro
 
 Bots are told to serve anything with a web UI on `$PORT` (8080 on a Sprite) in the background. The **Preview** tab checks whether something is listening and shows it live in a frame, with Reload and Open. On Sprites it uses the bot Sprite's own URL, which stays private (signed-in Sprites users only) until you flip **Public link**, after a confirm. That change is noted in the bot's thread. Local mode gives each bot its own localhost port; Docker publishes 8080 on a random localhost port.
 
+### Picking connectors
+
+When you hire a teammate you tick its connectors (a marketplace template ticks its own list, among the ones you've connected). Reads from those run without asking. Every write and delete, on every connector, still gets an approval card; **Always allow…** on a card pre-approves that one kind of write (see below). The bot can still ask for unpicked connectors, and you approve each request. Slack performs writes over `GET`, so Slack GETs only skip the card for its read methods. Change the picks at the top of the **Rules** tab.
+
 ### Always-allow rules
 
 On any approval card, **Always allow…** turns your yes into a rule for that bot: same provider, method and path (with `*` for one path part, or a trailing `**`), optionally pinned to body fields such as `channel=#standup`. Where-it-goes fields are pinned by default; what-it-says fields are not. Matching requests then run without a card, marked "Allowed by your rule". Anything already waiting that the rule covers is approved at once. Rules are per bot, made only by you (a bot can't create or widen one), refuse wildcard-only paths, and are listed with usage counts in the **Rules** tab, where you can remove them.

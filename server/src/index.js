@@ -127,6 +127,7 @@ app.patch('/api/groups/:id', wrap(async (req, res) => res.json(crew.updateGroup(
 app.delete('/api/groups/:id', wrap(async (req, res) => { crew.deleteGroup(req.params.id); res.json({ ok: true }); }));
 app.get('/api/groups/:id/messages', (req, res) => (store.group(req.params.id) ? res.json(store.messages(req.params.id)) : res.status(404).json({ error: 'No such group' })));
 app.post('/api/groups/:id/messages', wrap(async (req, res) => { notePrefs(req.body); res.json({ ok: true, mentioned: crew.postToGroup(req.params.id, req.body.text) }); }));
+app.put('/api/bots/:id/connectors', wrap(async (req, res) => res.json({ connectors: crew.setConnectors(req.params.id, req.body.connectors) })));
 app.post('/api/bots/:id/rules', wrap(async (req, res) => res.json(await crew.addRule(req.params.id, req.body))));
 app.delete('/api/bots/:id/rules/:rid', wrap(async (req, res) => { crew.removeRule(req.params.id, req.params.rid); res.json({ ok: true }); }));
 app.get('/api/bots/:id/preview', wrap(async (req, res) => res.json(await crew.preview(req.params.id))));

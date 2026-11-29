@@ -2,10 +2,10 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { freshDataDir, until } from './helpers.js';
 
-let Crew, localBackend, store, isSafeRead, mentioned, ROOM;
+let Crew, localBackend, store, isSafeRead, mentioned, ROOM, isPickedReadFor;
 before(async () => {
   freshDataDir();
-  ({ Crew, mentioned } = await import('../src/crew.js'));
+  ({ Crew, mentioned, isPickedRead: isPickedReadFor } = await import('../src/crew.js'));
   ({ localBackend } = await import('../src/backends/local.js'));
   ({ store, ROOM } = await import('../src/store.js'));
   ({ isSafeRead } = await import('../src/requests.js'));
@@ -428,4 +428,30 @@ test('existing bots get a fresh role doc and sbot when the template changes', as
   crew.send(bot.id, 'hello');
   await until(() => store.bot(bot.id).roleVersion !== 'old' && store.bot(bot.id).status === 'idle');
   assert.match(await crew.backend.readFile(store.bot(bot.id), 'work/CLAUDE.md'), /sbot crew POST \/routines/);
+});
+
+test('picked connectors pre-approve reads only; writes always ask; picks can change', async () => {
+  const crew = new Crew(localBackend());
+  const bot = await crew.createBot({ name: 'Picky', role: 'r', agent: 'mock', connectors: ['slack_bot', 'github', 'Bad!', 'crew', 'github'] });
+  assert.deepEqual(store.bot(bot.id).connectors, ['slack_bot', 'github']); // junk, duplicates and the built-in crew provider dropped
+  await until(() => store.bot(bot.id).status === 'idle');
+  const role = await localBackend().readFile(store.bot(bot.id), 'work/CLAUDE.md');
+  assert.match(role, /github, slack_bot \(picked for you: reads run without asking\)/);
+  assert.match(role, /kagi \(not picked/);
+  // A write to a picked connector still asks.
+  crew.send(bot.id, 'post to slack');
+  await until(() => pending(bot.id));
+  assert.equal(pending(bot.id).request.provider, 'slack_bot');
+  await crew.decide(bot.id, pending(bot.id).id, 'deny');
+  await until(() => store.bot(bot.id).status === 'idle');
+  // A GET to a picked connector that isn't on the built-in read list runs without a card...
+  const b = store.bot(bot.id);
+  const get = { id: 'r1', provider: 'github', method: 'GET', path: '/user', body: '', why: '' };
+  assert.ok(isPickedReadFor(b, get));
+  // ...but Slack GETs can write, so they never count as picked reads.
+  assert.ok(!isPickedReadFor(b, { ...get, provider: 'slack_bot', path: '/chat.postMessage' }));
+  assert.ok(!isPickedReadFor(b, { ...get, method: 'POST' }));
+  assert.ok(!isPickedReadFor(b, { ...get, provider: 'kagi' }));
+  assert.deepEqual(crew.setConnectors(bot.id, []), []);
+  assert.ok(!isPickedReadFor(store.bot(bot.id), get));
 });

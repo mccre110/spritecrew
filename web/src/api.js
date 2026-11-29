@@ -51,6 +51,7 @@ export const api = {
   activity: (days) => call(`/api/activity?days=${days}`),
   room: () => call('/api/room/messages'),
   postRoom: (text) => post('/api/room/messages', { text, tz: tz() }),
+  setConnectors: (id, connectors) => call(`/api/bots/${id}/connectors`, { method: 'PUT', body: JSON.stringify({ connectors }) }),
   addRule: (id, rule) => post(`/api/bots/${id}/rules`, rule),
   deleteRule: (id, rid) => call(`/api/bots/${id}/rules/${rid}`, { method: 'DELETE' }),
   preview: (id) => call(`/api/bots/${id}/preview`),
