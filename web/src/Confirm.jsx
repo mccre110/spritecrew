@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 // The one way to confirm something you can't undo: the button turns into a question with
 // "Yes, …" and "Keep", in place. Focus moves to Keep so Enter never deletes by accident.
@@ -57,16 +58,26 @@ export function ConfirmButton({ label, question, yes, onConfirm, disabled, class
 export const toast = (text) => window.dispatchEvent(new CustomEvent('crew:toast', { detail: text }));
 export function Toasts() {
   const [list, setList] = useState([]);
+  // An open modal makes the rest of the page inert, so a toast raised under one goes inside it to be seen and heard.
+  const [host, setHost] = useState(null);
   useEffect(() => {
     const on = (e) => {
       const id = Math.random();
+      setHost([...document.querySelectorAll('dialog[open]')].filter((d) => d.matches(':modal')).at(-1) || null);
       setList((l) => [...l.slice(-2), { id, text: e.detail }]);
       setTimeout(() => setList((l) => l.filter((t) => t.id !== id)), 4000);
     };
     window.addEventListener('crew:toast', on);
     return () => window.removeEventListener('crew:toast', on);
   }, []);
-  return (
+  useEffect(() => {
+    if (!host) return;
+    const gone = () => setHost(null);
+    host.addEventListener('close', gone);
+    return () => host.removeEventListener('close', gone);
+  }, [host]);
+  const live = host?.isConnected && host.open ? host : null;
+  const box = (
     <div className="toasts" role="status" aria-live="polite">
       {list.map((t) => (
         <div key={t.id} className="toast">
@@ -75,4 +86,5 @@ export function Toasts() {
       ))}
     </div>
   );
+  return live ? createPortal(box, live) : box;
 }

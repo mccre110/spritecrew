@@ -14,7 +14,10 @@ export function PickList({ config, value, onChange, name = 'this teammate' }) {
   return (
     <fieldset className="picks">
       <legend>Connectors</legend>
-      <span className="muted small">{name} can read from these without asking. Writes always ask you first.</span>
+      <span className="muted small">
+        {name} can read from ticked connectors without asking. A few safe reads, like GitHub lookups and Kagi web search, run for every teammate. Writes always
+        ask you first.
+      </span>
       <div className="pick-row">
         {all.map((p) => (
           <label key={p} className="toggle">

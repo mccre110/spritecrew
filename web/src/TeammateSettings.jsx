@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from './Icon.jsx';
 import { api } from './api.js';
 import { Routines } from './Routines.jsx';
@@ -25,11 +25,17 @@ export const TEAMMATE_SECTIONS = [
 export function TeammateSettings({ bot, config, tz, section, onSection, onClose, onDeleted, onRan }) {
   const dlg = useRef(null);
   const tab = useRef(null);
-  // Unsaved profile edits aren't thrown away by Esc or ✕: you're asked first.
-  const dirty = useRef(false);
+  // Unsaved edits (profile, memory, a routine draft) aren't thrown away by Esc or ✕: you're asked first.
+  const [dirtyBy, setDirtyBy] = useState({});
+  const onDirty = useMemo(
+    () => Object.fromEntries(['profile', 'memory', 'routines'].map((k) => [k, (d) => setDirtyBy((m) => (!!m[k] === d ? m : { ...m, [k]: d }))])),
+    [],
+  );
+  const unsaved = Object.keys(dirtyBy).filter((k) => dirtyBy[k]);
   const [leaving, setLeaving] = useState(false);
+  const keep = useRef(null);
   const tryClose = (e) => {
-    if (dirty.current) {
+    if (unsaved.length) {
       e?.preventDefault();
       setLeaving(true);
     } else if (!e) dlg.current?.close();
@@ -38,11 +44,43 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
     dlg.current?.showModal();
     tab.current?.focus();
   }, []);
+  // Focus "Keep editing" once when the bar appears; drop the bar once nothing is unsaved.
+  useEffect(() => {
+    if (leaving) keep.current?.focus();
+  }, [leaving]);
+  useEffect(() => {
+    if (leaving && !unsaved.length) setLeaving(false);
+  }, [leaving, unsaved.length]);
+  const what = unsaved.map((k) => ({ profile: 'profile', memory: 'memory', routines: 'new routine' })[k]).join(' and ');
   const ready = bot.status !== 'provisioning';
-  const count = { routines: (bot.routines || []).filter((r) => r.enabled).length, access: (bot.rules || []).length };
+  const count = { routines: (bot.routines || []).length, access: (bot.rules || []).length };
   const base = 'mate';
+  // Chrome can close a modal on Esc without a cancelable cancel event (a second Esc with no click between),
+  // so a close with unsaved edits reopens the drawer and asks instead.
+  const discarding = useRef(false);
+  const closed = () => {
+    if (unsaved.length && !discarding.current) {
+      dlg.current?.showModal();
+      setLeaving(true);
+      setTimeout(() => keep.current?.focus(), 0);
+      return;
+    }
+    onClose();
+  };
   return (
-    <dialog ref={dlg} className="drawer" onClose={onClose} onCancel={tryClose} aria-labelledby="mate-title">
+    <dialog
+      ref={dlg}
+      className="drawer"
+      onClose={closed}
+      onCancel={tryClose}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && !e.defaultPrevented && unsaved.length) {
+          e.preventDefault();
+          setLeaving(true);
+        }
+      }}
+      aria-labelledby="mate-title"
+    >
       <div className="drawer-head">
         <span className="avatar" style={avatarStyle(bot)} aria-hidden>
           {initial(bot.name)}
@@ -54,11 +92,19 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
       </div>
       {leaving && (
         <div className="leave-bar" role="alertdialog" aria-label="Unsaved changes">
-          <span>You have unsaved changes to {bot.name}'s profile.</span>
-          <button className="ghost danger small" onClick={() => dlg.current?.close()}>
+          <span>
+            You have unsaved changes to {bot.name}'s {what}.
+          </span>
+          <button
+            className="ghost danger small"
+            onClick={() => {
+              discarding.current = true;
+              dlg.current?.close();
+            }}
+          >
             Discard and close
           </button>
-          <button className="ghost small" data-autofocus onClick={() => setLeaving(false)} ref={(b) => b?.focus()}>
+          <button className="ghost small" data-autofocus onClick={() => setLeaving(false)} ref={keep}>
             Keep editing
           </button>
         </div>
@@ -78,7 +124,7 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
         }))}
       />
       <div className="drawer-body" role="tabpanel" id={panelId(base, section)} aria-labelledby={tabId(base, section)}>
-        {section === 'profile' && <Profile bot={bot} onDeleted={onDeleted} onDirty={(d) => (dirty.current = d)} />}
+        {section === 'profile' && <Profile bot={bot} onDeleted={onDeleted} onDirty={onDirty.profile} />}
         {section === 'access' && (
           <>
             <div className="drawer-section">
@@ -95,13 +141,14 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
           <Routines
             bot={bot}
             tz={tz}
+            onDirty={onDirty.routines}
             onRan={() => {
               dlg.current?.close();
               onRan?.();
             }}
           />
         )}
-        {section === 'memory' && <Memory bot={bot} />}
+        {section === 'memory' && <Memory bot={bot} onDirty={onDirty.memory} />}
       </div>
     </dialog>
   );

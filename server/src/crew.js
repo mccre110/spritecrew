@@ -232,7 +232,7 @@ export class Crew extends EventEmitter {
     if (name !== undefined) {
       name = String(name).replace(/\s+/g, ' ').trim().slice(0, 40);
       if (!name) throw new Error('Give your teammate a name.');
-      if (nameTaken(name, id)) throw new Error(`You already have a teammate called ${name}.`);
+      if (nameTaken(name, id)) throw new Error(`You already have a teammate called ${name}. Pick another name.`);
       if (name !== bot.name) patch.name = name;
     }
     if (role !== undefined) {
@@ -270,7 +270,7 @@ export class Crew extends EventEmitter {
       role: 'system',
       text: connectors.length
         ? `${bot.name} can now read from ${connectors.join(', ')} without asking. Writes still ask you first.`
-        : `${bot.name} has no picked connectors now. Its requests ask you first.`,
+        : `${bot.name} has no picked connectors now. Apart from safe reads like GitHub lookups and web search, its requests ask you first.`,
     });
     return connectors;
   }

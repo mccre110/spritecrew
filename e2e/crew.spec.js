@@ -220,7 +220,7 @@ test('connectors: compact sub-menu, add one from it', async ({ page }) => {
   const dlg = page.locator('dialog.modal');
   await expect(page.getByRole('dialog', { name: 'Add a connector' })).toBeVisible();
   await expect(dlg).toBeVisible();
-  await expect(dlg.locator('.catalog-item', { hasText: 'GitHub' })).toContainText('connected');
+  await expect(dlg.locator('.catalog-item', { hasText: 'GitHub' })).toContainText('Connected');
   await dlg.getByRole('button', { name: /Custom API/ }).click();
   await dlg.getByLabel(/Short name/).fill('Acme');
   await dlg.getByLabel('Base URL').fill('http://not-secure.example');
@@ -278,7 +278,7 @@ test('routines: schedule one, see when it runs next, run it now', async ({ page 
 
   await item.getByLabel('Morning hello enabled').click();
   await expect(item).toContainText('Paused');
-  await expect(d.getByRole('tab', { name: 'Routines', exact: true })).toBeVisible();
+  await expect(d.getByRole('tab', { name: 'Routines · 1' })).toBeVisible();
 
   await item.getByRole('button', { name: 'Run now' }).click();
   await expect(page.locator('.bubble.user').last()).toContainText('Routine: Morning hello');
@@ -350,7 +350,7 @@ test('crew room: @mention autocomplete, only mentioned bots answer, replies link
   await hire(page, b);
   await page.getByRole('button', { name: 'Crew room' }).click();
   await expect(page.getByRole('heading', { name: '# Crew room' })).toBeVisible();
-  const box = page.getByRole('combobox', { name: 'Message Crew room' });
+  const box = page.getByRole('textbox', { name: 'Message Crew room' });
   await box.fill(`@${a.slice(0, 5).toLowerCase()}`);
   const menu = page.getByRole('listbox', { name: 'Mention a teammate' });
   await expect(menu.getByRole('option')).toHaveCount(1);
@@ -437,7 +437,7 @@ test('groups: create one with chosen members, only they answer, rename and delet
   await dlg.getByRole('button', { name: 'Create group' }).click();
   await expect(page.getByRole('heading', { name: '# Ops' })).toBeVisible();
   // One member: no @mention needed.
-  const box = page.getByRole('combobox', { name: 'Message Ops' });
+  const box = page.getByRole('textbox', { name: 'Message Ops' });
   await box.fill('morning');
   await box.press('Enter');
   const log = page.getByRole('log', { name: 'Ops' });
@@ -630,7 +630,7 @@ test('a group message with no @mention asks for one instead of going nowhere', a
   await hire(page, uniq('Ann'));
   await hire(page, uniq('Bea'));
   await page.getByRole('button', { name: /^Crew room/ }).click();
-  const box = page.getByRole('combobox', { name: 'Message Crew room' });
+  const box = page.getByRole('textbox', { name: 'Message Crew room' });
   await box.fill('anyone there?');
   await box.press('Enter');
   await expect(page.getByRole('alert')).toContainText('Add an @mention so someone answers');
@@ -677,7 +677,7 @@ test('a group says when a mentioned teammate is waiting for your OK', async ({ p
   const name = uniq('Gwen');
   await hire(page, name);
   await page.getByRole('button', { name: /^Crew room/ }).click();
-  await page.getByRole('combobox', { name: 'Message Crew room' }).fill(`@${name} file an issue on octocat/hello-world`);
+  await page.getByRole('textbox', { name: 'Message Crew room' }).fill(`@${name} file an issue on octocat/hello-world`);
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Send' }).click();
   const row = page.locator('.waiting-row', { hasText: `${name} needs your OK` });
@@ -705,10 +705,36 @@ test('focus never falls to the page after a control goes away, and unsaved edits
   await page.keyboard.press('Escape');
   await expect(d.getByRole('alertdialog', { name: 'Unsaved changes' })).toBeVisible();
   await expect(d.getByRole('button', { name: 'Keep editing' })).toBeFocused();
-  await page.keyboard.press('Enter');
+  // A second Esc still doesn't throw the edits away.
+  await page.keyboard.press('Escape');
+  await expect(d).toBeVisible();
+  await expect(d.getByLabel('Role')).toHaveValue('Edited but not saved');
+  await d.getByRole('button', { name: 'Keep editing' }).click();
   await d.getByRole('button', { name: 'Save changes' }).click();
   await expect(d.getByRole('button', { name: 'Save changes' })).toBeDisabled();
   expect(await onBody()).toBe(false);
   await page.keyboard.press('Escape');
   await expect(d).toHaveCount(0);
+});
+
+test('memory edits and a routine draft are guarded too; the bar goes once they are saved', async ({ page }) => {
+  const name = uniq('Gus');
+  await hire(page, name);
+  const d = await mate(page, name, 'Memory');
+  const box = d.getByRole('textbox', { name: `${name}'s memory` });
+  await box.fill('# Memory\n\n- an unsaved note\n');
+  await page.keyboard.press('Escape');
+  await expect(d.getByRole('alertdialog', { name: 'Unsaved changes' })).toContainText('memory');
+  await d.getByRole('button', { name: 'Save memory' }).click();
+  await expect(d.getByRole('alertdialog', { name: 'Unsaved changes' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(d).toHaveCount(0);
+});
+
+test('phone landscape keeps the menu button', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.reload();
+  await expect(page.locator('.sidebar')).not.toBeInViewport();
+  await page.getByRole('button', { name: /^Open menu/ }).click();
+  await expect(page.locator('.sidebar')).toBeInViewport();
 });

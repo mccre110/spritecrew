@@ -116,8 +116,9 @@ export function AllowForm({ bot, m, onCancel }) {
   };
   const box = useRef(null);
   useEffect(() => {
-    box.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
-    box.current?.querySelector('input')?.focus();
+    // Focus first without scrolling, then bring the whole form (its buttons too) into view.
+    box.current?.querySelector('input')?.focus({ preventScroll: true });
+    box.current?.scrollIntoView?.({ block: 'nearest' });
   }, []);
   return (
     <div

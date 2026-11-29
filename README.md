@@ -93,7 +93,7 @@ Bots are told to serve anything with a web UI on `$PORT` (8080 on a Sprite) in t
 
 ### Picking connectors
 
-When you hire a teammate you tick its connectors (a marketplace template ticks its own list, among the ones you've connected). Reads from those run without asking. Every write and delete, on every connector, still gets an approval card; **Always allow…** on a card pre-approves that one kind of write (see below). The bot can still ask for unpicked connectors, and you approve each request. Slack performs writes over `GET`, so Slack GETs only skip the card for its read methods. Change the picks under **Access** in its settings.
+When you hire a teammate you tick its connectors (a marketplace template ticks its own list, among the ones you've connected). Reads from those run without asking. A few safe reads run for every teammate whatever you tick: GitHub reads, Kagi search and page extraction, and Slack's list and history methods. Every write and delete, on every connector, still gets an approval card; **Always allow…** on a card pre-approves that one kind of write (see below). The bot can still ask for unpicked connectors, and you approve each request. Slack performs writes over `GET`, so Slack GETs only skip the card for its read methods. Change the picks under **Access** in its settings.
 
 ### Always-allow rules
 
