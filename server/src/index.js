@@ -158,7 +158,19 @@ app.get(
 app.get('/api/bots/:id/export', (req, res) => {
   const b = store.bot(req.params.id);
   if (!b) return res.status(404).json({ error: 'No such bot' });
-  res.json({ id: b.id, name: b.name, tagline: '', author: '', agent: b.agent, connectors: [], role: b.role, setup: b.setup, starters: b.starters });
+  res.json({
+    id: b.id,
+    name: b.name,
+    tagline: '',
+    author: '',
+    agent: b.agent,
+    color: b.color,
+    desktop: b.desktop?.on || undefined,
+    connectors: [],
+    role: b.role,
+    setup: b.setup,
+    starters: b.starters,
+  });
 });
 app.get('/api/bots', (_req, res) => res.json(store.bots()));
 app.post(

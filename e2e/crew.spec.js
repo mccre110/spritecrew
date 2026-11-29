@@ -148,6 +148,28 @@ test('marketplace: add a template to the crew', async ({ page }) => {
   await expect(page.locator('.card', { hasText: 'Herald' }).getByRole('button', { name: 'Hire another' })).toBeVisible();
 });
 
+test('marketplace: a template brings its color and desktop', async ({ page }) => {
+  const teal = /13, 148, 136/;
+  const bots = await (await page.request.get('/api/bots', { headers: { 'X-Crew-Token': TOKEN } })).json();
+  const tealTaken = bots.some((b) => b.color === '#0d9488');
+  await market(page);
+  const card = page.locator('.card', { hasText: 'Pixel' });
+  await expect(card.locator('.avatar')).toHaveCSS('background-image', teal);
+  await expect(card.locator('.chip', { hasText: 'Desktop' })).toBeVisible();
+  await card.getByRole('button', { name: 'Hire Pixel' }).click();
+  await expect(page.getByRole('heading', { name: 'Pixel' })).toBeVisible();
+  const avatar = page.getByRole('button', { name: "Pixel's profile" });
+  if (tealTaken) await expect(avatar).not.toHaveCSS('background-image', teal);
+  else await expect(avatar).toHaveCSS('background-image', teal);
+  await expect(page.getByText("Pixel's desktop is ready")).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Desktop' })).toBeVisible();
+  // A second copy doesn't wear the same color as the first.
+  await market(page);
+  await page.locator('.card', { hasText: 'Pixel' }).getByRole('button', { name: 'Hire another' }).click();
+  await expect(page.getByRole('heading', { name: 'Pixel 2' })).toBeVisible();
+  await expect(page.getByRole('button', { name: "Pixel 2's profile" })).not.toHaveCSS('background-image', teal);
+});
+
 test('long names and paths do not break the layout', async ({ page }) => {
   const long = 'L' + 'o'.repeat(36) + 'ng' + Date.now().toString(36).slice(-1); // 40 chars, the max
   await hire(page, long);

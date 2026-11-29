@@ -10,7 +10,7 @@ Built for [Fly.io Hacksgiving 2026](https://fly.io/hacksgiving/).
 
 - **Your agents never hold your keys.** Bots call GitHub, Kagi and Slack through [Sprites Connectors](https://docs.fly.io/sprites/concepts/connectors). The Sprite sends no token; the Connector adds it on the way to the provider. Spritecrew goes one step further: the Connectors only trust a separate *approval desk* Sprite, so a bot can't reach them at all except through you.
 - **Bring your own model.** Each teammate runs a CLI agent that ships on Sprites. Log in once on the Sprite with your existing subscription, or pass a key.
-- **Open source, open marketplace.** Teammates are plain JSON templates (`marketplace/`). Share yours with a PR or host a registry.
+- **Open source, open marketplace.** Teammates are plain JSON templates (`marketplace/`): twelve built in, from a PR fixer and a QA tester with its own desktop to a docs writer, a data analyst and a code tutor. A template can set its profile color and turn on a desktop. Share yours with a PR or host a registry.
 
 ## How it works
 

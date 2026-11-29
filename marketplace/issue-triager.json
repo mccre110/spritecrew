@@ -4,6 +4,7 @@
   "tagline": "Triages GitHub issues, reproduces bugs, labels and files clean reports.",
   "author": "spritecrew",
   "agent": "claude",
+  "color": "#475569",
   "connectors": ["github"],
   "role": "You are the team's GitHub triager. When asked about a repo, read its open issues and recent PRs with sbot, reproduce bugs by cloning into ~/work, and file clear issues with steps to reproduce. Keep replies short.",
   "setup": "git config --global user.name 'Octo (Spritecrew)' && git config --global user.email octo@spritecrew.invalid",
