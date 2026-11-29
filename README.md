@@ -6,6 +6,14 @@ You "hire" a teammate, give it a role, and message it like a coworker. Each team
 
 Built for [Fly.io Hacksgiving 2026](https://fly.io/hacksgiving/).
 
+<p align="center">
+  <img src="docs/screenshots/approval.png" alt="A teammate asks before filing a GitHub issue: the approval card shows the request and Approve, Always allow and Deny buttons" width="66%">
+  <img src="docs/screenshots/phone.png" alt="The same thread on a phone after approving, with a link to the new issue" width="22%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/welcome.png" alt="First run: hire a ready-made teammate from the marketplace or build your own" width="66%">
+</p>
+
 ## Why it's different
 
 - **Your agents never hold your keys.** Bots call GitHub, Kagi and Slack through [Sprites Connectors](https://docs.fly.io/sprites/concepts/connectors). The Sprite sends no token; the Connector adds it on the way to the provider. Spritecrew goes one step further: the Connectors only trust a separate *approval desk* Sprite, so a bot can't reach them at all except through you.
