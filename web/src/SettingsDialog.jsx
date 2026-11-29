@@ -9,6 +9,7 @@ import { when } from './time.js';
 export const SECTIONS = [
   ['general', 'General'],
   ['keys', 'Agent keys'],
+  ['marketplace', 'Marketplace'],
   ['usage', 'Usage & cost'],
   ['about', 'About'],
 ];
@@ -55,6 +56,7 @@ export function SettingsDialog({ section, onSection, onClose, config, bots, pref
         </div>
         {section === 'general' && <General prefs={prefs} onPrefs={onPrefs} />}
         {section === 'keys' && <AgentKeys allMock={bots.length > 0 && bots.every((b) => b.agent === 'mock')} />}
+        {section === 'marketplace' && <Registries />}
         {section === 'usage' && (
           <Activity
             embedded
@@ -233,6 +235,116 @@ function AgentKeys({ allMock }) {
         </button>
       </div>
     </form>
+  );
+}
+
+// Extra marketplace registries: anyone can host a JSON array of templates, and its teammates show up in the Marketplace.
+function Registries() {
+  const [list, setList] = useState(null);
+  const [url, setUrl] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [loadErr, setLoadErr] = useState('');
+  const input = useRef(null);
+  useEffect(() => {
+    api
+      .registries()
+      .then(setList)
+      .catch((x) => setLoadErr(x.message));
+  }, []);
+  const add = async (e) => {
+    e.preventDefault();
+    if (!url.trim() || busy) return;
+    setBusy(true);
+    setErr('');
+    try {
+      setList(await api.addRegistry(url.trim()));
+      window.dispatchEvent(new Event('crew:registries'));
+      setUrl('');
+      toast('Registry added. Its teammates are in the Marketplace.');
+    } catch (x) {
+      // A network error isn't the URL's fault, so it doesn't go under the field.
+      if (x.status === 0) return toast(x.message);
+      setErr(x.message);
+      input.current?.focus();
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async (u) => {
+    try {
+      setList(await api.removeRegistry(u));
+      window.dispatchEvent(new Event('crew:registries'));
+      toast('Registry removed.');
+    } catch (x) {
+      setLoadErr(x.message);
+    }
+  };
+  return (
+    <div className="stack settings-section">
+      <p className="muted">Add teammates from other registries to your Marketplace.</p>
+      {!list && !loadErr && <div className="muted">Loading…</div>}
+      {loadErr && (
+        <div className="err" role="alert">
+          {loadErr}
+        </div>
+      )}
+      {list && (
+        <ul className="registries" aria-label="Registries">
+          <li className="setting-row">
+            <div>
+              <div>Built-in</div>
+              <span className="muted small">Ships with Spritecrew</span>
+            </div>
+          </li>
+          {list.map((r) => (
+            <li key={r.url} className="setting-row">
+              <div className="registry-url">
+                <div>{r.url}</div>
+                <span className={`small ${r.error ? 'warn' : 'muted'}`}>
+                  {r.error ? `Can't load: ${r.error}` : `${r.count} teammate${r.count === 1 ? '' : 's'}`}
+                </span>
+              </div>
+              {r.from === 'env' ? (
+                <span className="muted small" title="Set on the server in CREW_REGISTRY_URLS">
+                  Set on server
+                </span>
+              ) : (
+                <ConfirmButton small label="Remove" question="Remove this registry?" yes="Yes, remove" onConfirm={() => remove(r.url)} />
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <form className="stack" onSubmit={add}>
+        <label>
+          Add a registry
+          <input
+            ref={input}
+            type="url"
+            inputMode="url"
+            spellCheck={false}
+            autoComplete="off"
+            placeholder="https://example.com/crew.json"
+            value={url}
+            onChange={(e) => {
+              setUrl(e.target.value);
+              setErr('');
+            }}
+            aria-invalid={!!err}
+            aria-describedby="registry-hint"
+          />
+          <span id="registry-hint" className={err ? 'err small' : 'muted small'} role={err ? 'alert' : undefined}>
+            {err || 'A link to a JSON array of teammate templates.'}
+          </span>
+        </label>
+        <div className="row">
+          <button className="primary" type="submit" disabled={busy || !url.trim()}>
+            {busy ? 'Checking…' : 'Add'}
+          </button>
+        </div>
+      </form>
+    </div>
   );
 }
 

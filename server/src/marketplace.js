@@ -1,5 +1,5 @@
 // Marketplace: shareable bot definitions. Local files in /marketplace plus any
-// remote registries (JSON arrays) listed in CREW_REGISTRY_URLS.
+// remote registries (JSON arrays): ones listed in CREW_REGISTRY_URLS, and ones added in Settings › Marketplace.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,21 +13,85 @@ const clean = (t, source) => ({
   ...Object.fromEntries(FIELDS.filter((k) => keep(t, k)).map((k) => [k, k === 'color' ? t[k].toLowerCase() : t[k]])),
   source,
 });
+export const MAX_REGISTRIES = 20;
 
-export async function listTemplates() {
-  const out = readdirSync(DIR)
-    .filter((f) => f.endsWith('.json'))
-    .map((f) => clean(JSON.parse(readFileSync(join(DIR, f), 'utf8')), 'built-in'));
-  for (const url of (process.env.CREW_REGISTRY_URLS || '')
+const envUrls = () =>
+  (process.env.CREW_REGISTRY_URLS || '')
     .split(',')
     .map((s) => s.trim())
-    .filter(Boolean)) {
-    try {
-      const list = await (await fetch(url, { signal: AbortSignal.timeout(5000) })).json();
-      for (const t of Array.isArray(list) ? list : [list]) if (t?.id && t?.role) out.push(clean(t, new URL(url).host));
-    } catch (e) {
-      console.warn(`registry ${url}: ${e.message}`);
-    }
-  }
+    .filter(Boolean);
+
+// Every registry the server reads: the env var's first (set by whoever runs the server), then the ones added in the app.
+export function registries(saved = []) {
+  const seen = new Set();
+  const out = [];
+  for (const [url, from] of [...envUrls().map((u) => [u, 'env']), ...(Array.isArray(saved) ? saved : []).map((u) => [u, 'settings'])])
+    if (!seen.has(url)) seen.add(url) && out.push({ url, from });
   return out;
+}
+
+// A registry URL someone typed: http(s) only, normalised so the same one can't be added twice.
+export function parseRegistryUrl(s) {
+  const raw = typeof s === 'string' ? s.trim() : '';
+  if (!raw) throw new Error('Paste the registry URL');
+  if (raw.length > 500) throw new Error('That URL is too long');
+  let u;
+  try {
+    u = new URL(raw);
+  } catch {
+    throw new Error("That isn't a URL. It should start with https://");
+  }
+  if (!['https:', 'http:'].includes(u.protocol)) throw new Error('Use an https:// URL');
+  if (u.username || u.password) throw new Error("Don't put a password in the URL");
+  return u.href;
+}
+
+// One registry's teammates. Entries without an id and role are skipped.
+export async function fetchRegistry(url) {
+  let r;
+  try {
+    r = await fetch(url, { signal: AbortSignal.timeout(5000) });
+  } catch (e) {
+    throw new Error(e.name === 'TimeoutError' ? 'timed out' : "couldn't reach it");
+  }
+  if (!r.ok) throw new Error(`got HTTP ${r.status}`);
+  let list;
+  try {
+    list = await r.json();
+  } catch {
+    throw new Error("it isn't JSON");
+  }
+  return (Array.isArray(list) ? list : [list]).filter((t) => t?.id && t?.role).map((t) => clean(t, new URL(url).host));
+}
+
+export function builtIns() {
+  return readdirSync(DIR)
+    .filter((f) => f.endsWith('.json'))
+    .map((f) => clean(JSON.parse(readFileSync(join(DIR, f), 'utf8')), 'built-in'));
+}
+
+export async function listTemplates(saved = []) {
+  const out = builtIns();
+  const lists = await Promise.all(
+    registries(saved).map(({ url }) =>
+      fetchRegistry(url).catch((e) => {
+        console.warn(`registry ${url}: ${e.message}`);
+        return [];
+      }),
+    ),
+  );
+  return out.concat(...lists);
+}
+
+// For Settings: each registry with how many teammates it lists right now, or why it couldn't be read.
+export function registryStatus(saved = []) {
+  return Promise.all(
+    registries(saved).map(async (r) => {
+      try {
+        return { ...r, count: (await fetchRegistry(r.url)).length };
+      } catch (e) {
+        return { ...r, error: e.message };
+      }
+    }),
+  );
 }

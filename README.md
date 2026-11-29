@@ -10,7 +10,7 @@ Built for [Fly.io Hacksgiving 2026](https://fly.io/hacksgiving/).
 
 - **Your agents never hold your keys.** Bots call GitHub, Kagi and Slack through [Sprites Connectors](https://docs.fly.io/sprites/concepts/connectors). The Sprite sends no token; the Connector adds it on the way to the provider. Spritecrew goes one step further: the Connectors only trust a separate *approval desk* Sprite, so a bot can't reach them at all except through you.
 - **Bring your own model.** Each teammate runs a CLI agent that ships on Sprites. Log in once on the Sprite with your existing subscription, or pass a key.
-- **Open source, open marketplace.** Teammates are plain JSON templates (`marketplace/`): twelve built in, from a PR fixer and a QA tester with its own desktop to a docs writer, a data analyst and a code tutor. A template can set its profile color and turn on a desktop. Share yours with a PR or host a registry.
+- **Open source, open marketplace.** Teammates are plain JSON templates (`marketplace/`): twelve built in, from a PR fixer and a QA tester with its own desktop to a docs writer, a data analyst and a code tutor. A template can set its profile color and turn on a desktop. Share yours with a PR, or host a registry and add it in **Settings › Marketplace**.
 
 ## How it works
 
@@ -136,6 +136,10 @@ A thread has three tabs: **Chat**, **Preview** and **Terminal**, plus **Desktop*
 ### Time zone
 
 Routines and teammates use your time zone. Until you pick one in **Settings › General**, it follows the browser you last messaged from; once picked, it stays put. If another browser changed it, General says so and offers yours.
+
+### Marketplace registries
+
+A registry is a JSON array of templates (see [marketplace/README.md](marketplace/README.md)) at any http(s) URL. Add one under **Settings › Marketplace** and its teammates show up in the Marketplace, labelled with its host. Spritecrew checks the URL when you add it and shows how many teammates each registry lists, or why it can't load. Whoever runs the server can also list registries in `CREW_REGISTRY_URLS` (comma-separated); those show as **Set on server** and can only be removed there.
 
 ### Activity and cost
 
