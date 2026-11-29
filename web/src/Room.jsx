@@ -60,6 +60,8 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
     const before = text.slice(0, caret).replace(/@[\w-]*$/, `@${b.id === 'all' ? 'all' : handle(b)} `);
     setText(before + text.slice(caret));
     setPick(0);
+    // Picked: close the list until the person types again (the caret moves after this render).
+    setDismissed(true);
     caretTo.current = before.length;
     input.current?.focus();
   };

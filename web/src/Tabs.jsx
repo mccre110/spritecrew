@@ -3,6 +3,20 @@ import { useRef } from 'react';
 export const tabId = (base, k) => `${base}-tab-${k}`;
 export const panelId = (base, k) => `${base}-panel-${k}`;
 
+// Was the last thing the person did a click on the tab with this key, with focus still on it?
+// Any key press since then means they moved on by keyboard. Lazy-loaded panels (the terminal) ask this.
+let lastPointer = null;
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', (e) => (lastPointer = e.target), true);
+  window.addEventListener('keydown', () => (lastPointer = null), true);
+}
+export function clickedTabNow(key) {
+  const tab = lastPointer?.closest?.('[role="tab"]');
+  if (!tab || !tab.id.endsWith(`-tab-${key}`)) return false;
+  const a = document.activeElement;
+  return a === tab || !a || a === document.body;
+}
+
 // The ARIA tabs pattern: one tab in the Tab order, arrow keys, Home and End move between them.
 export function Tabs({ items, value, onChange, base, label, className = 'tabs', tabRef }) {
   const list = useRef(null);

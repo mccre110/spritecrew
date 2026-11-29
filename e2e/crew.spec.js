@@ -1007,3 +1007,49 @@ test('a profile name error sits under Name and clears as you type', async ({ pag
   await field.fill('X');
   await expect(d.getByText('Give your teammate a name.')).toHaveCount(0);
 });
+
+test('a new group with no members points at the members, not the name', async ({ page }) => {
+  await hire(page, uniq('Rory'));
+  await page.getByRole('button', { name: 'New group' }).click();
+  const dlg = page.getByRole('dialog', { name: 'New group' });
+  await dlg.getByLabel('Name').fill('Nobody');
+  await dlg.getByRole('button', { name: 'Create group' }).click();
+  await expect(dlg.getByRole('alert')).toHaveText('Pick at least one teammate.');
+  await expect(dlg.getByLabel('Name')).not.toHaveAttribute('aria-describedby', 'group-err');
+  await expect(dlg.getByRole('group', { name: 'Members' })).toHaveAccessibleDescription('Pick at least one teammate.');
+  await expect(dlg.locator('.member-picks input').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+});
+
+test('after a click and F6, arrowing back onto Terminal keeps focus on the tab', async ({ page }) => {
+  await hire(page, uniq('Kbd'));
+  await page.getByRole('tab', { name: 'Terminal' }).click();
+  await expect(page.getByText(/^Shell on /)).toBeVisible();
+  await expect(page.locator('.xterm-helper-textarea')).toBeFocused();
+  await page.keyboard.press('F6');
+  const tab = page.getByRole('tab', { name: 'Terminal' });
+  await expect(tab).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(page.getByRole('tab', { name: 'Chat' })).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(tab).toBeFocused();
+  await page.waitForTimeout(300);
+  await expect(tab).toBeFocused();
+});
+
+test('picking an @mention closes the list, and the next Enter sends', async ({ page }) => {
+  const a = uniq('Rory');
+  await hire(page, a);
+  await hire(page, uniq('Sasha'));
+  await page
+    .getByRole('button', { name: /^Crew room/ })
+    .first()
+    .click();
+  const box = page.getByRole('combobox', { name: 'Message Crew room' });
+  await box.fill(`hi @${a.slice(0, -1).toLowerCase()}`); // unique: other tests hire Rorys too
+  await box.press('Enter');
+  await expect(box).toHaveValue(`hi @${a} `);
+  await expect(box).toHaveAttribute('aria-expanded', 'false');
+  await box.press('Enter');
+  await expect(page.getByRole('log', { name: 'Crew room' }).locator('.bubble.user .text').last()).toHaveText(`hi @${a}`);
+});

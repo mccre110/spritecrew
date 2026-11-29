@@ -272,7 +272,7 @@ function Registries() {
     e.preventDefault();
     if (!url.trim() || busy) return;
     if (!/^https?:\/\/[^\s/]+\.?[^\s]*$/i.test(url.trim())) {
-      setErr('Enter the full address, starting with https://, e.g. https://example.com/crew.json.');
+      setErr('Enter the full address, starting with https:// (or http://), e.g. https://example.com/crew.json.');
       input.current?.focus();
       return;
     }
