@@ -2643,6 +2643,11 @@ label.custom-color {
   gap: 2px;
   min-width: 0;
 }
+.stack .setting-text label {
+  display: block;
+  font-size: inherit;
+  color: var(--text);
+}
 /* An on/off switch: a button with role=switch, the knob slides right when on. */
 .switch {
   position: relative;
