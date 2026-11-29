@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
-import { store } from './store.js';
+import { store, ROOM } from './store.js';
 import { AGENTS, parseLine } from './agents.js';
 import { validateRequest, isSafeRead } from './requests.js';
 import { secrets } from './secrets.js';
@@ -18,6 +18,13 @@ const now = () => new Date().toISOString();
 const AUTH_FAIL = /not logged in|please run \/login|invalid api key|authentication_error|OAuth token has expired|OPENAI_API_KEY|GEMINI_API_KEY is not set|please set an auth method/i;
 
 const MEMORY_MAX = 32_000;
+
+// @octo, @Patch, @all. Matches a bot's id or its name without spaces, case-insensitively.
+export function mentioned(text, bots) {
+  const tags = [...String(text).matchAll(/(^|[^\w@])@([\w-]{1,64})/g)].map((m) => m[2].toLowerCase());
+  if (tags.some((t) => ['all', 'crew', 'everyone'].includes(t))) return bots.filter((b) => b.status !== 'error');
+  return bots.filter((b) => tags.includes(b.id) || tags.includes(b.name.toLowerCase().replace(/\s+/g, '')));
+}
 const MEMORY_SEED = `# Memory\n\nNotes this teammate keeps between conversations. You can edit them too.\n\n`;
 
 export class Crew extends EventEmitter {
@@ -144,8 +151,10 @@ export class Crew extends EventEmitter {
     const bot = store.bot(id);
     if (!bot) throw new Error('No such bot');
     if (!String(text).trim()) throw new Error('Message is empty');
-    this.say(id, { role: 'user', text, ...(meta.routine ? { routine: meta.routine } : {}), ...(meta.handoff ? { handoff: meta.handoff } : {}) });
-    (this.queue.get(id) || this.queue.set(id, []).get(id)).push({ text, meta });
+    const tags = ['routine', 'handoff', 'room'].filter((k) => meta[k]).map((k) => [k, meta[k]]);
+    this.say(id, { role: 'user', text, ...Object.fromEntries(tags) });
+    // meta.prompt lets the agent see more than the thread shows (the crew room adds recent context).
+    (this.queue.get(id) || this.queue.set(id, []).get(id)).push({ text: meta.prompt || text, meta });
     this.drain(id);
   }
 
@@ -169,8 +178,12 @@ export class Crew extends EventEmitter {
     const text = batch.map((x) => x.text).join('\n\n');
     // Teammates that handed work to this bot get its reply back when the turn ends.
     const replyTo = [...new Set(batch.map((x) => x.meta?.handoff).filter((h) => h && !h.reply).map((h) => h.from))];
+    const inRoom = batch.some((x) => x.meta?.room);
     this.runTurn(bot, text)
-      .then((said) => this.replyToHandoffs(bot, replyTo, said))
+      .then((said) => {
+        this.replyToHandoffs(bot, replyTo, said);
+        if (inRoom) this.say(ROOM, { role: 'bot', botId: bot.id, botName: bot.name, text: said || `(${bot.name} finished without a reply)` });
+      })
       .catch((e) => this.say(id, { role: 'system', text: `Turn failed: ${e.message}` }))
       .finally(() => { this.running.delete(id); this.setStatus(id, 'idle'); this.drain(id); });
   }
@@ -219,6 +232,33 @@ export class Crew extends EventEmitter {
       : `${AGENTS[bot.agent].label} isn't signed in on this Sprite. Open Settings → Agent keys and paste ${bot.agent === 'claude' ? 'a token from `claude setup-token`' : 'an API key'} once; every teammate uses it from the next message.` });
     store.updateBot(bot.id, { turns: (bot.turns || 0) + 1 });
     return said.join('\n\n');
+  }
+
+  // The crew room: you post once, every @mentioned bot gets it with recent context, and replies land back in the room.
+  // Only your messages trigger bots: a bot's reply that mentions another bot does nothing (use a handoff for that).
+  postToRoom(text) {
+    text = String(text || '').trim().slice(0, 8000);
+    if (!text) throw new Error('Message is empty');
+    const targets = mentioned(text, store.bots());
+    const history = store.messages(ROOM).slice(-12);
+    this.say(ROOM, { role: 'user', text, mentions: targets.map((b) => b.id) });
+    if (!targets.length) {
+      this.say(ROOM, { role: 'system', text: 'Nobody was mentioned. Start with @name (or @all) to ask teammates.' });
+      return [];
+    }
+    const context = history.filter((m) => m.role !== 'system')
+      .map((m) => `${m.role === 'user' ? 'Human' : m.botName}: ${m.text.slice(0, 1500)}`).join('\n\n');
+    for (const b of targets) {
+      if (b.status === 'error') { this.say(ROOM, { role: 'system', text: `${b.name} is broken, so it didn't get this.` }); continue; }
+      const others = targets.filter((x) => x.id !== b.id).map((x) => x.name);
+      const prompt = [
+        `[Crew room] The human mentioned you in the shared crew room${others.length ? ` (also asked: ${others.join(', ')})` : ''}. Your reply is posted there for everyone.`,
+        context && `Recent conversation:\n\n${context}`,
+        `The human's message:\n\n${text}`,
+      ].filter(Boolean).join('\n\n---\n\n');
+      this.send(b.id, text, { room: true, prompt });
+    }
+    return targets.map((b) => b.id);
   }
 
   replyToHandoffs(bot, sources, said) {

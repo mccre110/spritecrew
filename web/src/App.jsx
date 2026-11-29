@@ -3,12 +3,14 @@ import { lazy, Suspense } from 'react';
 import { api } from './api.js';
 import { Routines } from './Routines.jsx';
 import { Memory } from './Memory.jsx';
+import { Room } from './Room.jsx';
 
 const Terminal = lazy(() => import('./Terminal.jsx'));
 
 const STATUS = { provisioning: 'Setting up Sprite…', idle: 'Idle', working: 'Working…', waiting: 'Needs your OK', error: 'Error' };
 const PROVIDER = { github: 'GitHub', kagi: 'Kagi', slack_bot: 'Slack', slack: 'Slack', openrouter: 'OpenRouter' };
 const providerName = (p) => PROVIDER[p] || p;
+const ROOM = '_room';
 const AGENT_LABEL = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', mock: 'Mock agent' };
 const initial = (name) => (name || '?').trim().charAt(0).toUpperCase() || '?';
 const isPending = (m) => m.role === 'approval' && m.state === 'pending';
@@ -31,13 +33,13 @@ export default function App() {
   const [bots, setBots] = useState(null);
   const [active, setActive] = useState(null);
   const [threads, setThreads] = useState({});
-  const [view, setView] = useState('thread'); // thread | new | market | settings
+  const [view, setView] = useState('thread'); // thread | room | new | market | settings
   const [drawer, setDrawer] = useState(false);
   const [online, setOnline] = useState(true);
   const [authError, setAuthError] = useState(false);
   const loaded = useRef(new Set());
 
-  const loadThread = useCallback((id) => api.messages(id).then((list) => {
+  const loadThread = useCallback((id) => (id === ROOM ? api.room() : api.messages(id)).then((list) => {
     loaded.current.add(id);
     setThreads((t) => ({ ...t, [id]: list }));
   }).catch(() => {}), []);
@@ -49,7 +51,7 @@ export default function App() {
       setConfig(cfg);
       setBots(list);
       setActive((a) => (a && list.some((b) => b.id === a) ? a : list[0]?.id || null));
-      await Promise.all([...loaded.current].filter((id) => list.some((b) => b.id === id)).map(loadThread));
+      await Promise.all([...loaded.current].filter((id) => id === ROOM || list.some((b) => b.id === id)).map(loadThread));
     } catch (e) {
       if (e.status === 401) setAuthError(true);
     }
@@ -69,6 +71,7 @@ export default function App() {
   }, () => { setOnline(true); resync(); }, () => setOnline(false)), [resync]);
 
   useEffect(() => { if (active && !loaded.current.has(active)) loadThread(active); }, [active, loadThread]);
+  useEffect(() => { if (view === 'room' && !loaded.current.has(ROOM)) loadThread(ROOM); }, [view, loadThread]);
   // Every bot's last message feeds the sidebar preview and badges.
   useEffect(() => { for (const b of bots || []) if (!loaded.current.has(b.id)) loadThread(b.id); }, [bots, loadThread]);
 
@@ -82,7 +85,8 @@ export default function App() {
   };
 
   let main;
-  if (view === 'settings') main = <Settings onDone={bots?.length ? () => go('thread') : null} />;
+  if (view === 'room') main = <Room bots={bots || []} messages={threads[ROOM] || []} onOpenBot={(id) => go('thread', id)} />;
+  else if (view === 'settings') main = <Settings onDone={bots?.length ? () => go('thread') : null} />;
   else if (view === 'market') main = <Marketplace config={config} bots={bots || []} onAdded={(b) => go('thread', b.id)} />;
   else if (view === 'new') main = <NewBot config={config} onCreated={(b) => go('thread', b.id)} onCancel={bots?.length ? () => go('thread') : null} />;
   else if (bots && !bots.length) main = <Welcome config={config} bots={bots} onAdded={(b) => go('thread', b.id)} onBuild={() => go('new')} />;
@@ -100,6 +104,11 @@ export default function App() {
         </div>
         <div className="tagline">AI teammates on their own Fly Sprites. They can't act without your OK.</div>
         {!online && <div className="offline" role="status">Reconnecting to the server…</div>}
+        {bots?.length > 0 && (
+          <button className={`side-btn room-btn ${view === 'room' ? 'active' : ''}`} aria-current={view === 'room' ? 'page' : undefined} onClick={() => go('room')}>
+            <span aria-hidden>#</span> Crew room
+          </button>
+        )}
         <nav className="bots">
           {(bots || []).map((b) => {
             const list = threads[b.id] || [];
@@ -514,6 +523,7 @@ function Message({ bot, bots = [], onOpenBot, m, onSettings }) {
     <div className={`bubble ${m.role}`}>
       {m.role === 'bot' && <div className="who">{bot.name}</div>}
       {m.routine && <div className="who routine-tag">⏰ Routine: {m.routine.name}</div>}
+      {m.room && <div className="who room-tag"># From the crew room</div>}
       {m.handoff && (
         <div className="who handoff-tag">
           {m.handoff.reply ? '↩ Reply from ' : '↪ Handed off by '}

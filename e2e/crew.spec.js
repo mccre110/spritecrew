@@ -316,3 +316,26 @@ test('handoff: one bot asks another, you approve, the reply comes back', async (
   await expect(page.locator('.bubble.user').first()).toContainText(`↪ Handed off by ${octo}`);
   await expect(page.locator('.bubble.user').first()).toContainText('please fix the flaky login test');
 });
+
+test('crew room: @mention autocomplete, only mentioned bots answer, replies link to threads', async ({ page }) => {
+  const a = uniq('Rory'), b = uniq('Sasha');
+  await hire(page, a);
+  await hire(page, b);
+  await page.getByRole('button', { name: 'Crew room' }).click();
+  await expect(page.getByRole('heading', { name: '# Crew room' })).toBeVisible();
+  const box = page.getByRole('textbox', { name: 'Message the crew' });
+  await box.fill(`@${a.slice(0, 5).toLowerCase()}`);
+  const menu = page.getByRole('listbox', { name: 'Mention a teammate' });
+  await expect(menu.getByRole('option')).toHaveCount(1);
+  await box.press('Tab');
+  await expect(box).toHaveValue(`@${a} `);
+  await box.pressSequentially('status please');
+  await box.press('Enter');
+  const log = page.getByRole('log', { name: 'Crew room' });
+  await expect(log.locator('.bubble.user').last()).toHaveText(`@${a} status please`);
+  await expect(log.locator('.bubble.bot').last()).toContainText(`crew room) I got: "@${a} status please"`);
+  await expect(log.locator('.bubble.bot')).toHaveCount(1); // the other bot stayed quiet
+  await log.locator('.bubble.bot').last().getByRole('button', { name: a }).click();
+  await expect(page.getByRole('heading', { name: a })).toBeVisible();
+  await expect(page.locator('.bubble.user').last()).toContainText('# From the crew room');
+});

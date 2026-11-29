@@ -3,7 +3,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { store, DATA_DIR } from './store.js';
+import { store, DATA_DIR, ROOM } from './store.js';
 import { Crew } from './crew.js';
 import { AGENTS } from './agents.js';
 import { secrets } from './secrets.js';
@@ -114,6 +114,8 @@ app.delete('/api/bots/:id', wrap(async (req, res) => { await crew.deleteBot(req.
 app.get('/api/bots/:id/messages', (req, res) => (store.bot(req.params.id) ? res.json(store.messages(req.params.id)) : res.status(404).json({ error: 'No such bot' })));
 app.post('/api/bots/:id/messages', wrap(async (req, res) => { crew.send(req.params.id, String(req.body.text || '')); res.json({ ok: true }); }));
 app.post('/api/bots/:id/stop', wrap(async (req, res) => { crew.stop(req.params.id); res.json({ ok: true }); }));
+app.get('/api/room/messages', (_req, res) => res.json(store.messages(ROOM)));
+app.post('/api/room/messages', wrap(async (req, res) => res.json({ ok: true, mentioned: crew.postToRoom(req.body.text) })));
 app.get('/api/bots/:id/memory', wrap(async (req, res) => res.json({ text: await crew.getMemory(req.params.id) })));
 app.put('/api/bots/:id/memory', wrap(async (req, res) => { await crew.setMemory(req.params.id, req.body.text); res.json({ ok: true }); }));
 app.get('/api/bots/:id/checkpoints', wrap(async (req, res) => res.json(await crew.checkpoints(req.params.id))));
