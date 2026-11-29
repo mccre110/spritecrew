@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { when } from './time.js';
 import { ConfirmButton, toast } from './Confirm.jsx';
@@ -53,11 +53,14 @@ export function Memory({ bot, onRolledBack }) {
       setSaved(text);
       setNote('Saved.');
     });
+  const cpBtn = useRef(null);
   const checkpoint = () =>
     doing('checkpoint', async () => {
       await api.checkpoint(bot.id, comment);
       setComment('');
       await loadCps();
+      toast('Checkpoint saved.');
+      setTimeout(() => cpBtn.current?.focus(), 0);
     });
   const rollBack = (c) =>
     doing(c.id, async () => {
@@ -108,8 +111,19 @@ export function Memory({ bot, onRolledBack }) {
           <h3>Checkpoints</h3>
           <p className="muted small">Snapshots {bot.name}'s files, tools and memory. Roll back if a turn goes wrong; chat isn't affected.</p>
           <div className="row-actions">
-            <input aria-label="Checkpoint note" value={comment} maxLength={120} onChange={(e) => setComment(e.target.value)} placeholder="Note (optional)" />
-            <button className="primary" disabled={!idle || !!busy} onClick={checkpoint} title={idle ? undefined : `Available when ${bot.name} is idle`}>
+            <label className="grow">
+              <span className="small">
+                Note <span className="muted">(optional)</span>
+              </span>
+              <input value={comment} maxLength={120} onChange={(e) => setComment(e.target.value)} />
+            </label>
+            <button
+              ref={cpBtn}
+              className="ghost"
+              disabled={!idle || !!busy}
+              onClick={checkpoint}
+              title={idle ? undefined : `Available when ${bot.name} is idle`}
+            >
               {busy === 'checkpoint' ? 'Saving…' : 'Save checkpoint'}
             </button>
             {!idle && <span className="muted small">Available when {bot.name} is idle.</span>}

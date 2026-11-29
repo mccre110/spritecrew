@@ -135,14 +135,14 @@ export function Routines({ bot, onRan, tz: crewTz }) {
               value={form.prompt}
               maxLength={4000}
               onChange={set('prompt')}
-              placeholder="Post yesterday's merged PRs to the team as a standup summary."
+              placeholder="e.g. Post yesterday's merged PRs to the team as a standup summary."
             />
           </label>
           <label>
             <span>
               Name <span className="small">(optional)</span>
             </span>
-            <input value={form.name} maxLength={60} onChange={set('name')} placeholder="Morning standup" />
+            <input value={form.name} maxLength={60} onChange={set('name')} placeholder="e.g. Morning standup" />
           </label>
           <div className="routine-when">
             <label>

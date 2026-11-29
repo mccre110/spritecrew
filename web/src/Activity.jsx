@@ -26,9 +26,9 @@ export function Activity({ bots, onOpenBot, embedded }) {
   const t = data.totals;
   const rows = [...data.bots].sort((a, b) => b.recent.cost - a.recent.cost || b.recent.turns - a.recent.turns);
   const range = (
-    <div className="tabs" role="tablist" aria-label="Range">
+    <div className="tabs" role="group" aria-label="Range">
       {[7, 14, 30].map((d) => (
-        <button key={d} role="tab" aria-selected={days === d} className={days === d ? 'on' : ''} onClick={() => setDays(d)}>
+        <button key={d} aria-pressed={days === d} className={days === d ? 'on' : ''} onClick={() => setDays(d)}>
           {d} days
         </button>
       ))}

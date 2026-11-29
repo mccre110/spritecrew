@@ -67,7 +67,7 @@ test('write actions wait for approval, then run', async ({ page }) => {
 
   const card = page.locator('.approval.pending');
   await expect(card).toBeVisible();
-  await expect(card).toHaveAttribute('role', 'alert');
+  await expect(card).toHaveAttribute('aria-label', /wants to Create on GitHub/);
   await expect(card).toContainText('Needs your OK');
   await expect(card.locator('.method')).toHaveText('POST');
   await expect(card.locator('.target')).toHaveText('GitHub /repos/acme/web/issues');
@@ -327,7 +327,7 @@ test('handoff: one bot asks another, you approve, the reply comes back', async (
   await hire(page, patch);
   await hire(page, octo);
   await send(page, `hand off to ${patch.toLowerCase()}: please fix the flaky login test`);
-  const card = page.getByRole('alert').filter({ hasText: 'Needs your OK' });
+  const card = page.locator('.approval.pending');
   await expect(card).toContainText(`Hand off to ${patch}`);
   await expect(card.locator('.handoff-msg')).toHaveText('please fix the flaky login test');
   await card.getByRole('button', { name: 'Approve' }).click();
@@ -359,7 +359,7 @@ test('crew room: @mention autocomplete, only mentioned bots answer, replies link
   await box.pressSequentially('status please');
   await box.press('Enter');
   const log = page.getByRole('log', { name: 'Crew room' });
-  await expect(log.locator('.bubble.user').last()).toHaveText(`@${a} status please`);
+  await expect(log.locator('.bubble.user .text').last()).toHaveText(`@${a} status please`);
   await expect(log.locator('.bubble.bot').last()).toContainText(`group Crew room) I got: "@${a} status please"`);
   await expect(log.locator('.bubble.bot')).toHaveCount(1); // the other bot stayed quiet
   await log.locator('.bubble.bot').last().getByRole('button', { name: a }).click();
@@ -384,7 +384,7 @@ test('always-allow: approve once with a rule, the next one runs on its own, remo
   const name = uniq('Herald');
   await hire(page, name);
   await send(page, 'post to slack');
-  const card = page.getByRole('alert').filter({ hasText: 'Needs your OK' });
+  const card = page.locator('.approval.pending');
   await card.getByRole('button', { name: 'Always allow…' }).click();
   const form = card.getByRole('group', { name: 'Always allow' });
   await expect(form.getByRole('checkbox', { name: /channel/ })).toBeChecked();
@@ -397,7 +397,7 @@ test('always-allow: approve once with a rule, the next one runs on its own, remo
   await send(page, 'post to slack again');
   await expect(page.locator('.rule-note').last()).toContainText('Allowed by your rule');
   await expect(page.locator('.bubble.bot').last()).toContainText('Posted to #general');
-  await expect(page.getByRole('alert').filter({ hasText: 'Needs your OK' })).toHaveCount(0);
+  await expect(page.locator('.approval.pending')).toHaveCount(0);
 
   const d = await mate(page, name, 'Access · 1');
   const rules = d.getByRole('list', { name: 'Rules' });
@@ -419,7 +419,7 @@ test('activity: turns, cost and calls show up per teammate', async ({ page }) =>
   await expect(row.getByRole('cell').nth(0)).toHaveText('1'); // turns
   await expect(row.getByRole('cell').nth(3)).toHaveText('$0.012');
   await expect(row.getByRole('cell').nth(4)).toHaveText('1'); // the Kagi search
-  await page.getByRole('tab', { name: '7 days' }).click();
+  await page.getByRole('button', { name: '7 days' }).click();
   await expect(row).toBeVisible();
   await row.getByRole('button', { name }).click();
   await expect(page.getByRole('heading', { name })).toBeVisible();
@@ -490,8 +490,8 @@ test('a bot asks to add a routine; approving puts it in its Routines', async ({ 
   const box = page.getByRole('textbox', { name: `Message ${name}` });
   await box.fill('check the weather every day at 09:00');
   await box.press('Enter');
-  const card = page.getByRole('alert').filter({ hasText: 'Add a routine' });
-  await expect(card).toContainText('every day at 09:00');
+  const card = page.locator('.approval.pending', { hasText: 'Add a routine' });
+  await expect(card).toContainText('every day at 9:00 AM');
   await expect(card.getByRole('button', { name: 'Always allow…' })).toHaveCount(0);
   await card.getByRole('button', { name: 'Approve' }).click();
   await expect(page.locator('.bubble.bot').last()).toContainText('runs every day at 09:00');
@@ -537,14 +537,14 @@ test('picked connectors: writes still ask, Always allow pre-approves one kind of
   await page.getByRole('button', { name: /^Hire/ }).click();
   await expect(page.getByText(`${name} is ready`)).toBeVisible();
   await send(page, 'post to slack');
-  const card = page.getByRole('alert').filter({ hasText: 'Needs your OK' });
+  const card = page.locator('.approval.pending');
   await expect(card).toBeVisible(); // picking Slack doesn't pre-approve writes
   await card.getByRole('button', { name: 'Always allow…' }).click();
   await card.getByRole('button', { name: 'Approve and always allow' }).click();
   await expect(page.locator('.bubble.bot').last()).toContainText('Posted to #general');
   await send(page, 'post to slack again');
   await expect(page.locator('.rule-note').last()).toContainText('Allowed by your rule');
-  await expect(page.getByRole('alert').filter({ hasText: 'Needs your OK' })).toHaveCount(0);
+  await expect(page.locator('.approval.pending')).toHaveCount(0);
 
   const d = await mate(page, name, 'Access');
   const box = d.getByRole('checkbox', { name: 'Slack' });
@@ -651,4 +651,64 @@ test('keyboard: F6 leaves the terminal', async ({ page }) => {
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('ArrowLeft');
   await expect(page.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('deleting a teammate that is waiting for your OK leaves the app working', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const name = uniq('Wade');
+  await hire(page, name);
+  await send(page, 'file an issue on octocat/hello-world');
+  await expect(page.locator('.approval.pending')).toBeVisible();
+  const d = await mate(page, name, 'Profile');
+  await d.getByRole('button', { name: `Delete ${name}…` }).click();
+  // Esc answers the inline question with Keep, and the panel stays open.
+  await page.keyboard.press('Escape');
+  await expect(d.getByRole('button', { name: `Delete ${name}…` })).toBeFocused();
+  await d.getByRole('button', { name: `Delete ${name}…` }).click();
+  await d.getByRole('button', { name: 'Yes, delete' }).click();
+  await expect(page.locator('.sidebar')).not.toContainText(name);
+  await page.waitForTimeout(1500);
+  await expect(page.locator('.brand')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('a group says when a mentioned teammate is waiting for your OK', async ({ page }) => {
+  const name = uniq('Gwen');
+  await hire(page, name);
+  await page.getByRole('button', { name: /^Crew room/ }).click();
+  await page.getByRole('combobox', { name: 'Message Crew room' }).fill(`@${name} file an issue on octocat/hello-world`);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Send' }).click();
+  const row = page.locator('.waiting-row', { hasText: `${name} needs your OK` });
+  await expect(row).toBeVisible();
+  await row.getByRole('button', { name: `Open ${name}` }).click();
+  await expect(page.locator('.approval.pending')).toBeVisible();
+  await page.locator('.approval.pending').getByRole('button', { name: 'Deny' }).click();
+});
+
+test('focus never falls to the page after a control goes away, and unsaved edits are not lost on Esc', async ({ page }) => {
+  const onBody = () => page.evaluate(() => document.activeElement === document.body || !document.activeElement);
+  const name = uniq('Fay');
+  await hire(page, name);
+  await send(page, 'file an issue on octocat/hello-world');
+  const card = page.locator('.approval.pending');
+  await card.getByRole('button', { name: 'Always allow…' }).click();
+  await expect(card.getByLabel('Rule path')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(card.getByRole('button', { name: 'Always allow…' })).toBeFocused();
+  await card.getByRole('button', { name: 'Deny' }).click();
+  expect(await onBody()).toBe(false);
+
+  const d = await mate(page, name, 'Profile');
+  await d.getByLabel('Role').fill('Edited but not saved');
+  await page.keyboard.press('Escape');
+  await expect(d.getByRole('alertdialog', { name: 'Unsaved changes' })).toBeVisible();
+  await expect(d.getByRole('button', { name: 'Keep editing' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await d.getByRole('button', { name: 'Save changes' }).click();
+  await expect(d.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+  expect(await onBody()).toBe(false);
+  await page.keyboard.press('Escape');
+  await expect(d).toHaveCount(0);
 });

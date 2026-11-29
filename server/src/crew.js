@@ -124,8 +124,9 @@ export class Crew extends EventEmitter {
     this.checking = new Set(); // botIds with an outbox scan in flight
   }
 
+  // A turn can finish after its bot was deleted; there's nothing left to report then.
   emitBot(bot) {
-    this.emit('event', { type: 'bot', bot });
+    if (bot) this.emit('event', { type: 'bot', bot });
   }
   say(botId, m) {
     const msg = store.addMessage(botId, { id: randomUUID(), ts: now(), ...m });
@@ -288,7 +289,7 @@ export class Crew extends EventEmitter {
     });
     // Anything already waiting that the new rule covers goes ahead too.
     for (const m of store.messages(id).filter((x) => x.role === 'approval' && x.state === 'pending' && ruleMatches(rule, x.request))) {
-      this.patch(id, m.id, { rule: { id: rule.id, label: rule.label } });
+      this.patch(id, m.id, { rule: { id: rule.id, label: rule.label, saved: true } });
       await this.decide(id, m.id, 'approve').catch(() => {});
     }
     return rule;
@@ -663,7 +664,7 @@ export class Crew extends EventEmitter {
             const made = this.routines.create(bot.id, withTz(body));
             this.say(bot.id, {
               role: 'system',
-              text: `Added routine "${made.name}": ${describeSchedule(made.schedule)} (${made.schedule.tz}). It's under ⚙ › Routines.`,
+              text: `Added routine "${made.name}": ${describeSchedule(made.schedule)} (${made.schedule.tz}). It's under Routines in its settings.`,
             });
             return json(201, showRoutine(made));
           }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from './Icon.jsx';
 import { api } from './api.js';
 import { Routines } from './Routines.jsx';
 import { Memory } from './Memory.jsx';
@@ -24,6 +25,15 @@ export const TEAMMATE_SECTIONS = [
 export function TeammateSettings({ bot, config, tz, section, onSection, onClose, onDeleted, onRan }) {
   const dlg = useRef(null);
   const tab = useRef(null);
+  // Unsaved profile edits aren't thrown away by Esc or ✕: you're asked first.
+  const dirty = useRef(false);
+  const [leaving, setLeaving] = useState(false);
+  const tryClose = (e) => {
+    if (dirty.current) {
+      e?.preventDefault();
+      setLeaving(true);
+    } else if (!e) dlg.current?.close();
+  };
   useEffect(() => {
     dlg.current?.showModal();
     tab.current?.focus();
@@ -32,18 +42,27 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
   const count = { routines: (bot.routines || []).filter((r) => r.enabled).length, access: (bot.rules || []).length };
   const base = 'mate';
   return (
-    <dialog ref={dlg} className="drawer" onClose={onClose} aria-labelledby="mate-title">
+    <dialog ref={dlg} className="drawer" onClose={onClose} onCancel={tryClose} aria-labelledby="mate-title">
       <div className="drawer-head">
         <span className="avatar" style={avatarStyle(bot)} aria-hidden>
           {initial(bot.name)}
         </span>
         <h2 id="mate-title">{bot.name} settings</h2>
-        <form method="dialog">
-          <button className="icon-btn close-x" aria-label="Close">
-            ✕
-          </button>
-        </form>
+        <button className="icon-btn close-x" aria-label="Close" onClick={() => tryClose()}>
+          <Icon name="close" />
+        </button>
       </div>
+      {leaving && (
+        <div className="leave-bar" role="alertdialog" aria-label="Unsaved changes">
+          <span>You have unsaved changes to {bot.name}'s profile.</span>
+          <button className="ghost danger small" onClick={() => dlg.current?.close()}>
+            Discard and close
+          </button>
+          <button className="ghost small" data-autofocus onClick={() => setLeaving(false)} ref={(b) => b?.focus()}>
+            Keep editing
+          </button>
+        </div>
+      )}
       <Tabs
         className="tabs drawer-tabs"
         base={base}
@@ -59,7 +78,7 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
         }))}
       />
       <div className="drawer-body" role="tabpanel" id={panelId(base, section)} aria-labelledby={tabId(base, section)}>
-        {section === 'profile' && <Profile bot={bot} onDeleted={onDeleted} />}
+        {section === 'profile' && <Profile bot={bot} onDeleted={onDeleted} onDirty={(d) => (dirty.current = d)} />}
         {section === 'access' && (
           <>
             <div className="drawer-section">
@@ -89,7 +108,7 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
 }
 
 // Name, color and role save together with one button.
-function Profile({ bot, onDeleted }) {
+function Profile({ bot, onDeleted, onDirty }) {
   const [name, setName] = useState(bot.name);
   const [color, setColor] = useState(colorOf(bot));
   const [role, setRole] = useState(bot.role || '');
@@ -102,6 +121,10 @@ function Profile({ bot, onDeleted }) {
     ...(role !== (bot.role || '') ? { role } : {}),
   };
   const dirty = Object.keys(changes).length > 0;
+  useEffect(() => {
+    onDirty?.(dirty);
+    return () => onDirty?.(false);
+  }, [dirty, onDirty]);
   const save = async (e) => {
     e.preventDefault();
     if (!name.trim()) {

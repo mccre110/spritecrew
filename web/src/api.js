@@ -21,8 +21,15 @@ export class ApiError extends Error {
   }
 }
 
+// A request that never reached the server says so in plain words, wherever it was made.
+export const OFFLINE = "Can't reach Spritecrew. Check your connection and try again.";
 async function call(url, init = {}) {
-  const r = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', 'X-Crew-Token': token(), ...init.headers } });
+  let r;
+  try {
+    r = await fetch(url, { ...init, headers: { 'Content-Type': 'application/json', 'X-Crew-Token': token(), ...init.headers } });
+  } catch {
+    throw new ApiError(OFFLINE, 0);
+  }
   const b = await r.json().catch(() => ({}));
   if (!r.ok) throw new ApiError(b.error || r.statusText, r.status);
   return b;

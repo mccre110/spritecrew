@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from './Icon.jsx';
 import { api } from './api.js';
 import { Activity } from './Activity.jsx';
 import { Inline } from './Markdown.jsx';
@@ -47,7 +48,7 @@ export function SettingsDialog({ section, onSection, onClose, config, bots, pref
           <h3>{label}</h3>
           <form method="dialog">
             <button className="icon-btn close-x" aria-label="Close settings">
-              ✕
+              <Icon name="close" />
             </button>
           </form>
         </div>
@@ -199,7 +200,7 @@ function AgentKeys({ allMock }) {
             autoComplete="off"
             spellCheck={false}
             value={draft[k.key] || ''}
-            placeholder={k.set ? '••••••••' : k.key}
+            placeholder={k.set ? '••••••••' : 'Paste the key'}
             onChange={(e) => setDraft({ ...draft, [k.key]: e.target.value })}
             aria-label={k.label}
           />
