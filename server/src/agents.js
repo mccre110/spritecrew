@@ -6,7 +6,9 @@ const P = '"$(cat ~/.crew/prompt.txt)"';
 export const AGENTS = {
   claude: {
     label: 'Claude Code',
-    cmd: ({ turns }) => `claude -p ${P} --output-format stream-json --verbose --dangerously-skip-permissions${turns > 0 ? ' --continue' : ''}`,
+    // Claude Code's own cron tools live only inside one session and expire, so they're off:
+    // bots schedule work as Spritecrew routines instead (see ROLE_TEMPLATE.md).
+    cmd: ({ turns }) => `claude -p ${P} --output-format stream-json --verbose --dangerously-skip-permissions --disallowedTools CronCreate,CronDelete,CronList${turns > 0 ? ' --continue' : ''}`,
   },
   codex: {
     label: 'Codex',

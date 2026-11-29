@@ -59,6 +59,12 @@ if (/^[^\n]{1,60} replied:/.test(prompt)) {
 } else if (p.includes('what do you remember')) {
   const notes = existsSync('MEMORY.md') ? readFileSync('MEMORY.md', 'utf8').split('\n').filter((l) => l.startsWith('- ')) : [];
   say(notes.length ? `From my memory: ${notes.map((l) => l.slice(2)).join('; ')}` : 'My memory is empty.');
+} else if (/every day at (\d{2}:\d{2})/i.test(prompt)) {
+  // Recurring work becomes a Spritecrew routine (with the human's OK), not an in-session timer.
+  const time = prompt.match(/every day at (\d{2}:\d{2})/i)[1];
+  const task = prompt.replace(/every day at \d{2}:\d{2}/i, '').replace(/^[\s,]*(please|can you)?\s*/i, '').trim() || 'Check in';
+  const r = sbot(['crew', 'POST', '/routines', JSON.stringify({ name: task.slice(0, 40), prompt: task, schedule: { kind: 'daily', time } }), '--why', `Do "${task.slice(0, 60)}" every day at ${time}`]);
+  say(r.code === 0 ? `Done. **${r.json?.name}** runs ${r.json?.when?.toLowerCase()} (${r.json?.schedule?.tz}). You'll find it in the Routines tab.` : `I didn't add the routine. ${r.out}`);
 } else if (p.includes('slack')) {
   const r = sbot(['slack_bot', 'POST', '/chat.postMessage', JSON.stringify({ channel: '#general', text: 'Hello from a Spritecrew bot' }), '--why', 'Post a hello in #general']);
   say(r.code === 0 ? 'Posted to #general.' : `Didn't post. ${r.out}`);

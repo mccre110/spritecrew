@@ -9,6 +9,10 @@ Usage:
   sbot slack_bot POST /chat.postMessage '{"channel":"#general","text":"hi"}'
   sbot crew GET /bots                                  (your teammates)
   sbot handoff <teammate-id> "message" --why "..."     (hand work to a teammate)
+  sbot crew GET /routines                              (your scheduled routines)
+  sbot crew POST /routines '{"name":"...","prompt":"...","schedule":{"kind":"daily","time":"09:00"}}' --why "..."
+  sbot crew PATCH|DELETE /routines/<id>                (change or remove one)
+  sbot crew GET /rules | POST /rules '{...}' | DELETE /rules/<id>   (always-allow rules)
 
 The bot holds no credentials and cannot reach the Connector gateway itself.
 sbot drops the request in ~/.crew/outbox; the Spritecrew app picks it up,
@@ -57,6 +61,8 @@ def main():
 
     if provider == "crew" and path.startswith("/handoff/"):
         print(f"sbot: waiting for the human to approve handing this to {path[9:]} ...", file=sys.stderr)
+    elif provider == "crew" and method != "GET":
+        print(f"sbot: waiting for the human to approve {method} {path} ...", file=sys.stderr)
     elif method != "GET" and not (provider == "kagi" and path in ("/search", "/extract")):
         print(f"sbot: waiting for the human to approve {method} {provider}{path} ...", file=sys.stderr)
     answer = os.path.join(inbox, rid + ".json")

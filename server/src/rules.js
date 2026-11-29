@@ -25,6 +25,7 @@ export function normalizeRule(r = {}) {
     if (!SEG_RE.test(s) || s === '.' || s === '..') throw new Error(`Bad path segment "${s.slice(0, 40)}"`);
   });
   if (!segs.some((s) => s !== '*' && s !== '**')) throw new Error('A rule needs at least one fixed path segment.');
+  if (provider === 'crew' && ['rules', '*', '**'].includes(segs[0])) throw new Error("A rule can't cover changes to rules: those always ask you.");
   const pins = {};
   for (const [k, v] of Object.entries(r.pins || {})) {
     if (!PIN_KEY_RE.test(k)) throw new Error(`Bad field name "${String(k).slice(0, 40)}"`);
@@ -61,4 +62,9 @@ export function ruleMatches(rule, req) {
 
 export function newRule(input, now = Date.now()) {
   return { id: randomUUID().slice(0, 8), ...normalizeRule(input), created: now, uses: 0 };
+}
+
+// Changes to a bot's own rules always need a card, so a rule can never approve widening the rules.
+export function guardsRules(req) {
+  return req.provider === 'crew' && /^\/rules(\/|$|\?)/.test(req.path) && req.method !== 'GET';
 }

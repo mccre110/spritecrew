@@ -244,9 +244,9 @@ test('handoff to an unknown teammate or to yourself fails cleanly; listing teamm
   const crew = new Crew(localBackend());
   const a = await readyBot(crew, 'Lonely');
   const req = (path, body = '') => ({ id: 'x', provider: 'crew', method: path === '/bots' ? 'GET' : 'POST', path, body, why: '' });
-  assert.equal(crew.crewRequest(store.bot(a.id), req('/handoff/nobody', '{"message":"hi"}')).http_status, 404);
-  assert.equal(crew.crewRequest(store.bot(a.id), req(`/handoff/${a.id}`, '{"message":"hi"}')).http_status, 404);
-  const list = JSON.parse(crew.crewRequest(store.bot(a.id), req('/bots')).response);
+  assert.equal((await crew.crewRequest(store.bot(a.id), req('/handoff/nobody', '{"message":"hi"}'))).http_status, 404);
+  assert.equal((await crew.crewRequest(store.bot(a.id), req(`/handoff/${a.id}`, '{"message":"hi"}'))).http_status, 404);
+  const list = JSON.parse((await crew.crewRequest(store.bot(a.id), req('/bots'))).response);
   assert.ok(list.length > 0 && !list.some((b) => b.id === a.id));
   assert.ok(isSafeRead({ provider: 'crew', method: 'GET', path: '/bots' }));
   assert.ok(!isSafeRead({ provider: 'crew', method: 'POST', path: '/handoff/x' }));
@@ -379,4 +379,53 @@ test('groups: create, rename, members, mentions only reach members, delete', asy
   crew.deleteGroup(g.id);
   assert.equal(store.group(g.id), undefined);
   assert.deepEqual(store.messages(g.id), []);
+});
+
+test('bots manage their own routines and rules through sbot crew, with your OK', async () => {
+  const { Routines } = await import('../src/routines.js');
+  const { guardsRules } = await import('../src/rules.js');
+  const crew = new Crew(localBackend());
+  crew.routines = new Routines({ crew, store });
+  const bot = await readyBot(crew, 'Planner');
+  store.setPref('tz', 'America/Denver');
+  const call = async (method, path, body) => {
+    const r = await crew.crewRequest(store.bot(bot.id), { id: 'x', provider: 'crew', method, path, body: body ? JSON.stringify(body) : '', why: '' });
+    return { status: r.http_status, body: JSON.parse(r.response) };
+  };
+  // Reads run without a card; writes don't.
+  assert.ok(isSafeRead({ provider: 'crew', method: 'GET', path: '/routines' }));
+  assert.ok(isSafeRead({ provider: 'crew', method: 'GET', path: '/rules' }));
+  assert.ok(!isSafeRead({ provider: 'crew', method: 'POST', path: '/routines' }));
+  const made = await call('POST', '/routines', { name: 'Weather', prompt: 'Check the weather', schedule: { kind: 'daily', time: '09:00' } });
+  assert.equal(made.status, 201);
+  assert.equal(made.body.schedule.tz, 'America/Denver', 'defaults to your time zone');
+  assert.equal(made.body.when, 'Every day at 09:00');
+  assert.match(msgs(bot.id).at(-1).text, /Added routine "Weather"/);
+  assert.equal((await call('POST', '/routines', { prompt: 'x', schedule: { kind: 'daily', time: '9am' } })).status, 400);
+  const listed = await call('GET', '/routines');
+  assert.equal(listed.body.time_zone, 'America/Denver');
+  assert.equal(listed.body.routines.length, 1);
+  assert.equal((await call('PATCH', `/routines/${made.body.id}`, { enabled: false })).body.enabled, false);
+  assert.equal((await call('DELETE', `/routines/${made.body.id}`)).status, 200);
+  assert.equal(crew.routines.list(bot.id).length, 0);
+  // Rules: a bot can propose one (you approve the card), never one over rules themselves.
+  const rule = await call('POST', '/rules', { provider: 'slack_bot', method: 'POST', path: '/chat.postMessage', pins: { channel: '#standup' } });
+  assert.equal(rule.status, 201);
+  assert.match(msgs(bot.id).at(-1).text, /Planner asked, you approved/);
+  assert.equal((await call('POST', '/rules', { provider: 'crew', method: 'POST', path: '/rules' })).status, 400);
+  assert.equal((await call('POST', '/rules', { provider: 'crew', method: 'POST', path: '/*' })).status, 400);
+  assert.ok(guardsRules({ provider: 'crew', method: 'POST', path: '/rules' }));
+  assert.equal((await call('GET', '/rules')).body.length, 1);
+  assert.equal((await call('DELETE', `/rules/${rule.body.id}`)).status, 200);
+  assert.equal(store.bot(bot.id).rules.length, 0);
+});
+
+test('existing bots get a fresh role doc and sbot when the template changes', async () => {
+  const crew = new Crew(localBackend());
+  const bot = await readyBot(crew, 'Oldtimer');
+  store.updateBot(bot.id, { roleVersion: 'old' });
+  await crew.backend.writeFile(store.bot(bot.id), 'work/CLAUDE.md', 'stale');
+  crew.send(bot.id, 'hello');
+  await until(() => store.bot(bot.id).roleVersion !== 'old' && store.bot(bot.id).status === 'idle');
+  assert.match(await crew.backend.readFile(store.bot(bot.id), 'work/CLAUDE.md'), /sbot crew POST \/routines/);
 });

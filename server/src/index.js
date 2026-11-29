@@ -164,6 +164,7 @@ if (existsSync(web)) {
 const port = Number(process.env.PORT || 8787);
 const host = process.env.HOST || '127.0.0.1';
 const routines = new Routines({ crew, store });
+crew.routines = routines; // bots can ask (with your OK) to add or change their own routines
 routines.start();
 
 const httpServer = app.listen(port, host, () => {

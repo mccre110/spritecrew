@@ -4,11 +4,12 @@ import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { store, ROOM } from './store.js';
-import { newRule, ruleMatches, MAX_RULES } from './rules.js';
+import { newRule, ruleMatches, MAX_RULES, guardsRules } from './rules.js';
 import { record } from './activity.js';
 import { AGENTS, parseLine } from './agents.js';
+import { describe as describeSchedule } from './routines.js';
 import { validateRequest, isSafeRead } from './requests.js';
 import { secrets } from './secrets.js';
 
@@ -20,6 +21,8 @@ const now = () => new Date().toISOString();
 const AUTH_FAIL = /not logged in|please run \/login|invalid api key|authentication_error|OAuth token has expired|OPENAI_API_KEY|GEMINI_API_KEY is not set|please set an auth method/i;
 
 const MEMORY_MAX = 32_000;
+const ROLE_VERSION = createHash('sha256').update(asset('ROLE_TEMPLATE.md') + asset('sbot')).digest('hex').slice(0, 12);
+const json = (http_status, o) => ({ http_status, response: JSON.stringify(o) });
 
 // @octo, @Patch, @all. Matches a bot's id or its name without spaces, case-insensitively.
 export function mentioned(text, bots) {
@@ -38,6 +41,9 @@ function cleanMembers(list) {
   for (const id of ids) if (!store.bot(id)) throw new Error(`No teammate "${id.slice(0, 40)}"`);
   return ids;
 }
+const showRoutine = (r) => ({ id: r.id, name: r.name, prompt: r.prompt, schedule: r.schedule, when: describeSchedule(r.schedule), enabled: r.enabled, next_run: r.nextRun ? new Date(r.nextRun).toISOString() : null });
+// Bots usually don't know your time zone; the app does.
+const withTz = (body) => ({ ...body, schedule: { ...(body.schedule || {}), tz: body.schedule?.tz || store.prefs().tz } });
 const tzNote = () => (store.prefs().tz ? ` The human's time zone is ${store.prefs().tz}.` : '');
 
 // The first lines of every prompt say where the message came from.
@@ -94,14 +100,7 @@ export class Crew extends EventEmitter {
     this.say(bot.id, { role: 'system', text: this.backend.mode === 'sprites' ? `Creating Sprite crew-${bot.id}...` : 'Creating local stand-in Sprite...' });
     const { spriteName, home } = await this.backend.createBot(bot);
     Object.assign(bot, store.updateBot(bot.id, { spriteName, home }));
-    const providers = (await this.backend.connectors()).map((c) => c.provider);
-    const roleDoc = asset('ROLE_TEMPLATE.md')
-      .replaceAll('{{name}}', bot.name)
-      .replaceAll('{{role}}', bot.role || 'A helpful generalist teammate.')
-      .replaceAll('{{providers}}', [...new Set(providers)].join(', ') || 'none yet');
-    for (const f of ['AGENTS.md', 'GEMINI.md']) await this.backend.writeFile(bot, `work/${f}`, roleDoc);
-    // Claude Code imports @files from CLAUDE.md, so memory lands in its context without a tool call.
-    await this.backend.writeFile(bot, 'work/CLAUDE.md', `${roleDoc}\n@MEMORY.md\n`);
+    await this.writeRoleDocs(bot);
     await this.backend.writeFile(bot, 'work/MEMORY.md', MEMORY_SEED);
     await this.backend.writeFile(bot, '.crew/bin/sbot', asset('sbot'), 0o755);
     await this.backend.writeFile(bot, '.crew/mock-agent.mjs', asset('mock-agent.mjs'), 0o755);
@@ -117,6 +116,21 @@ export class Crew extends EventEmitter {
     this.drain(bot.id);
   }
 
+  // The role docs come from ROLE_TEMPLATE.md. When the template changes (a new Spritecrew version),
+  // existing bots get the new docs before their next turn.
+  async writeRoleDocs(bot) {
+    const providers = (await this.backend.connectors()).map((c) => c.provider);
+    const roleDoc = asset('ROLE_TEMPLATE.md')
+      .replaceAll('{{name}}', bot.name)
+      .replaceAll('{{role}}', bot.role || 'A helpful generalist teammate.')
+      .replaceAll('{{providers}}', [...new Set(providers)].join(', ') || 'none yet');
+    for (const f of ['AGENTS.md', 'GEMINI.md']) await this.backend.writeFile(bot, `work/${f}`, roleDoc);
+    // Claude Code imports @files from CLAUDE.md, so memory lands in its context without a tool call.
+    await this.backend.writeFile(bot, 'work/CLAUDE.md', `${roleDoc}\n@MEMORY.md\n`);
+    await this.backend.writeFile(bot, '.crew/bin/sbot', asset('sbot'), 0o755);
+    store.updateBot(bot.id, { roleVersion: ROLE_VERSION });
+  }
+
   async getMemory(id) {
     const bot = this.ready(id);
     return this.backend.readFile(bot, 'work/MEMORY.md').catch(() => '');
@@ -128,7 +142,7 @@ export class Crew extends EventEmitter {
     await this.backend.writeFile(bot, 'work/MEMORY.md', text);
   }
 
-  async addRule(id, input) {
+  async addRule(id, input, by = 'you') {
     const bot = store.bot(id);
     if (!bot) throw new Error('No such bot');
     const rules = bot.rules || [];
@@ -136,7 +150,7 @@ export class Crew extends EventEmitter {
     const rule = newRule(input, now());
     if (rules.some((r) => r.label === rule.label)) return rules.find((r) => r.label === rule.label);
     this.emitBot(store.updateBot(id, { rules: [...rules, rule] }));
-    this.say(id, { role: 'system', text: `New rule: ${bot.name} may always ${rule.label} without asking.` });
+    this.say(id, { role: 'system', text: `New rule${by === 'you' ? '' : ` (${bot.name} asked, you approved)`}: ${bot.name} may always ${rule.label} without asking.` });
     // Anything already waiting that the new rule covers goes ahead too.
     for (const m of store.messages(id).filter((x) => x.role === 'approval' && x.state === 'pending' && ruleMatches(rule, x.request))) {
       this.patch(id, m.id, { rule: { id: rule.id, label: rule.label } });
@@ -250,6 +264,7 @@ export class Crew extends EventEmitter {
 
   async runTurn(bot, text) {
     this.setStatus(bot.id, 'working');
+    if (store.bot(bot.id).roleVersion !== ROLE_VERSION) await this.writeRoleDocs(bot).catch((e) => console.warn(`role docs for ${bot.id}: ${e.message}`));
     await this.backend.writeFile(bot, '.crew/prompt.txt', text);
     const env = {};
     for (const k of (process.env.AGENT_ENV_PASSTHROUGH || '').split(',').map((s) => s.trim()).filter(Boolean)) {
@@ -383,23 +398,59 @@ export class Crew extends EventEmitter {
     }
   }
 
-  // Requests to the crew itself (provider "crew"): list teammates, or hand work to one.
-  crewRequest(bot, req) {
-    if (req.method === 'GET' && req.path.split('?')[0] === '/bots') {
-      const list = store.bots().filter((b) => b.id !== bot.id).map((b) => ({ id: b.id, name: b.name, role: (b.role || '').slice(0, 300), status: b.status }));
-      return { http_status: 200, response: JSON.stringify(list) };
+  // Requests to the crew itself (provider "crew"): teammates and handoffs, and the bot's own
+  // routines and always-allow rules. Reads run at once; every change waits for your approval first.
+  async crewRequest(bot, req) {
+    const path = req.path.split('?')[0];
+    let body = {};
+    try { body = JSON.parse(req.body || '{}') || {}; } catch { /* validated earlier */ }
+    if (req.method === 'GET' && path === '/bots') {
+      return json(200, store.bots().filter((b) => b.id !== bot.id).map((b) => ({ id: b.id, name: b.name, role: (b.role || '').slice(0, 300), status: b.status })));
     }
-    const m = /^\/handoff\/([a-z0-9-]{1,64})$/.exec(req.path);
+    const m = /^\/handoff\/([a-z0-9-]{1,64})$/.exec(path);
     if (req.method === 'POST' && m) {
       const target = store.bot(m[1]);
-      if (!target || target.id === bot.id) return { http_status: 404, response: JSON.stringify({ error: `No teammate "${m[1]}". List them with: sbot crew GET /bots` }) };
-      if (target.status === 'error') return { http_status: 409, response: JSON.stringify({ error: `${target.name} is broken right now.` }) };
-      const message = String(JSON.parse(req.body || '{}').message || '').trim().slice(0, 8000);
-      if (!message) return { http_status: 400, response: JSON.stringify({ error: 'Body needs {"message": "..."}' }) };
+      if (!target || target.id === bot.id) return json(404, { error: `No teammate "${m[1]}". List them with: sbot crew GET /bots` });
+      if (target.status === 'error') return json(409, { error: `${target.name} is broken right now.` });
+      const message = String(body.message || '').trim().slice(0, 8000);
+      if (!message) return json(400, { error: 'Body needs {"message": "..."}' });
       this.send(target.id, message, { handoff: { from: bot.id, fromName: bot.name } });
-      return { http_status: 202, response: JSON.stringify({ ok: true, delivered_to: target.name, note: `${target.name}'s reply will arrive as a new message to you after this turn.` }) };
+      return json(202, { ok: true, delivered_to: target.name, note: `${target.name}'s reply will arrive as a new message to you after this turn.` });
     }
-    return { http_status: 404, response: JSON.stringify({ error: 'crew supports GET /bots and POST /handoff/<id>' }) };
+    const r = /^\/(routines|rules)(?:\/([A-Za-z0-9-]{1,40}))?$/.exec(path);
+    if (r && this.routines) {
+      const [, kind, rid] = r;
+      try {
+        if (kind === 'routines') {
+          if (req.method === 'GET' && !rid) return json(200, { time_zone: store.prefs().tz || null, routines: this.routines.list(bot.id).map(showRoutine) });
+          if (req.method === 'POST' && !rid) {
+            const made = this.routines.create(bot.id, withTz(body));
+            this.say(bot.id, { role: 'system', text: `Added routine "${made.name}": ${describeSchedule(made.schedule)} (${made.schedule.tz}). It's in the Routines tab.` });
+            return json(201, showRoutine(made));
+          }
+          if (req.method === 'PATCH' && rid) {
+            const patch = { ...body, ...(body.schedule ? { schedule: withTz(body).schedule } : {}) };
+            const out = this.routines.update(bot.id, rid, patch);
+            this.say(bot.id, { role: 'system', text: `Updated routine "${out.name}": ${describeSchedule(out.schedule)}${out.enabled ? '' : ', paused'}.` });
+            return json(200, showRoutine(out));
+          }
+          if (req.method === 'DELETE' && rid) {
+            const gone = this.routines.list(bot.id).find((x) => x.id === rid);
+            if (!gone) return json(404, { error: 'No such routine' });
+            this.routines.remove(bot.id, rid);
+            this.say(bot.id, { role: 'system', text: `Removed routine "${gone.name}".` });
+            return json(200, { ok: true });
+          }
+        } else {
+          if (req.method === 'GET' && !rid) return json(200, (store.bot(bot.id).rules || []).map(({ id, label, provider, method, path: p, pins, uses }) => ({ id, label, provider, method, path: p, pins, uses })));
+          if (req.method === 'POST' && !rid) return json(201, await this.addRule(bot.id, body, 'bot'));
+          if (req.method === 'DELETE' && rid) { this.removeRule(bot.id, rid); return json(200, { ok: true }); }
+        }
+      } catch (e) {
+        return json(400, { error: e.message });
+      }
+    }
+    return json(404, { error: 'crew supports GET /bots, POST /handoff/<id>, GET|POST /routines, PATCH|DELETE /routines/<id>, GET|POST /rules, DELETE /rules/<id>' });
   }
 
   // sbot drops requests into ~/.crew/outbox. Safe reads run immediately; everything else waits for a human.
@@ -421,7 +472,8 @@ export class Crew extends EventEmitter {
           if (/^[A-Za-z0-9-]{1,64}$/.test(id)) await this.answer(bot, { id }, { status: 'error', error: `rejected: ${e.message}` }).catch(() => {});
           continue;
         }
-        const rule = !isSafeRead(req) && (store.bot(bot.id).rules || []).find((r) => ruleMatches(r, req));
+        // A request to change the bot's own rules always gets a card, whatever rules exist.
+        const rule = !isSafeRead(req) && !guardsRules(req) && (store.bot(bot.id).rules || []).find((r) => ruleMatches(r, req));
         if (isSafeRead(req)) {
           const msg = this.say(bot.id, { role: 'approval', request: req, state: 'auto', text: `Read ${req.provider} ${req.path}` });
           await this.execute(bot, req, msg.id);
@@ -458,7 +510,7 @@ export class Crew extends EventEmitter {
   async execute(bot, req, mid) {
     record(bot.id, { calls: 1 }, { provider: req.provider });
     try {
-      const res = req.provider === 'crew' ? this.crewRequest(bot, req) : await this.backend.runOnDesk(req);
+      const res = req.provider === 'crew' ? await this.crewRequest(bot, req) : await this.backend.runOnDesk(req);
       this.patch(bot.id, mid, { result: { http_status: res.http_status, preview: res.response.slice(0, 600) } });
       await this.answer(bot, req, { status: 'done', ...res });
     } catch (e) {

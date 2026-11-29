@@ -596,7 +596,8 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
   const target = handoffTo && bots.find((b) => b.id === handoffTo);
   let handoffMsg = '';
   if (handoffTo) { try { handoffMsg = String(JSON.parse(r.body).message || ''); } catch { /* shown raw below */ } }
-  const [open, setOpen] = useState(m.state === 'pending');
+  const own = ownChange(r);
+  const [open, setOpen] = useState(m.state === 'pending' && !own);
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
   const [err, setErr] = useState('');
@@ -611,15 +612,21 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
     catch (x) { setErr(x.message === 'Nothing to decide' ? 'Already decided elsewhere.' : x.message); setSending(false); }
   };
   const pending = m.state === 'pending';
+  const aria = own ? `${bot.name} ${HEAD[m.state]} ${own.title.toLowerCase()}` : null;
   return (
     <section className={`approval ${m.state}${handoffTo ? ' handoff' : ''}`} role={pending ? 'alert' : undefined}
-      aria-label={handoffTo ? `${bot.name} ${HEAD[m.state]} hand off to ${target?.name || handoffTo}` : `${bot.name} ${HEAD[m.state]} ${VERB[r.method] || r.method} on ${providerName(r.provider)}`}>
-      {pending && <div className="strip">Needs your approval · {handoffTo ? `Hand off to ${target?.name || handoffTo}` : `${VERB[r.method] || r.method} on ${providerName(r.provider)}`}</div>}
+      aria-label={aria || handoffTo ? aria || `${bot.name} ${HEAD[m.state]} hand off to ${target?.name || handoffTo}` : `${bot.name} ${HEAD[m.state]} ${VERB[r.method] || r.method} on ${providerName(r.provider)}`}>
+      {pending && <div className="strip">Needs your approval · {own ? own.title : handoffTo ? `Hand off to ${target?.name || handoffTo}` : `${VERB[r.method] || r.method} on ${providerName(r.provider)}`}</div>}
       <div className="head">
         {handoffTo ? (
           <div className="what">
             <span className="method">HANDOFF</span>
             <span className="target">{bot.name} → {target ? <button className="linkish" onClick={() => onOpenBot?.(target.id)}>{target.name}</button> : <code>{handoffTo}</code>}</span>
+          </div>
+        ) : own ? (
+          <div className="what">
+            <span className="method">{own.tag}</span>
+            <span className="target">{own.title}</span>
           </div>
         ) : (
           <div className="what">
@@ -630,6 +637,7 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
         {r.why && <div className="why"><span className="muted small">{bot.name} says:</span> {r.why}</div>}
       </div>
       {handoffMsg && <blockquote className="handoff-msg">{handoffMsg}</blockquote>}
+      {own?.detail && <blockquote className="handoff-msg">{own.detail}</blockquote>}
       {body && !handoffMsg && (
         <>
           <button className="linkish small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'} request body</button>
@@ -638,29 +646,62 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
       )}
       {pending && (handoffTo
         ? <div className="lock small">{target?.name || handoffTo} gets this as a message and works on it in its own thread. Its reply comes back to {bot.name}.</div>
+        : own ? <div className="lock small">{own.note}</div>
         : <div className="lock small">🔒 Runs through your {providerName(r.provider)} Connector. {bot.name} never sees the token.</div>)}
       {m.rule && m.state === 'approved' && <div className="rule-note small">⚡ Allowed by your rule: {m.rule.label}</div>}
       {pending && allowing && <AllowForm bot={bot} m={m} onCancel={() => setAllowing(false)} />}
       {pending && !allowing && (
         <div className="buttons">
           <button className="primary big" disabled={sending} onClick={() => decide('approve')}>Approve</button>
-          <button className="ghost" disabled={sending} onClick={() => setAllowing(true)}>Always allow…</button>
+          {!own?.noRule && <button className="ghost" disabled={sending} onClick={() => setAllowing(true)}>Always allow…</button>}
           <button className="ghost" disabled={sending} onClick={() => decide('deny')}>Deny</button>
           <input className="note" aria-label="Reason for denying (optional)" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Reason, if you deny (optional)" />
         </div>
       )}
       {err && <div className="err" role="alert">{err}</div>}
-      {m.state === 'approved' && <Outcome m={m} handoff={handoffTo ? (target?.name || handoffTo) : null} />}
+      {m.state === 'approved' && <Outcome m={m} own={own} handoff={handoffTo ? (target?.name || handoffTo) : null} />}
       {m.state === 'denied' && <div className="outcome muted">🚫 You denied this{m.note ? `: ${m.note}` : '.'}</div>}
       {m.state === 'expired' && <div className="outcome muted">⌛ Expired. {m.note || 'Nobody was waiting for the answer any more.'}</div>}
     </section>
   );
 }
 
-function Outcome({ m, handoff }) {
+// A bot asking to change its own routines or rules gets a plain-language card.
+const DAY = { sun: 'Sunday', mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday' };
+function when(s = {}) {
+  if (s.kind === 'hourly') return Number(s.every) === 1 ? 'every hour' : `every ${s.every} hours`;
+  const at = `at ${s.time}`;
+  if (s.kind === 'weekdays') return `weekdays ${at}`;
+  if (s.kind === 'weekly') return `every ${DAY[String(s.day).slice(0, 3).toLowerCase()] || s.day} ${at}`;
+  return `every day ${at}`;
+}
+function ownChange(r) {
+  if (r.provider !== 'crew' || r.method === 'GET') return null;
+  const m = /^\/(routines|rules)(?:\/([\w-]+))?$/.exec(r.path);
+  if (!m) return null;
+  let b = {};
+  try { b = JSON.parse(r.body || '{}') || {}; } catch { /* shown raw */ }
+  if (m[1] === 'routines') {
+    const note = 'Spritecrew runs routines itself, so they keep firing when the bot is idle or restarted. You can edit or pause them in the Routines tab.';
+    if (r.method === 'POST') return { tag: 'ROUTINE', title: `Add a routine${b.name ? `: ${b.name}` : ''}`, detail: `${when(b.schedule)}${b.schedule?.tz ? ` (${b.schedule.tz})` : ''}: ${b.prompt || ''}`, note, noRule: true };
+    if (r.method === 'DELETE') return { tag: 'ROUTINE', title: 'Remove a routine', note, noRule: true };
+    const bits = [b.enabled === false && 'pause it', b.enabled === true && 'turn it on', b.schedule && `run ${when(b.schedule)}`, b.prompt && `new message: ${b.prompt}`, b.name && `rename to ${b.name}`].filter(Boolean);
+    return { tag: 'ROUTINE', title: 'Change a routine', detail: bits.join('; '), note, noRule: true };
+  }
+  if (r.method === 'DELETE') return { tag: 'RULE', title: 'Remove an always-allow rule', note: 'The bot will ask you again for these requests.', noRule: true };
+  const pins = Object.entries(b.pins || {}).map(([k, v]) => `${k}=${v}`).join(', ');
+  return { tag: 'RULE', title: 'Add an always-allow rule', detail: `${b.method || ''} ${providerName(b.provider || '')} ${b.path || ''}${pins ? ` where ${pins}` : ''}`, note: 'Matching requests will run without asking you. You can remove the rule in the Rules tab.', noRule: true };
+}
+
+function Outcome({ m, handoff, own }) {
   if (!m.result) return <div className="outcome muted">Running…</div>;
   if (m.result.error) return <div className="outcome err">Failed: {m.result.error}</div>;
   const ok = m.result.http_status >= 200 && m.result.http_status < 300;
+  if (own) {
+    let why = '';
+    try { why = JSON.parse(m.result.preview).error || ''; } catch { /* none */ }
+    return <div className={`outcome ${ok ? 'good' : 'err'}`}>{ok ? '✓ Done' : `✗ Didn't work${why ? `: ${why}` : ''}`}</div>;
+  }
   if (handoff) {
     let why = '';
     try { why = JSON.parse(m.result.preview).error || ''; } catch { /* none */ }
