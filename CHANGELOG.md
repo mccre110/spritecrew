@@ -4,6 +4,8 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 
 ## Unreleased
 
+- `npm run deploy` stops if a command on the Sprite fails to run at all, instead of carrying on without a build or with a bad crew token.
+
 ## 0.2.0 - 2026-11-29
 
 - Settings open in a window over the current view (⚙ or Ctrl/Cmd+,): General, Agent keys, Usage & cost and About.

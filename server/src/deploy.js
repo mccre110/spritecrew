@@ -72,9 +72,11 @@ console.log(`  ${files.length} files`);
 step('Installing and building on the Sprite');
 const sh = async (cmd) => {
   const r = await sprite.execFile('bash', ['-lc', cmd], { maxBuffer: 32 * 1024 * 1024 }).catch((e) => e);
-  if (r.exitCode) {
-    console.error(String(r.stdout).slice(-2000), String(r.stderr).slice(-2000));
-    throw new Error(`failed: ${cmd}`);
+  // A failed exec (e.g. the WebSocket never connected) comes back as an Error with no exitCode. Treat that as a failure too,
+  // or the steps below run on "undefined": a deploy once skipped the build and set the crew token to the word "undefined".
+  if (r instanceof Error || r.exitCode || typeof r.stdout === 'undefined') {
+    console.error(String(r.stdout ?? '').slice(-2000), String(r.stderr ?? r.message ?? '').slice(-2000));
+    throw new Error(`failed on the Sprite: ${cmd.split(' ')[0]}… (${r.message || `exit ${r.exitCode}`})`);
   }
   return String(r.stdout).trim();
 };
@@ -85,13 +87,10 @@ if (Number(nodeV.replace(/^v/, '').split('.')[0]) < 24)
 await sh(`cd ${DIR} && npm ci --no-audit --no-fund && npm run build`);
 
 step('Starting the service');
-let crewToken;
-try {
-  crewToken = (await sh(`cat ${DIR}/data/.token 2>/dev/null || true`)) || null;
-} catch {
-  crewToken = null;
-}
+// Keep the existing token, so links you've already opened keep working. If it can't be read, stop rather than make a new one.
+let crewToken = (await sh(`cat ${DIR}/data/.token 2>/dev/null || true`)) || null;
 crewToken ||= process.env.CREW_AUTH_TOKEN || randomBytes(18).toString('base64url');
+if (!/^[A-Za-z0-9_-]{16,}$/.test(crewToken) || crewToken === 'undefined') throw new Error('Refusing to deploy with a malformed crew token.');
 const env = {
   SPRITES_TOKEN: token,
   CREW_MODE: 'sprites',
