@@ -1,7 +1,7 @@
 {
   "name": "spritecrew-desktop",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Spritecrew desktop app: a thin Electron window onto your crew, local or on your home Sprite.",
   "main": "main.js",
   "scripts": {
