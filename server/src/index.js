@@ -86,6 +86,7 @@ app.get(
     res.json({
       mode: backend.mode,
       ...VERSION,
+      previewPort: !!backend.setPreviewPort,
       unlocked,
       agents: Object.entries(AGENTS)
         .filter(([k]) => backend.mode !== 'sprites' || k !== 'mock')
@@ -320,6 +321,10 @@ app.get(
 app.post(
   '/api/bots/:id/preview',
   wrap(async (req, res) => res.json(await crew.setPreviewPublic(req.params.id, req.body.public === true))),
+);
+app.put(
+  '/api/bots/:id/preview-port',
+  wrap(async (req, res) => res.json(await crew.setPreviewPort(req.params.id, req.body?.port ?? null))),
 );
 app.post(
   '/api/bots/:id/desktop',

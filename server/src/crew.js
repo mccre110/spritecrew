@@ -12,7 +12,7 @@ import { AGENTS, parseLine } from './agents.js';
 import { describe as describeSchedule } from './routines.js';
 import { validateRequest, isSafeRead } from './requests.js';
 import { secrets } from './secrets.js';
-import { DISPLAY, SCREEN } from './desktop.js';
+import { DISPLAY, SCREEN, VNC_PORT } from './desktop.js';
 
 const BOT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'bot');
 const asset = (f) => readFileSync(join(BOT_DIR, f), 'utf8');
@@ -38,6 +38,15 @@ const cleanPicks = (list) =>
   [...new Set((Array.isArray(list) ? list : []).map(String).filter((p) => /^[a-z][a-z0-9_]{0,31}$/.test(p) && p !== 'crew'))].slice(0, 20);
 // Slack's Web API performs writes over GET (chat.postMessage?text=...), so a GET there is not a read.
 const GET_CAN_WRITE = new Set(['slack', 'slack_bot']);
+// A Preview port: empty means the default; anything else must be a whole number from 1024 to 65535,
+// and not the desktop's VNC port.
+export function parsePreviewPort(v) {
+  if (v === null || v === undefined || v === '') return null;
+  const n = typeof v === 'number' ? v : /^\s*\d+\s*$/.test(String(v)) ? Number(v) : NaN;
+  if (!Number.isInteger(n) || n < 1024 || n > 65535) throw new Error('Pick a port from 1024 to 65535.');
+  if (n === VNC_PORT) throw new Error(`Port ${VNC_PORT} is used by the desktop. Pick another port.`);
+  return n;
+}
 export const isPickedRead = (bot, req) => req.method === 'GET' && !GET_CAN_WRITE.has(req.provider) && (bot.connectors || []).includes(req.provider);
 
 function providerLine(all, picked) {
@@ -326,6 +335,20 @@ export class Crew extends EventEmitter {
     await this.backend.setPreviewPublic(bot, !!on);
     const p = await this.backend.preview(bot);
     this.say(id, { role: 'system', text: on ? `You made ${bot.name}'s app public: anyone with ${p.url} can open it.` : `${bot.name}'s app is private again.` });
+    return p;
+  }
+
+  // The port the bot's app listens on, which Preview shows. null goes back to the default (8080 on a Sprite).
+  async setPreviewPort(id, port) {
+    const bot = this.ready(id);
+    if (!this.backend.setPreviewPort) throw new Error('The Preview port can only be changed in Sprites or local mode.');
+    port = parsePreviewPort(port);
+    if ((bot.previewPort || null) === port) return this.backend.preview(bot);
+    await this.backend.setPreviewPort(bot, port);
+    const next = store.updateBot(id, { previewPort: port });
+    this.emitBot(next);
+    const p = await this.backend.preview(next);
+    this.say(id, { role: 'system', text: `Preview now shows port ${p.port}. ${bot.name}'s app should listen there ($PORT from the next message).` });
     return p;
   }
 

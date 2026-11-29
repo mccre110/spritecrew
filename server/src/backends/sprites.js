@@ -11,6 +11,11 @@ import { INSTALL_SCRIPT, SERVICES, VNC_PORT, DISPLAY } from '../desktop.js';
 const API = process.env.SPRITES_API || 'https://api.sprites.dev';
 export const BOT_LABEL = 'crew-bot';
 export const DESK_LABEL = 'crew-desk';
+// A Sprite's URL routes to port 8080 unless a service names another http_port. A bot with its own Preview port
+// gets a do-nothing service that only carries that http_port, so its URL routes there.
+export const DEFAULT_PORT = 8080;
+export const PREVIEW_SERVICE = 'crew-preview';
+const portFor = (bot) => bot.previewPort || DEFAULT_PORT;
 
 // The Sprites API sometimes answers "sprite_start_unavailable", a 502/503, or drops
 // the exec WebSocket while a new Sprite is still starting. Those calls are safe to repeat.
@@ -204,7 +209,7 @@ export function spritesBackend(token) {
     },
 
     spawnTurn(bot, cmd, env = {}) {
-      const c = sprite(bot).spawn('bash', ['-lc', `export PATH="$HOME/.crew/bin:$PATH"; cd ~/work && ${cmd}`], { env: { PORT: '8080', ...env } });
+      const c = sprite(bot).spawn('bash', ['-lc', `export PATH="$HOME/.crew/bin:$PATH"; cd ~/work && ${cmd}`], { env: { PORT: String(portFor(bot)), ...env } });
       return {
         onLine(cb) {
           createInterface({ input: c.stdout }).on('line', cb);
@@ -261,19 +266,26 @@ export function spritesBackend(token) {
     },
 
     // A bot whose setup failed never got spriteName saved, but its Sprite may exist: use the same name createBot picks.
-    // Live view: a Sprite's URL routes to port 8080 on it. Private URLs need a signed-in Sprites user.
+    // Live view: the Sprite's URL routes to the bot's Preview port (8080 by default). Private URLs need a signed-in Sprites user.
     async preview(bot) {
+      const port = portFor(bot);
       const [info, probe] = await Promise.all([
         retry(() => client.getSprite(bot.spriteName)),
-        retry(() => sprite(bot).execFile('bash', ['-lc', 'curl -s -o /dev/null -m 3 -w "%{http_code}" http://localhost:8080/ || true'])).catch(() => ({
+        retry(() => sprite(bot).execFile('bash', ['-lc', `curl -s -o /dev/null -m 3 -w "%{http_code}" http://localhost:${port}/ || true`])).catch(() => ({
           stdout: '000',
         })),
       ]);
       const code = String(probe.stdout || '').trim();
-      return { url: info.url || null, port: 8080, listening: !!code && code !== '000', public: info.urlSettings?.auth === 'public', canShare: true };
+      return { url: info.url || null, port, listening: !!code && code !== '000', public: info.urlSettings?.auth === 'public', canShare: true };
     },
     async setPreviewPublic(bot, on) {
       await retry(() => sprite(bot).updateURLSettings({ auth: on ? 'public' : 'sprite' }));
+    },
+    async setPreviewPort(bot, port) {
+      const s = sprite(bot);
+      await retry(() => s.deleteService(PREVIEW_SERVICE)).catch(() => {});
+      if (port && port !== DEFAULT_PORT)
+        await drainStream(await retry(() => s.createService(PREVIEW_SERVICE, { cmd: 'sleep', args: ['infinity'], httpPort: port }, '1s')));
     },
     // Desktop: packages once, then three Sprite services (they come back by themselves when the Sprite wakes).
     async enableDesktop(bot, log = () => {}) {

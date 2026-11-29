@@ -2695,6 +2695,14 @@ label.custom-color {
     background: Highlight;
   }
 }
+.preview-port-field .row {
+  gap: var(--sp-2);
+  align-items: center;
+}
+.port-input {
+  width: 8ch;
+  flex: none;
+}
 label.desktop-toggle {
   flex-direction: row;
   align-items: flex-start;

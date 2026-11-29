@@ -440,6 +440,25 @@ test('preview: a page the bot serves shows up live', async ({ page }) => {
   await expect(page.frameLocator(`iframe[title="${name}'s app"]`).getByRole('heading')).toHaveText('Hello from the mock agent');
 });
 
+test('preview port: change it in settings and Preview follows it', async ({ page }) => {
+  const name = uniq('Porter');
+  await hire(page, name);
+  const d = await mate(page, name, 'Profile');
+  const port = d.getByRole('textbox', { name: 'Preview port' });
+  await port.fill('80');
+  await d.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(d.getByRole('alert')).toContainText('1024 to 65535');
+  await port.fill('9956');
+  await d.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Preview shows port 9956.')).toBeVisible();
+  await d.getByRole('button', { name: 'Close' }).click();
+  await expect(page.locator('.system').filter({ hasText: 'Preview now shows port 9956' })).toBeVisible();
+  await send(page, 'serve a preview page');
+  await expect(page.locator('.bubble.bot').last()).toContainText('Open the Preview tab');
+  await page.getByRole('tab', { name: 'Preview' }).click();
+  await expect(page.locator('.preview-bar').getByRole('status')).toContainText('Serving on port 9956');
+});
+
 test('always-allow: approve once with a rule, the next one runs on its own, remove it from Rules', async ({ page }) => {
   const name = uniq('Herald');
   await hire(page, name);

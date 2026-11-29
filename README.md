@@ -89,7 +89,7 @@ Ask a bot in chat ("send me the weather every day at 9") and it asks to add a ro
 
 ### Live preview
 
-Bots are told to serve anything with a web UI on `$PORT` (8080 on a Sprite) in the background. The **Preview** tab checks whether something is listening and shows it live in a frame, with Reload and Open. On Sprites it uses the bot Sprite's own URL, which stays private (signed-in Sprites users only) until you choose **Make link public** and confirm. That change is noted in the bot's thread. Local mode gives each bot its own localhost port; Docker publishes 8080 on a random localhost port.
+Bots are told to serve anything with a web UI on `$PORT` (8080 on a Sprite) in the background. An app that picks its own port (Vite on 5173, Rails on 3000) can keep it: set **Preview port** in the teammate's Profile settings and `$PORT`, the probe and the Sprite's URL all move there. On a Sprite this adds a do-nothing `crew-preview` service whose `http_port` routes the URL; clearing the field removes it and goes back to 8080. Docker mode always uses 8080. The **Preview** tab checks whether something is listening and shows it live in a frame, with Reload and Open. On Sprites it uses the bot Sprite's own URL, which stays private (signed-in Sprites users only) until you choose **Make link public** and confirm. That change is noted in the bot's thread. Local mode gives each bot its own localhost port; Docker publishes 8080 on a random localhost port.
 
 ### Desktop (optional)
 

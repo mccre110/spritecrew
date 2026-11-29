@@ -14,8 +14,8 @@ const PTY = fileURLToPath(new URL('./pty-helper.py', import.meta.url));
 const extraConnectors = [];
 
 const homeOf = (bot) => join(DATA_DIR, 'local', bot.id);
-// Each local bot gets its own port for apps it serves (Sprites always use 8080; here bots share one machine).
-export const portOf = (bot) => 9100 + ([...bot.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 800);
+// Each local bot gets its own port for apps it serves (bots share one machine here), unless you set a Preview port.
+export const portOf = (bot) => bot.previewPort || 9100 + ([...bot.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 800);
 export async function probe(url) {
   try {
     await fetch(url, { signal: AbortSignal.timeout(2000), redirect: 'manual' });
@@ -143,6 +143,8 @@ export function localBackend() {
     async setPreviewPublic() {
       throw new Error('Sharing a public link needs Sprites mode.');
     },
+    // The port is read from the bot on every turn and preview, so there's nothing to set up.
+    async setPreviewPort() {},
     // Local mode draws a stand-in desktop in-process instead of installing anything on your machine.
     async enableDesktop() {
       await new Promise((r) => setTimeout(r, 300));
