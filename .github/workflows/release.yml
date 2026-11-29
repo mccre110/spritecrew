@@ -1,0 +1,42 @@
+name: Release
+
+# When main carries a version with no tag yet, tag the commit that set it and publish a GitHub release
+# with that version's CHANGELOG section. Cutting a release is still `npm run release` plus a PR (see RELEASING.md).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Tag and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Tag the version if it is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag="v$version"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "$tag already exists"; exit 0
+          fi
+          # The newest commit that changed the version line is the release commit.
+          sha=$(git log -1 --format=%H -S"\"version\": \"$version\"" -- package.json)
+          sha=${sha:-$GITHUB_SHA}
+          awk -v v="$version" '$0 ~ "^## " v "( |$)" {on=1; next} on && /^## / {exit} on' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "See CHANGELOG.md." > notes.md
+          git tag "$tag" "$sha"
+          git push origin "$tag"
+          gh release create "$tag" --verify-tag --title "Spritecrew $version" --notes-file notes.md

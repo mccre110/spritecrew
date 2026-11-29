@@ -11,6 +11,7 @@ Add a line under `## Unreleased` in `CHANGELOG.md`, written for the person using
 1. On a fresh branch from `main`: `npm run release -- patch` (fixes), `minor` (features) or `major` (breaking changes to data, the API or `sbot`).
 2. Check the diff: every `package.json`, the lockfile, and `CHANGELOG.md` with today's date.
 3. Commit it as `Release X.Y.Z`, open a PR, and merge it once CI passes.
+4. The Release workflow then tags the release commit `vX.Y.Z` and publishes a GitHub release with that version's changelog section. It does nothing when the version already has a tag.
 
 ## Deploying
 

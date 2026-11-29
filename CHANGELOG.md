@@ -4,6 +4,7 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 
 ## Unreleased
 
+- Each release is tagged `vX.Y.Z` on GitHub with its changelog as the release notes, automatically once the release PR merges.
 - `npm run deploy` stops if a command on the Sprite fails to run at all, instead of carrying on without a build or with a bad crew token.
 
 ## 0.2.0 - 2026-11-29
