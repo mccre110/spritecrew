@@ -10,7 +10,10 @@ export function PickList({ config, value, onChange, name = 'this teammate' }) {
   return (
     <fieldset className="picks">
       <legend>Connectors</legend>
-      <span className="muted small">{name} can read from these without asking. Every write (posting, creating, deleting) still asks you; use <strong>Always allow</strong> on a card to pre-approve one kind of write. It can ask for other connectors too, and you approve each request.</span>
+      <span className="muted small">
+        {name} can read from these without asking. Every write (posting, creating, deleting) still asks you; use <strong>Always allow</strong> on a card to
+        pre-approve one kind of write. It can ask for other connectors too, and you approve each request.
+      </span>
       <div className="pick-row">
         {all.map((p) => (
           <label key={p} className="toggle">
@@ -29,13 +32,20 @@ export function BotPicks({ bot, config }) {
   const [err, setErr] = useState('');
   const save = (next) => {
     setPicks(next);
-    api.setConnectors(bot.id, next).catch((x) => { setErr(x.message); setPicks(bot.connectors || []); });
+    api.setConnectors(bot.id, next).catch((x) => {
+      setErr(x.message);
+      setPicks(bot.connectors || []);
+    });
   };
   return (
     <div className="routine-form">
       <PickList config={config} value={picks} onChange={save} name={bot.name} />
       {!connected(config).length && <span className="muted small">No connectors yet.</span>}
-      {err && <div className="err" role="alert">{err}</div>}
+      {err && (
+        <div className="err" role="alert">
+          {err}
+        </div>
+      )}
     </div>
   );
 }

@@ -5,10 +5,23 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const PORT = 8791, TOKEN = 'restart-token-0123456789';
+const PORT = 8791,
+  TOKEN = 'restart-token-0123456789';
 const data = mkdtempSync(join(tmpdir(), 'crew-restart-'));
-const start = () => spawn('node', ['server/src/index.js'], { env: { ...process.env, CREW_MODE: 'local', CREW_DATA: data, PORT: String(PORT), CREW_AUTH_TOKEN: TOKEN }, stdio: 'ignore' });
-const up = async () => { for (let i = 0; i < 50; i++) { try { if ((await fetch(`http://127.0.0.1:${PORT}/api/config?token=${TOKEN}`)).ok) return; } catch {} await new Promise((r) => setTimeout(r, 200)); } throw new Error('server did not start'); };
+const start = () =>
+  spawn('node', ['server/src/index.js'], {
+    env: { ...process.env, CREW_MODE: 'local', CREW_DATA: data, PORT: String(PORT), CREW_AUTH_TOKEN: TOKEN },
+    stdio: 'ignore',
+  });
+const up = async () => {
+  for (let i = 0; i < 50; i++) {
+    try {
+      if ((await fetch(`http://127.0.0.1:${PORT}/api/config?token=${TOKEN}`)).ok) return;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error('server did not start');
+};
 
 test('pending approval expires and the UI recovers after a server restart', async ({ page }) => {
   let server = start();

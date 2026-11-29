@@ -4,8 +4,30 @@ import { parseAddRequest, buildCatalog, normalizeProvider, FALLBACK_PROVIDERS } 
 
 // Real entries from GET /v1/oauth/providers (trimmed).
 const LIVE = [
-  { name: 'kagi', display_name: 'Kagi', description: 'Web search and page contents for agents', provider_type: 'api_key', supports_byok: true, supports_oauth: false, supports_provisioning: false, authorization_flow: false, website_url: 'https://kagi.com/api/keys', categories: ['search'], default_scopes: [], available_scopes: [] },
-  { name: 'github', display_name: 'GitHub', description: 'Repos, issues, pull requests', provider_type: 'oauth', supports_byok: false, authorization_flow: true, default_scopes: ['repo', 'read:org'], featured_rank: 1 },
+  {
+    name: 'kagi',
+    display_name: 'Kagi',
+    description: 'Web search and page contents for agents',
+    provider_type: 'api_key',
+    supports_byok: true,
+    supports_oauth: false,
+    supports_provisioning: false,
+    authorization_flow: false,
+    website_url: 'https://kagi.com/api/keys',
+    categories: ['search'],
+    default_scopes: [],
+    available_scopes: [],
+  },
+  {
+    name: 'github',
+    display_name: 'GitHub',
+    description: 'Repos, issues, pull requests',
+    provider_type: 'oauth',
+    supports_byok: false,
+    authorization_flow: true,
+    default_scopes: ['repo', 'read:org'],
+    featured_rank: 1,
+  },
   { name: 'upstash', display_name: 'Upstash Redis', provider_type: 'api_key', supports_byok: true, website_url: 'https://console.upstash.com/' },
   { name: 'discourse', display_name: 'Discourse', provider_type: 'api_key', supports_byok: false, authorization_flow: true },
   { name: 's3_object_store', display_name: 'S3-compatible Object Store', provider_type: 'api_key', supports_byok: false },
@@ -28,7 +50,11 @@ test('live providers map to the right connect flow', () => {
   assert.equal(by.openrouter.canProvision, true);
   assert.equal(by['../evil'], undefined, 'bad provider names are dropped');
   assert.equal(by.bad.keyUrl, undefined, 'only https key links are kept');
-  assert.deepEqual(cat.slice(0, 2).map((c) => c.provider), ['github', 'openrouter'], 'featured first');
+  assert.deepEqual(
+    cat.slice(0, 2).map((c) => c.provider),
+    ['github', 'openrouter'],
+    'featured first',
+  );
 });
 
 test('fallback list is valid', () => {
@@ -45,7 +71,10 @@ test('parseAddRequest validates per kind against the catalog', () => {
   assert.throws(() => parseAddRequest({ provider: 'kagi', api_key: 'short' }, cat), /Kagi API key/);
   assert.equal(parseAddRequest({ provider: 'kagi', api_key: '  kagi-key-123456  ' }, cat).api_key, 'kagi-key-123456');
   assert.throws(() => parseAddRequest({ provider: 'upstash', api_key: 'token-123456789' }, cat), /REST URL/);
-  assert.equal(parseAddRequest({ provider: 'upstash', api_key: 'token-123456789', base_api_url: 'https://x.upstash.io/' }, cat).base_api_url, 'https://x.upstash.io');
+  assert.equal(
+    parseAddRequest({ provider: 'upstash', api_key: 'token-123456789', base_api_url: 'https://x.upstash.io/' }, cat).base_api_url,
+    'https://x.upstash.io',
+  );
   assert.equal(parseAddRequest({ provider: 'openrouter', mode: 'managed' }, cat).mode, 'managed');
   assert.throws(() => parseAddRequest({ provider: 'kagi', mode: 'managed' }, cat), /managed/);
   assert.throws(() => parseAddRequest({ provider: 'custom_api', name: 'x', base_api_url: 'http://insecure.example', access_token: '12345678' }, cat), /https/);

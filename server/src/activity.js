@@ -31,7 +31,17 @@ export function summary(days = 14, now = Date.now()) {
     const s = b.stats || { totals: blank(), byProvider: {}, days: {} };
     const recent = blank();
     for (const d of range) if (s.days[d]) add(recent, s.days[d]);
-    return { id: b.id, name: b.name, agent: b.agent, status: b.status, totals: { ...blank(), ...s.totals }, recent, byProvider: s.byProvider || {}, lastTurnAt: s.lastTurnAt || null, daily: range.map((d) => ({ day: d, ...blank(), ...(s.days[d] || {}) })) };
+    return {
+      id: b.id,
+      name: b.name,
+      agent: b.agent,
+      status: b.status,
+      totals: { ...blank(), ...s.totals },
+      recent,
+      byProvider: s.byProvider || {},
+      lastTurnAt: s.lastTurnAt || null,
+      daily: range.map((d) => ({ day: d, ...blank(), ...(s.days[d] || {}) })),
+    };
   });
   const totals = blank();
   for (const b of bots) add(totals, b.recent);

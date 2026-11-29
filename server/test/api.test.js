@@ -8,7 +8,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { until } from './helpers.js';
 
-const PORT = 8781, TOKEN = 'test-token-123456789012';
+const PORT = 8781,
+  TOKEN = 'test-token-123456789012';
 const base = `http://127.0.0.1:${PORT}`;
 let proc;
 before(async () => {
@@ -16,14 +17,25 @@ before(async () => {
     env: { ...process.env, CREW_MODE: 'local', CREW_DATA: mkdtempSync(join(tmpdir(), 'crew-api-')), PORT: String(PORT), CREW_AUTH_TOKEN: TOKEN, HOST: '' },
     stdio: 'ignore',
   });
-  await until(() => fetch(base + '/api/config').then(() => true, () => false));
+  await until(() =>
+    fetch(base + '/api/config').then(
+      () => true,
+      () => false,
+    ),
+  );
 });
 after(() => proc?.kill());
 
 const auth = { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' };
 
 test('every API route needs the token', async () => {
-  for (const [method, path] of [['GET', '/api/bots'], ['POST', '/api/bots'], ['POST', '/api/bots/x/approvals/y'], ['GET', '/api/events'], ['DELETE', '/api/bots/x']]) {
+  for (const [method, path] of [
+    ['GET', '/api/bots'],
+    ['POST', '/api/bots'],
+    ['POST', '/api/bots/x/approvals/y'],
+    ['GET', '/api/events'],
+    ['DELETE', '/api/bots/x'],
+  ]) {
     const r = await fetch(base + path, { method, headers: { 'Content-Type': 'application/json' }, body: method === 'POST' ? '{}' : undefined });
     assert.equal(r.status, 401, `${method} ${path}`);
   }
@@ -75,7 +87,13 @@ test('routines API: create, validate, run now, delete', async () => {
   assert.equal((await fetch(base + '/api/bots/nope/routines', { headers: auth })).status, 404);
   const bad = await fetch(url, { method: 'POST', headers: auth, body: JSON.stringify({ prompt: 'hi', schedule: { kind: 'daily', time: 'noon' } }) });
   assert.equal(bad.status, 400);
-  const r = await (await fetch(url, { method: 'POST', headers: auth, body: JSON.stringify({ prompt: 'say hello', schedule: { kind: 'weekdays', time: '09:00', tz: 'America/Los_Angeles' } }) })).json();
+  const r = await (
+    await fetch(url, {
+      method: 'POST',
+      headers: auth,
+      body: JSON.stringify({ prompt: 'say hello', schedule: { kind: 'weekdays', time: '09:00', tz: 'America/Los_Angeles' } }),
+    })
+  ).json();
   assert.ok(r.id && r.nextRun > Date.now());
   const off = await (await fetch(`${url}/${r.id}`, { method: 'PATCH', headers: auth, body: JSON.stringify({ enabled: false }) })).json();
   assert.equal(off.enabled, false);
@@ -89,7 +107,8 @@ test('routines API: create, validate, run now, delete', async () => {
 test('memory and checkpoints: edit, snapshot, roll back, undo', async () => {
   await fetch(base + '/api/bots', { method: 'POST', headers: auth, body: JSON.stringify({ name: 'Mem Bot', agent: 'mock' }) });
   await until(async () => (await (await fetch(base + '/api/bots', { headers: auth })).json()).find((b) => b.id === 'mem-bot')?.status === 'idle');
-  const mem = base + '/api/bots/mem-bot/memory', cps = base + '/api/bots/mem-bot/checkpoints';
+  const mem = base + '/api/bots/mem-bot/memory',
+    cps = base + '/api/bots/mem-bot/checkpoints';
   assert.equal((await fetch(mem)).status, 401);
   assert.match((await (await fetch(mem, { headers: auth })).json()).text, /^# Memory/);
   // The agent writes memory itself during a turn.
@@ -100,7 +119,10 @@ test('memory and checkpoints: edit, snapshot, roll back, undo', async () => {
   assert.equal((await (await fetch(mem, { headers: auth })).json()).text, 'oops');
   assert.equal((await fetch(mem, { method: 'PUT', headers: auth, body: JSON.stringify({ text: 'x'.repeat(40000) }) })).status, 400);
   const list = await (await fetch(cps, { headers: auth })).json();
-  assert.deepEqual(list.map((c) => [c.id, c.comment]), [['v1', 'good state']]);
+  assert.deepEqual(
+    list.map((c) => [c.id, c.comment]),
+    [['v1', 'good state']],
+  );
   assert.equal((await fetch(`${cps}/..%2F..%2Fx/restore`, { method: 'POST', headers: auth })).status, 400);
   assert.equal((await fetch(`${cps}/v1/restore`, { method: 'POST', headers: auth })).status, 200);
   assert.match((await (await fetch(mem, { headers: auth })).json()).text, /the standup is at 9/);

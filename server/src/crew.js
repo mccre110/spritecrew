@@ -15,16 +15,26 @@ import { secrets } from './secrets.js';
 
 const BOT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'bot');
 const asset = (f) => readFileSync(join(BOT_DIR, f), 'utf8');
-const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'bot';
+const slug = (s) =>
+  s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 24) || 'bot';
 const now = () => new Date().toISOString();
 // What the agent CLIs print when they have no usable credentials.
-const AUTH_FAIL = /not logged in|please run \/login|invalid api key|authentication_error|OAuth token has expired|OPENAI_API_KEY|GEMINI_API_KEY is not set|please set an auth method/i;
+const AUTH_FAIL =
+  /not logged in|please run \/login|invalid api key|authentication_error|OAuth token has expired|OPENAI_API_KEY|GEMINI_API_KEY is not set|please set an auth method/i;
 
 const MEMORY_MAX = 32_000;
-const ROLE_VERSION = createHash('sha256').update(asset('ROLE_TEMPLATE.md') + asset('sbot') + asset('mock-agent.mjs')).digest('hex').slice(0, 12);
+const ROLE_VERSION = createHash('sha256')
+  .update(asset('ROLE_TEMPLATE.md') + asset('sbot') + asset('mock-agent.mjs'))
+  .digest('hex')
+  .slice(0, 12);
 const json = (http_status, o) => ({ http_status, response: JSON.stringify(o) });
 
-const cleanPicks = (list) => [...new Set((Array.isArray(list) ? list : []).map(String).filter((p) => /^[a-z][a-z0-9_]{0,31}$/.test(p) && p !== 'crew'))].slice(0, 20);
+const cleanPicks = (list) =>
+  [...new Set((Array.isArray(list) ? list : []).map(String).filter((p) => /^[a-z][a-z0-9_]{0,31}$/.test(p) && p !== 'crew'))].slice(0, 20);
 // Slack's Web API performs writes over GET (chat.postMessage?text=...), so a GET there is not a read.
 const GET_CAN_WRITE = new Set(['slack', 'slack_bot']);
 export const isPickedRead = (bot, req) => req.method === 'GET' && !GET_CAN_WRITE.has(req.provider) && (bot.connectors || []).includes(req.provider);
@@ -33,10 +43,14 @@ function providerLine(all, picked) {
   const pre = all.filter((p) => picked.includes(p));
   const ask = all.filter((p) => !picked.includes(p));
   if (!all.length) return 'none yet (plus `crew`, for teammates)';
-  return [
-    pre.length && `${pre.join(', ')} (picked for you: reads run without asking)`,
-    ask.length && `${ask.join(', ')} (not picked: every request waits for the human's approval)`,
-  ].filter(Boolean).join('; ') + '. Plus `crew`, for teammates';
+  return (
+    [
+      pre.length && `${pre.join(', ')} (picked for you: reads run without asking)`,
+      ask.length && `${ask.join(', ')} (not picked: every request waits for the human's approval)`,
+    ]
+      .filter(Boolean)
+      .join('; ') + '. Plus `crew`, for teammates'
+  );
 }
 
 // @octo, @Patch, @all. Matches a bot's id or its name without spaces, case-insensitively.
@@ -51,11 +65,16 @@ function pickColor() {
   const used = new Set(store.bots().map((b) => b.color));
   const free = PALETTE.filter((c) => !used.has(c));
   if (free.length) return free[Math.floor(Math.random() * free.length)];
-  return `#${Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0')}`;
+  return `#${Math.floor(Math.random() * 0xffffff)
+    .toString(16)
+    .padStart(6, '0')}`;
 }
 
 function cleanName(name) {
-  name = String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  name = String(name ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 40);
   if (!name) throw new Error('Give the group a name.');
   return name;
 }
@@ -65,7 +84,15 @@ function cleanMembers(list) {
   for (const id of ids) if (!store.bot(id)) throw new Error(`No teammate "${id.slice(0, 40)}"`);
   return ids;
 }
-const showRoutine = (r) => ({ id: r.id, name: r.name, prompt: r.prompt, schedule: r.schedule, when: describeSchedule(r.schedule), enabled: r.enabled, next_run: r.nextRun ? new Date(r.nextRun).toISOString() : null });
+const showRoutine = (r) => ({
+  id: r.id,
+  name: r.name,
+  prompt: r.prompt,
+  schedule: r.schedule,
+  when: describeSchedule(r.schedule),
+  enabled: r.enabled,
+  next_run: r.nextRun ? new Date(r.nextRun).toISOString() : null,
+});
 // Bots usually don't know your time zone; the app does.
 const withTz = (body) => ({ ...body, schedule: { ...(body.schedule || {}), tz: body.schedule?.tz || store.prefs().tz } });
 const tzNote = () => (store.prefs().tz ? ` The human's time zone is ${store.prefs().tz}.` : '');
@@ -73,9 +100,11 @@ const tzNote = () => (store.prefs().tz ? ` The human's time zone is ${store.pref
 // The first lines of every prompt say where the message came from.
 export function frame(text, meta = {}) {
   let head;
-  if (meta.routine) head = `[Routine "${meta.routine.name}"] Your scheduled routine fired${meta.routine.why === 'manual' ? ' (the human pressed Run now)' : ''}. Do what it asks. Your reply goes to your own thread with the human.`;
+  if (meta.routine)
+    head = `[Routine "${meta.routine.name}"] Your scheduled routine fired${meta.routine.why === 'manual' ? ' (the human pressed Run now)' : ''}. Do what it asks. Your reply goes to your own thread with the human.`;
   else if (meta.handoff?.reply) head = `[Handoff reply] ${meta.handoff.fromName}, a teammate, answered the work you handed off. This is not from the human.`;
-  else if (meta.handoff) head = `[Handoff from ${meta.handoff.fromName}] A teammate handed you this work (the human approved it). Your reply goes back to ${meta.handoff.fromName} when you finish.`;
+  else if (meta.handoff)
+    head = `[Handoff from ${meta.handoff.fromName}] A teammate handed you this work (the human approved it). Your reply goes back to ${meta.handoff.fromName} when you finish.`;
   else head = `[Direct message] The human is messaging you directly, one to one, in your own thread. This is not a group chat; only the human sees your reply.`;
   return `${head}${tzNote()}\n\nMessage:\n\n${text}`;
 }
@@ -86,11 +115,13 @@ export class Crew extends EventEmitter {
     super();
     this.backend = backend;
     this.running = new Map(); // botId -> { proc, poll }
-    this.queue = new Map();   // botId -> [text]
+    this.queue = new Map(); // botId -> [text]
     this.checking = new Set(); // botIds with an outbox scan in flight
   }
 
-  emitBot(bot) { this.emit('event', { type: 'bot', bot }); }
+  emitBot(bot) {
+    this.emit('event', { type: 'bot', bot });
+  }
   say(botId, m) {
     const msg = store.addMessage(botId, { id: randomUUID(), ts: now(), ...m });
     this.emit('event', { type: 'message', botId, message: msg });
@@ -100,10 +131,14 @@ export class Crew extends EventEmitter {
     const msg = store.updateMessage(botId, mid, p);
     if (msg) this.emit('event', { type: 'message', botId, message: msg });
   }
-  setStatus(id, status) { this.emitBot(store.updateBot(id, { status })); }
+  setStatus(id, status) {
+    this.emitBot(store.updateBot(id, { status }));
+  }
 
   async createBot({ name, role = '', agent = 'claude', setup, template, starters, connectors }) {
-    name = String(name || '').trim().slice(0, 40);
+    name = String(name || '')
+      .trim()
+      .slice(0, 40);
     if (!name) throw new Error('Give your teammate a name.');
     if (!AGENTS[agent]) throw new Error(`Unknown agent "${agent}"`);
     role = String(role).slice(0, 8000);
@@ -111,7 +146,20 @@ export class Crew extends EventEmitter {
     starters = Array.isArray(starters) ? starters.slice(0, 6).map((x) => String(x).slice(0, 200)) : undefined;
     let id = slug(name);
     while (store.bot(id)) id = `${slug(name)}-${Math.random().toString(36).slice(2, 5)}`;
-    const bot = store.addBot({ id, name, role, agent, setup, template, starters, connectors: cleanPicks(connectors), color: pickColor(), status: 'provisioning', turns: 0, created: now() });
+    const bot = store.addBot({
+      id,
+      name,
+      role,
+      agent,
+      setup,
+      template,
+      starters,
+      connectors: cleanPicks(connectors),
+      color: pickColor(),
+      status: 'provisioning',
+      turns: 0,
+      created: now(),
+    });
     this.emitBot(bot);
     this.provision(bot).catch((e) => {
       this.say(id, { role: 'system', text: `Could not set up this bot's Sprite: ${e.message}` });
@@ -180,7 +228,12 @@ export class Crew extends EventEmitter {
     const connectors = cleanPicks(list);
     // roleVersion: null rewrites the role doc (which lists the picks) before the next turn.
     this.emitBot(store.updateBot(id, { connectors, roleVersion: null }));
-    this.say(id, { role: 'system', text: connectors.length ? `${bot.name} can now read from ${connectors.join(', ')} without asking. Writes still ask you first.` : `${bot.name} has no picked connectors now. Its requests ask you first.` });
+    this.say(id, {
+      role: 'system',
+      text: connectors.length
+        ? `${bot.name} can now read from ${connectors.join(', ')} without asking. Writes still ask you first.`
+        : `${bot.name} has no picked connectors now. Its requests ask you first.`,
+    });
     return connectors;
   }
 
@@ -192,7 +245,10 @@ export class Crew extends EventEmitter {
     const rule = newRule(input, now());
     if (rules.some((r) => r.label === rule.label)) return rules.find((r) => r.label === rule.label);
     this.emitBot(store.updateBot(id, { rules: [...rules, rule] }));
-    this.say(id, { role: 'system', text: `New rule${by === 'you' ? '' : ` (${bot.name} asked, you approved)`}: ${bot.name} may always ${rule.label} without asking.` });
+    this.say(id, {
+      role: 'system',
+      text: `New rule${by === 'you' ? '' : ` (${bot.name} asked, you approved)`}: ${bot.name} may always ${rule.label} without asking.`,
+    });
     // Anything already waiting that the new rule covers goes ahead too.
     for (const m of store.messages(id).filter((x) => x.role === 'approval' && x.state === 'pending' && ruleMatches(rule, x.request))) {
       this.patch(id, m.id, { rule: { id: rule.id, label: rule.label } });
@@ -209,7 +265,9 @@ export class Crew extends EventEmitter {
     this.say(id, { role: 'system', text: `Removed rule: ${rule.label}. ${bot.name} asks again next time.` });
   }
 
-  async preview(id) { return this.backend.preview(this.ready(id)); }
+  async preview(id) {
+    return this.backend.preview(this.ready(id));
+  }
   async setPreviewPublic(id, on) {
     const bot = this.ready(id);
     await this.backend.setPreviewPublic(bot, !!on);
@@ -219,11 +277,18 @@ export class Crew extends EventEmitter {
   }
 
   // Checkpoints snapshot the bot's machine (files, installs, memory). The chat history stays.
-  async checkpoints(id) { return this.backend.checkpoints(this.ready(id)); }
+  async checkpoints(id) {
+    return this.backend.checkpoints(this.ready(id));
+  }
   async checkpoint(id, comment) {
     const bot = this.ready(id);
     if (this.running.has(id)) throw new Error(`Wait for ${bot.name} to finish, then save a checkpoint.`);
-    const c = await this.backend.createCheckpoint(bot, String(comment || '').trim().slice(0, 120));
+    const c = await this.backend.createCheckpoint(
+      bot,
+      String(comment || '')
+        .trim()
+        .slice(0, 120),
+    );
     this.say(id, { role: 'system', text: `Saved checkpoint ${c.id}${c.comment ? ` (${c.comment})` : ''}.` });
     return c;
   }
@@ -235,7 +300,10 @@ export class Crew extends EventEmitter {
       // Save where we are first, so a roll back can itself be undone.
       const undo = await this.backend.createCheckpoint(bot, `Before rolling back to ${cid}`);
       await this.backend.restoreCheckpoint(bot, String(cid));
-      this.say(id, { role: 'system', text: `Rolled ${bot.name} back to checkpoint ${cid}. Its files and memory are as they were then; this chat stays as it is. To undo, roll back to ${undo.id}.` });
+      this.say(id, {
+        role: 'system',
+        text: `Rolled ${bot.name} back to checkpoint ${cid}. Its files and memory are as they were then; this chat stays as it is. To undo, roll back to ${undo.id}.`,
+      });
     } catch (e) {
       this.say(id, { role: 'system', text: `Roll back failed: ${e.message}` });
       throw e;
@@ -276,7 +344,10 @@ export class Crew extends EventEmitter {
 
   stop(id) {
     const r = this.running.get(id);
-    if (r) { r.proc.kill(); this.say(id, { role: 'system', text: 'Stopped.' }); }
+    if (r) {
+      r.proc.kill();
+      this.say(id, { role: 'system', text: 'Stopped.' });
+    }
     this.expirePending(id, 'The turn was stopped before you answered.');
   }
 
@@ -293,15 +364,27 @@ export class Crew extends EventEmitter {
     const batch = q.splice(0);
     const text = batch.map((x) => x.text).join('\n\n');
     // Teammates that handed work to this bot get its reply back when the turn ends.
-    const replyTo = [...new Set(batch.map((x) => x.meta?.handoff).filter((h) => h && !h.reply).map((h) => h.from))];
+    const replyTo = [
+      ...new Set(
+        batch
+          .map((x) => x.meta?.handoff)
+          .filter((h) => h && !h.reply)
+          .map((h) => h.from),
+      ),
+    ];
     const groups = [...new Set(batch.map((x) => x.meta?.group?.id).filter(Boolean))];
     this.runTurn(bot, text)
       .then((said) => {
         this.replyToHandoffs(bot, replyTo, said);
-        for (const g of groups) if (store.group(g)) this.say(g, { role: 'bot', botId: bot.id, botName: bot.name, text: said || `(${bot.name} finished without a reply)` });
+        for (const g of groups)
+          if (store.group(g)) this.say(g, { role: 'bot', botId: bot.id, botName: bot.name, text: said || `(${bot.name} finished without a reply)` });
       })
       .catch((e) => this.say(id, { role: 'system', text: `Turn failed: ${e.message}` }))
-      .finally(() => { this.running.delete(id); this.setStatus(id, 'idle'); this.drain(id); });
+      .finally(() => {
+        this.running.delete(id);
+        this.setStatus(id, 'idle');
+        this.drain(id);
+      });
   }
 
   async runTurn(bot, text) {
@@ -309,7 +392,10 @@ export class Crew extends EventEmitter {
     if (store.bot(bot.id).roleVersion !== ROLE_VERSION) await this.writeRoleDocs(bot).catch((e) => console.warn(`role docs for ${bot.id}: ${e.message}`));
     await this.backend.writeFile(bot, '.crew/prompt.txt', text);
     const env = {};
-    for (const k of (process.env.AGENT_ENV_PASSTHROUGH || '').split(',').map((s) => s.trim()).filter(Boolean)) {
+    for (const k of (process.env.AGENT_ENV_PASSTHROUGH || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)) {
       if (process.env[k]) env[k] = process.env[k];
     }
     // Agent keys from Settings go in a file, not the exec URL (env vars ride in its query string,
@@ -317,7 +403,14 @@ export class Crew extends EventEmitter {
     const creds = secrets.envFor(bot.agent);
     let cmd = AGENTS[bot.agent].cmd(bot);
     if (Object.keys(creds).length) {
-      await this.backend.writeFile(bot, '.crew/agent.env', Object.entries(creds).map(([k, v]) => `export ${k}='${v}'`).join('\n') + '\n', 0o600);
+      await this.backend.writeFile(
+        bot,
+        '.crew/agent.env',
+        Object.entries(creds)
+          .map(([k, v]) => `export ${k}='${v}'`)
+          .join('\n') + '\n',
+        0o600,
+      );
       cmd = `. ~/.crew/agent.env; rm -f ~/.crew/agent.env; ${cmd}`;
     }
     const proc = this.backend.spawnTurn(bot, cmd, env);
@@ -333,10 +426,16 @@ export class Crew extends EventEmitter {
     proc.onLine((line, stream) => {
       if (AUTH_FAIL.test(line)) authFail = true;
       for (const ev of parseLine(line)) {
-        if (ev.kind === 'text') { replied = true; said.push(ev.text); this.say(bot.id, { role: 'bot', text: ev.text }); }
-        else if (ev.kind === 'tool') this.say(bot.id, { role: 'tool', text: ev.text });
-        else if (ev.kind === 'usage') { usage.input += ev.input; usage.output += ev.output; usage.cost += ev.cost; }
-        else if (ev.kind === 'done' && ev.error) this.say(bot.id, { role: 'system', text: `Agent error: ${ev.text}` });
+        if (ev.kind === 'text') {
+          replied = true;
+          said.push(ev.text);
+          this.say(bot.id, { role: 'bot', text: ev.text });
+        } else if (ev.kind === 'tool') this.say(bot.id, { role: 'tool', text: ev.text });
+        else if (ev.kind === 'usage') {
+          usage.input += ev.input;
+          usage.output += ev.output;
+          usage.cost += ev.cost;
+        } else if (ev.kind === 'done' && ev.error) this.say(bot.id, { role: 'system', text: `Agent error: ${ev.text}` });
         else if (ev.kind === 'raw' && stream !== 'stderr') raw.push(ev.text);
         else if (ev.kind === 'raw' && stream === 'stderr') raw.push(ev.text);
       }
@@ -347,9 +446,14 @@ export class Crew extends EventEmitter {
     this.expirePending(bot.id, 'The bot stopped waiting before you answered.');
     if (!replied && raw.length) this.say(bot.id, { role: code === 0 ? 'bot' : 'system', text: raw.join('\n').slice(-4000) });
     else if (!replied && code !== 0) this.say(bot.id, { role: 'system', text: `Agent exited with code ${code}.` });
-    if (authFail) this.say(bot.id, { role: 'system', kind: 'needs-key', text: secrets.hasFor(bot.agent)
-      ? `${AGENTS[bot.agent].label} rejected the key in Settings. Paste a fresh one under Settings → Agent keys.`
-      : `${AGENTS[bot.agent].label} isn't signed in on this Sprite. Open Settings → Agent keys and paste ${bot.agent === 'claude' ? 'a token from `claude setup-token`' : 'an API key'} once; every teammate uses it from the next message.` });
+    if (authFail)
+      this.say(bot.id, {
+        role: 'system',
+        kind: 'needs-key',
+        text: secrets.hasFor(bot.agent)
+          ? `${AGENTS[bot.agent].label} rejected the key in Settings. Paste a fresh one under Settings → Agent keys.`
+          : `${AGENTS[bot.agent].label} isn't signed in on this Sprite. Open Settings → Agent keys and paste ${bot.agent === 'claude' ? 'a token from `claude setup-token`' : 'an API key'} once; every teammate uses it from the next message.`,
+      });
     store.updateBot(bot.id, { turns: (bot.turns || 0) + 1 });
     this.emitBot(record(bot.id, { turns: 1, seconds: Math.round((Date.now() - started) / 1000), ...usage }));
     return said.join('\n\n');
@@ -357,12 +461,16 @@ export class Crew extends EventEmitter {
 
   // Group chats: you post once, every @mentioned member gets it with recent context, and replies land back in the group.
   // Only your messages trigger bots: a bot's reply that mentions another bot does nothing (use a handoff for that).
-  members(g) { return g.everyone ? store.bots() : store.bots().filter((b) => (g.members || []).includes(b.id)); }
+  members(g) {
+    return g.everyone ? store.bots() : store.bots().filter((b) => (g.members || []).includes(b.id));
+  }
 
   postToGroup(gid, text) {
     const g = store.group(gid);
     if (!g) throw new Error('No such group');
-    text = String(text || '').trim().slice(0, 8000);
+    text = String(text || '')
+      .trim()
+      .slice(0, 8000);
     if (!text) throw new Error('Message is empty');
     const members = this.members(g);
     let targets = mentioned(text, members);
@@ -371,13 +479,23 @@ export class Crew extends EventEmitter {
     const history = store.messages(gid).slice(-12);
     this.say(gid, { role: 'user', text, mentions: targets.map((b) => b.id) });
     if (!targets.length) {
-      this.say(gid, { role: 'system', text: members.length ? 'Nobody was mentioned. Start with @name (or @all) to ask teammates.' : 'This group has no teammates yet. Add some under Members.' });
+      this.say(gid, {
+        role: 'system',
+        text: members.length
+          ? 'Nobody was mentioned. Start with @name (or @all) to ask teammates.'
+          : 'This group has no teammates yet. Add some under Members.',
+      });
       return [];
     }
-    const context = history.filter((m) => m.role !== 'system')
-      .map((m) => `${m.role === 'user' ? 'Human' : m.botName}: ${m.text.slice(0, 1500)}`).join('\n\n');
+    const context = history
+      .filter((m) => m.role !== 'system')
+      .map((m) => `${m.role === 'user' ? 'Human' : m.botName}: ${m.text.slice(0, 1500)}`)
+      .join('\n\n');
     for (const b of targets) {
-      if (b.status === 'error') { this.say(gid, { role: 'system', text: `${b.name} is broken, so it didn't get this.` }); continue; }
+      if (b.status === 'error') {
+        this.say(gid, { role: 'system', text: `${b.name} is broken, so it didn't get this.` });
+        continue;
+      }
       const others = targets.filter((x) => x.id !== b.id).map((x) => x.name);
       const everyone = members.filter((x) => x.id !== b.id).map((x) => x.name);
       const prompt = [
@@ -385,12 +503,16 @@ export class Crew extends EventEmitter {
           `Members besides you: ${everyone.join(', ') || 'none'}. Your reply is posted to the group for everyone. This is not your direct thread with the human.${tzNote()}`,
         context && `Recent conversation:\n\n${context}`,
         `Message:\n\n${text}`,
-      ].filter(Boolean).join('\n\n---\n\n');
+      ]
+        .filter(Boolean)
+        .join('\n\n---\n\n');
       this.send(b.id, text, { group: { id: g.id, name: g.name }, prompt });
     }
     return targets.map((b) => b.id);
   }
-  postToRoom(text) { return this.postToGroup(ROOM, text); }
+  postToRoom(text) {
+    return this.postToGroup(ROOM, text);
+  }
 
   createGroup({ name, members } = {}) {
     name = cleanName(name);
@@ -408,13 +530,19 @@ export class Crew extends EventEmitter {
     const next = {};
     if (patch.name != null) {
       const name = cleanName(patch.name);
-      if (name !== g.name) { next.name = name; notes.push(`Renamed to ${name}.`); }
+      if (name !== g.name) {
+        next.name = name;
+        notes.push(`Renamed to ${name}.`);
+      }
     }
     if (patch.members != null) {
       const before = new Set(this.members(g).map((b) => b.id));
       const after = cleanMembers(patch.members);
       const added = after.filter((x) => !before.has(x)).map((x) => store.bot(x).name);
-      const removed = [...before].filter((x) => !after.includes(x)).map((x) => store.bot(x)?.name).filter(Boolean);
+      const removed = [...before]
+        .filter((x) => !after.includes(x))
+        .map((x) => store.bot(x)?.name)
+        .filter(Boolean);
       // Picking members by hand turns "everyone" off, so later hires don't join on their own.
       Object.assign(next, { members: after, everyone: false });
       if (added.length) notes.push(`Added ${added.join(', ')}.`);
@@ -445,16 +573,28 @@ export class Crew extends EventEmitter {
   async crewRequest(bot, req) {
     const path = req.path.split('?')[0];
     let body = {};
-    try { body = JSON.parse(req.body || '{}') || {}; } catch { /* validated earlier */ }
+    try {
+      body = JSON.parse(req.body || '{}') || {};
+    } catch {
+      /* validated earlier */
+    }
     if (req.method === 'GET' && path === '/bots') {
-      return json(200, store.bots().filter((b) => b.id !== bot.id).map((b) => ({ id: b.id, name: b.name, role: (b.role || '').slice(0, 300), status: b.status })));
+      return json(
+        200,
+        store
+          .bots()
+          .filter((b) => b.id !== bot.id)
+          .map((b) => ({ id: b.id, name: b.name, role: (b.role || '').slice(0, 300), status: b.status })),
+      );
     }
     const m = /^\/handoff\/([a-z0-9-]{1,64})$/.exec(path);
     if (req.method === 'POST' && m) {
       const target = store.bot(m[1]);
       if (!target || target.id === bot.id) return json(404, { error: `No teammate "${m[1]}". List them with: sbot crew GET /bots` });
       if (target.status === 'error') return json(409, { error: `${target.name} is broken right now.` });
-      const message = String(body.message || '').trim().slice(0, 8000);
+      const message = String(body.message || '')
+        .trim()
+        .slice(0, 8000);
       if (!message) return json(400, { error: 'Body needs {"message": "..."}' });
       this.send(target.id, message, { handoff: { from: bot.id, fromName: bot.name } });
       return json(202, { ok: true, delivered_to: target.name, note: `${target.name}'s reply will arrive as a new message to you after this turn.` });
@@ -467,7 +607,10 @@ export class Crew extends EventEmitter {
           if (req.method === 'GET' && !rid) return json(200, { time_zone: store.prefs().tz || null, routines: this.routines.list(bot.id).map(showRoutine) });
           if (req.method === 'POST' && !rid) {
             const made = this.routines.create(bot.id, withTz(body));
-            this.say(bot.id, { role: 'system', text: `Added routine "${made.name}": ${describeSchedule(made.schedule)} (${made.schedule.tz}). It's in the Routines tab.` });
+            this.say(bot.id, {
+              role: 'system',
+              text: `Added routine "${made.name}": ${describeSchedule(made.schedule)} (${made.schedule.tz}). It's in the Routines tab.`,
+            });
             return json(201, showRoutine(made));
           }
           if (req.method === 'PATCH' && rid) {
@@ -484,15 +627,32 @@ export class Crew extends EventEmitter {
             return json(200, { ok: true });
           }
         } else {
-          if (req.method === 'GET' && !rid) return json(200, (store.bot(bot.id).rules || []).map(({ id, label, provider, method, path: p, pins, uses }) => ({ id, label, provider, method, path: p, pins, uses })));
+          if (req.method === 'GET' && !rid)
+            return json(
+              200,
+              (store.bot(bot.id).rules || []).map(({ id, label, provider, method, path: p, pins, uses }) => ({
+                id,
+                label,
+                provider,
+                method,
+                path: p,
+                pins,
+                uses,
+              })),
+            );
           if (req.method === 'POST' && !rid) return json(201, await this.addRule(bot.id, body, 'bot'));
-          if (req.method === 'DELETE' && rid) { this.removeRule(bot.id, rid); return json(200, { ok: true }); }
+          if (req.method === 'DELETE' && rid) {
+            this.removeRule(bot.id, rid);
+            return json(200, { ok: true });
+          }
         }
       } catch (e) {
         return json(400, { error: e.message });
       }
     }
-    return json(404, { error: 'crew supports GET /bots, POST /handoff/<id>, GET|POST /routines, PATCH|DELETE /routines/<id>, GET|POST /rules, DELETE /rules/<id>' });
+    return json(404, {
+      error: 'crew supports GET /bots, POST /handoff/<id>, GET|POST /routines, PATCH|DELETE /routines/<id>, GET|POST /rules, DELETE /rules/<id>',
+    });
   }
 
   // sbot drops requests into ~/.crew/outbox. Safe reads run immediately; everything else waits for a human.
@@ -528,7 +688,14 @@ export class Crew extends EventEmitter {
         } else if (rule) {
           // You said yes to this kind of request ahead of time.
           store.updateBot(bot.id, { rules: store.bot(bot.id).rules.map((r) => (r.id === rule.id ? { ...r, uses: (r.uses || 0) + 1, lastUsed: now() } : r)) });
-          const msg = this.say(bot.id, { role: 'approval', request: req, state: 'approved', rule: { id: rule.id, label: rule.label }, text: req.why, decidedAt: now() });
+          const msg = this.say(bot.id, {
+            role: 'approval',
+            request: req,
+            state: 'approved',
+            rule: { id: rule.id, label: rule.label },
+            text: req.why,
+            decidedAt: now(),
+          });
           await this.execute(bot, req, msg.id);
         } else {
           this.say(bot.id, { role: 'approval', request: req, state: 'pending', text: req.why });
@@ -567,5 +734,7 @@ export class Crew extends EventEmitter {
     }
   }
 
-  answer(bot, req, res) { return this.backend.writeFile(bot, `.crew/inbox/${req.id}.json`, JSON.stringify(res)); }
+  answer(bot, req, res) {
+    return this.backend.writeFile(bot, `.crew/inbox/${req.id}.json`, JSON.stringify(res));
+  }
 }

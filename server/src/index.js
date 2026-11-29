@@ -18,9 +18,7 @@ import { dockerBackend } from './backends/docker.js';
 
 // CREW_MODE: sprites (default when SPRITES_TOKEN is set) | docker | local
 const mode = process.env.CREW_MODE || (process.env.SPRITES_TOKEN ? 'sprites' : 'local');
-const backend = mode === 'sprites' ? spritesBackend(process.env.SPRITES_TOKEN)
-  : mode === 'docker' ? dockerBackend()
-  : localBackend();
+const backend = mode === 'sprites' ? spritesBackend(process.env.SPRITES_TOKEN) : mode === 'docker' ? dockerBackend() : localBackend();
 const crew = new Crew(backend);
 await backend.init();
 
@@ -39,17 +37,29 @@ app.use(express.json({ limit: '256kb' }));
 // Bots must never be able to approve their own requests, and on a public URL nobody else should either.
 // Persisted so `--watch` restarts keep your open tab working. Local mode is not a sandbox (use docker mode for that).
 const tokenFile = join(DATA_DIR, '.token');
-const TOKEN = process.env.CREW_AUTH_TOKEN || (existsSync(tokenFile) ? readFileSync(tokenFile, 'utf8').trim()
-  : (() => { const t = randomBytes(18).toString('base64url'); writeFileSync(tokenFile, t, { mode: 0o600 }); return t; })());
+const TOKEN =
+  process.env.CREW_AUTH_TOKEN ||
+  (existsSync(tokenFile)
+    ? readFileSync(tokenFile, 'utf8').trim()
+    : (() => {
+        const t = randomBytes(18).toString('base64url');
+        writeFileSync(tokenFile, t, { mode: 0o600 });
+        return t;
+      })());
 const sameToken = (t) => typeof t === 'string' && t.length === TOKEN.length && timingSafeEqual(Buffer.from(t), Buffer.from(TOKEN));
 // Same-origin only (plus the Vite dev server). Requests without an Origin header (curl, tests) are fine: they still need the token.
 const allowedOrigin = (origin, host) => {
   if (!origin) return true;
-  try { return new URL(origin).host === host || /^https?:\/\/localhost:5173$/.test(origin); } catch { return false; }
+  try {
+    return new URL(origin).host === host || /^https?:\/\/localhost:5173$/.test(origin);
+  } catch {
+    return false;
+  }
 };
 app.use('/api', (req, res, next) => {
   const header = (req.get('authorization') || '').replace(/^Bearer /, '');
-  if (!sameToken(req.get('x-crew-token')) && !sameToken(header) && !sameToken(req.query.token)) return res.status(401).json({ error: 'Missing or wrong crew token. Open the link the server printed.' });
+  if (!sameToken(req.get('x-crew-token')) && !sameToken(header) && !sameToken(req.query.token))
+    return res.status(401).json({ error: 'Missing or wrong crew token. Open the link the server printed.' });
   if (req.method !== 'GET' && !allowedOrigin(req.get('origin'), req.get('host'))) {
     return res.status(403).json({ error: 'Cross-origin request refused' });
   }
@@ -57,18 +67,24 @@ app.use('/api', (req, res, next) => {
 });
 const wrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((e) => res.status(400).json({ error: e.message }));
 
-app.get('/api/config', wrap(async (_req, res) => {
-  const connectors = await backend.connectors().catch((e) => ({ error: e.message }));
-  const unlocked = backend.mode === 'sprites' && Array.isArray(connectors)
-    ? connectors.filter((c) => !(c.policy?.sprite_labels || []).includes('crew-desk') || c.policy?.allow_all).map((c) => c.provider)
-    : [];
-  res.json({
-    mode: backend.mode,
-    unlocked,
-    agents: Object.entries(AGENTS).filter(([k]) => backend.mode !== 'sprites' || k !== 'mock').map(([id, a]) => ({ id, label: a.label })),
-    connectors,
-  });
-}));
+app.get(
+  '/api/config',
+  wrap(async (_req, res) => {
+    const connectors = await backend.connectors().catch((e) => ({ error: e.message }));
+    const unlocked =
+      backend.mode === 'sprites' && Array.isArray(connectors)
+        ? connectors.filter((c) => !(c.policy?.sprite_labels || []).includes('crew-desk') || c.policy?.allow_all).map((c) => c.provider)
+        : [];
+    res.json({
+      mode: backend.mode,
+      unlocked,
+      agents: Object.entries(AGENTS)
+        .filter(([k]) => backend.mode !== 'sprites' || k !== 'mock')
+        .map(([id, a]) => ({ id, label: a.label })),
+      connectors,
+    });
+  }),
+);
 // Live provider list from Sprites, cached for 10 minutes; falls back to a built-in list if Sprites can't be reached.
 let catalogCache = { at: 0, list: null, live: false };
 async function catalog() {
@@ -83,69 +99,211 @@ async function catalog() {
   }
   return catalogCache;
 }
-app.get('/api/connectors/catalog', wrap(async (_req, res) => {
-  const c = await catalog();
-  res.json({ providers: c.list, live: c.live, dashboardUrl: DASHBOARD_URL });
-}));
-app.post('/api/connectors', wrap(async (req, res) => {
-  const r = await backend.addConnector(parseAddRequest(req.body, (await catalog()).list));
-  crew.emit('event', { type: 'connectors' });
-  res.json(r);
-}));
+app.get(
+  '/api/connectors/catalog',
+  wrap(async (_req, res) => {
+    const c = await catalog();
+    res.json({ providers: c.list, live: c.live, dashboardUrl: DASHBOARD_URL });
+  }),
+);
+app.post(
+  '/api/connectors',
+  wrap(async (req, res) => {
+    const r = await backend.addConnector(parseAddRequest(req.body, (await catalog()).list));
+    crew.emit('event', { type: 'connectors' });
+    res.json(r);
+  }),
+);
 // Called after an OAuth sign-in: re-read connections and lock the new one to the desk.
-app.post('/api/connectors/refresh', wrap(async (req, res) => {
-  backend.refreshConnectors();
-  const provider = String(req.body?.provider || '');
-  if (provider && (await catalog()).list.some((c) => c.provider === provider)) await backend.lockNew(provider);
-  crew.emit('event', { type: 'connectors' });
-  res.json({ ok: true });
-}));
-app.post('/api/connectors/:id/lock', wrap(async (req, res) => { await backend.lockConnector(req.params.id); crew.emit('event', { type: 'connectors' }); res.json({ ok: true }); }));
+app.post(
+  '/api/connectors/refresh',
+  wrap(async (req, res) => {
+    backend.refreshConnectors();
+    const provider = String(req.body?.provider || '');
+    if (provider && (await catalog()).list.some((c) => c.provider === provider)) await backend.lockNew(provider);
+    crew.emit('event', { type: 'connectors' });
+    res.json({ ok: true });
+  }),
+);
+app.post(
+  '/api/connectors/:id/lock',
+  wrap(async (req, res) => {
+    await backend.lockConnector(req.params.id);
+    crew.emit('event', { type: 'connectors' });
+    res.json({ ok: true });
+  }),
+);
 app.get('/api/settings', (_req, res) => res.json({ keys: secrets.status() }));
-app.put('/api/settings', wrap(async (req, res) => { secrets.update(req.body?.keys); res.json({ keys: secrets.status() }); }));
-app.get('/api/marketplace', wrap(async (_req, res) => res.json(await listTemplates())));
+app.put(
+  '/api/settings',
+  wrap(async (req, res) => {
+    secrets.update(req.body?.keys);
+    res.json({ keys: secrets.status() });
+  }),
+);
+app.get(
+  '/api/marketplace',
+  wrap(async (_req, res) => res.json(await listTemplates())),
+);
 app.get('/api/bots/:id/export', (req, res) => {
   const b = store.bot(req.params.id);
   if (!b) return res.status(404).json({ error: 'No such bot' });
   res.json({ id: b.id, name: b.name, tagline: '', author: '', agent: b.agent, connectors: [], role: b.role, setup: b.setup, starters: b.starters });
 });
 app.get('/api/bots', (_req, res) => res.json(store.bots()));
-app.post('/api/bots', wrap(async (req, res) => res.json(await crew.createBot(req.body))));
-app.patch('/api/bots/:id', wrap(async (req, res) => res.json(crew.setColor(req.params.id, req.body.color))));
-app.delete('/api/bots/:id', wrap(async (req, res) => { await crew.deleteBot(req.params.id); res.json({ ok: true }); }));
-app.get('/api/bots/:id/messages', (req, res) => (store.bot(req.params.id) ? res.json(store.messages(req.params.id)) : res.status(404).json({ error: 'No such bot' })));
+app.post(
+  '/api/bots',
+  wrap(async (req, res) => res.json(await crew.createBot(req.body))),
+);
+app.patch(
+  '/api/bots/:id',
+  wrap(async (req, res) => res.json(crew.setColor(req.params.id, req.body.color))),
+);
+app.delete(
+  '/api/bots/:id',
+  wrap(async (req, res) => {
+    await crew.deleteBot(req.params.id);
+    res.json({ ok: true });
+  }),
+);
+app.get('/api/bots/:id/messages', (req, res) =>
+  store.bot(req.params.id) ? res.json(store.messages(req.params.id)) : res.status(404).json({ error: 'No such bot' }),
+);
 // The browser reports its time zone with each message, so bots can schedule routines in your local time.
-const notePrefs = (body) => { if (typeof body?.tz === 'string' && validTz(body.tz)) store.setPref('tz', body.tz); };
-app.post('/api/bots/:id/messages', wrap(async (req, res) => { notePrefs(req.body); crew.send(req.params.id, String(req.body.text || '')); res.json({ ok: true }); }));
-app.post('/api/bots/:id/stop', wrap(async (req, res) => { crew.stop(req.params.id); res.json({ ok: true }); }));
+const notePrefs = (body) => {
+  if (typeof body?.tz === 'string' && validTz(body.tz)) store.setPref('tz', body.tz);
+};
+app.post(
+  '/api/bots/:id/messages',
+  wrap(async (req, res) => {
+    notePrefs(req.body);
+    crew.send(req.params.id, String(req.body.text || ''));
+    res.json({ ok: true });
+  }),
+);
+app.post(
+  '/api/bots/:id/stop',
+  wrap(async (req, res) => {
+    crew.stop(req.params.id);
+    res.json({ ok: true });
+  }),
+);
 app.get('/api/activity', (req, res) => res.json(summary(Math.min(30, Math.max(1, Number(req.query.days) || 14)))));
 app.get('/api/room/messages', (_req, res) => res.json(store.messages(ROOM)));
-app.post('/api/room/messages', wrap(async (req, res) => { notePrefs(req.body); res.json({ ok: true, mentioned: crew.postToRoom(req.body.text) }); }));
+app.post(
+  '/api/room/messages',
+  wrap(async (req, res) => {
+    notePrefs(req.body);
+    res.json({ ok: true, mentioned: crew.postToRoom(req.body.text) });
+  }),
+);
 app.get('/api/groups', (_req, res) => res.json(store.groups()));
-app.post('/api/groups', wrap(async (req, res) => res.json(crew.createGroup(req.body))));
-app.patch('/api/groups/:id', wrap(async (req, res) => res.json(crew.updateGroup(req.params.id, req.body))));
-app.delete('/api/groups/:id', wrap(async (req, res) => { crew.deleteGroup(req.params.id); res.json({ ok: true }); }));
-app.get('/api/groups/:id/messages', (req, res) => (store.group(req.params.id) ? res.json(store.messages(req.params.id)) : res.status(404).json({ error: 'No such group' })));
-app.post('/api/groups/:id/messages', wrap(async (req, res) => { notePrefs(req.body); res.json({ ok: true, mentioned: crew.postToGroup(req.params.id, req.body.text) }); }));
-app.put('/api/bots/:id/connectors', wrap(async (req, res) => res.json({ connectors: crew.setConnectors(req.params.id, req.body.connectors) })));
-app.post('/api/bots/:id/rules', wrap(async (req, res) => res.json(await crew.addRule(req.params.id, req.body))));
-app.delete('/api/bots/:id/rules/:rid', wrap(async (req, res) => { crew.removeRule(req.params.id, req.params.rid); res.json({ ok: true }); }));
-app.get('/api/bots/:id/preview', wrap(async (req, res) => res.json(await crew.preview(req.params.id))));
-app.post('/api/bots/:id/preview', wrap(async (req, res) => res.json(await crew.setPreviewPublic(req.params.id, req.body.public === true))));
-app.get('/api/bots/:id/memory', wrap(async (req, res) => res.json({ text: await crew.getMemory(req.params.id) })));
-app.put('/api/bots/:id/memory', wrap(async (req, res) => { await crew.setMemory(req.params.id, req.body.text); res.json({ ok: true }); }));
-app.get('/api/bots/:id/checkpoints', wrap(async (req, res) => res.json(await crew.checkpoints(req.params.id))));
-app.post('/api/bots/:id/checkpoints', wrap(async (req, res) => res.json(await crew.checkpoint(req.params.id, req.body.comment))));
-app.post('/api/bots/:id/checkpoints/:cid/restore', wrap(async (req, res) => { await crew.restore(req.params.id, req.params.cid); res.json({ ok: true }); }));
-app.get('/api/bots/:id/routines', (req, res) => (store.bot(req.params.id) ? res.json(routines.list(req.params.id)) : res.status(404).json({ error: 'No such bot' })));
-app.post('/api/bots/:id/routines', wrap(async (req, res) => res.json(routines.create(req.params.id, req.body))));
-app.patch('/api/bots/:id/routines/:rid', wrap(async (req, res) => res.json(routines.update(req.params.id, req.params.rid, req.body))));
-app.delete('/api/bots/:id/routines/:rid', wrap(async (req, res) => { routines.remove(req.params.id, req.params.rid); res.json({ ok: true }); }));
-app.post('/api/bots/:id/routines/:rid/run', wrap(async (req, res) => { routines.run(req.params.id, req.params.rid, 'manual'); res.json({ ok: true }); }));
-app.post('/api/bots/:id/approvals/:mid', wrap(async (req, res) => {
-  await crew.decide(req.params.id, req.params.mid, req.body.decision, req.body.note);
-  res.json({ ok: true });
-}));
+app.post(
+  '/api/groups',
+  wrap(async (req, res) => res.json(crew.createGroup(req.body))),
+);
+app.patch(
+  '/api/groups/:id',
+  wrap(async (req, res) => res.json(crew.updateGroup(req.params.id, req.body))),
+);
+app.delete(
+  '/api/groups/:id',
+  wrap(async (req, res) => {
+    crew.deleteGroup(req.params.id);
+    res.json({ ok: true });
+  }),
+);
+app.get('/api/groups/:id/messages', (req, res) =>
+  store.group(req.params.id) ? res.json(store.messages(req.params.id)) : res.status(404).json({ error: 'No such group' }),
+);
+app.post(
+  '/api/groups/:id/messages',
+  wrap(async (req, res) => {
+    notePrefs(req.body);
+    res.json({ ok: true, mentioned: crew.postToGroup(req.params.id, req.body.text) });
+  }),
+);
+app.put(
+  '/api/bots/:id/connectors',
+  wrap(async (req, res) => res.json({ connectors: crew.setConnectors(req.params.id, req.body.connectors) })),
+);
+app.post(
+  '/api/bots/:id/rules',
+  wrap(async (req, res) => res.json(await crew.addRule(req.params.id, req.body))),
+);
+app.delete(
+  '/api/bots/:id/rules/:rid',
+  wrap(async (req, res) => {
+    crew.removeRule(req.params.id, req.params.rid);
+    res.json({ ok: true });
+  }),
+);
+app.get(
+  '/api/bots/:id/preview',
+  wrap(async (req, res) => res.json(await crew.preview(req.params.id))),
+);
+app.post(
+  '/api/bots/:id/preview',
+  wrap(async (req, res) => res.json(await crew.setPreviewPublic(req.params.id, req.body.public === true))),
+);
+app.get(
+  '/api/bots/:id/memory',
+  wrap(async (req, res) => res.json({ text: await crew.getMemory(req.params.id) })),
+);
+app.put(
+  '/api/bots/:id/memory',
+  wrap(async (req, res) => {
+    await crew.setMemory(req.params.id, req.body.text);
+    res.json({ ok: true });
+  }),
+);
+app.get(
+  '/api/bots/:id/checkpoints',
+  wrap(async (req, res) => res.json(await crew.checkpoints(req.params.id))),
+);
+app.post(
+  '/api/bots/:id/checkpoints',
+  wrap(async (req, res) => res.json(await crew.checkpoint(req.params.id, req.body.comment))),
+);
+app.post(
+  '/api/bots/:id/checkpoints/:cid/restore',
+  wrap(async (req, res) => {
+    await crew.restore(req.params.id, req.params.cid);
+    res.json({ ok: true });
+  }),
+);
+app.get('/api/bots/:id/routines', (req, res) =>
+  store.bot(req.params.id) ? res.json(routines.list(req.params.id)) : res.status(404).json({ error: 'No such bot' }),
+);
+app.post(
+  '/api/bots/:id/routines',
+  wrap(async (req, res) => res.json(routines.create(req.params.id, req.body))),
+);
+app.patch(
+  '/api/bots/:id/routines/:rid',
+  wrap(async (req, res) => res.json(routines.update(req.params.id, req.params.rid, req.body))),
+);
+app.delete(
+  '/api/bots/:id/routines/:rid',
+  wrap(async (req, res) => {
+    routines.remove(req.params.id, req.params.rid);
+    res.json({ ok: true });
+  }),
+);
+app.post(
+  '/api/bots/:id/routines/:rid/run',
+  wrap(async (req, res) => {
+    routines.run(req.params.id, req.params.rid, 'manual');
+    res.json({ ok: true });
+  }),
+);
+app.post(
+  '/api/bots/:id/approvals/:mid',
+  wrap(async (req, res) => {
+    await crew.decide(req.params.id, req.params.mid, req.body.decision, req.body.note);
+    res.json({ ok: true });
+  }),
+);
 
 app.get('/api/events', (req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
@@ -154,7 +312,10 @@ app.get('/api/events', (req, res) => {
   const send = (e) => res.write(`data: ${JSON.stringify(e)}\n\n`);
   const ping = setInterval(() => res.write(': ping\n\n'), 20000);
   crew.on('event', send);
-  req.on('close', () => { clearInterval(ping); crew.off('event', send); });
+  req.on('close', () => {
+    clearInterval(ping);
+    crew.off('event', send);
+  });
 });
 
 const web = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'dist');
@@ -175,6 +336,9 @@ const httpServer = app.listen(port, host, () => {
 });
 
 attachTerminals(httpServer, {
-  backend, store, sameToken, allowedOrigin,
+  backend,
+  store,
+  sameToken,
+  allowedOrigin,
   onOpen: (bot) => crew.say(bot.id, { role: 'system', text: 'You opened a terminal on this machine.' }),
 });

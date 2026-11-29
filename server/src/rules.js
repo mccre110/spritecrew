@@ -33,12 +33,17 @@ export function normalizeRule(r = {}) {
     pins[k] = v;
   }
   if (Object.keys(pins).length > 8) throw new Error('Pin at most 8 fields.');
-  const label = String(r.label || '').trim().slice(0, 120) || describeRule({ provider, method, path, pins });
+  const label =
+    String(r.label || '')
+      .trim()
+      .slice(0, 120) || describeRule({ provider, method, path, pins });
   return { provider, method, path, pins, label };
 }
 
 export function describeRule({ provider, method, path, pins }) {
-  const p = Object.entries(pins || {}).map(([k, v]) => `${k}=${v}`).join(', ');
+  const p = Object.entries(pins || {})
+    .map(([k, v]) => `${k}=${v}`)
+    .join(', ');
   return `${method} ${provider} ${path}${p ? ` where ${p}` : ''}`;
 }
 
@@ -47,7 +52,10 @@ export function ruleMatches(rule, req) {
   const want = rule.path.split('/').slice(1);
   const got = req.path.split('?')[0].split('/').slice(1);
   for (let i = 0; i < want.length; i++) {
-    if (want[i] === '**') { if (got.length <= i) return false; break; }
+    if (want[i] === '**') {
+      if (got.length <= i) return false;
+      break;
+    }
     if (i >= got.length) return false;
     if (want[i] !== '*' && want[i] !== got[i]) return false;
     if (i === want.length - 1 && got.length !== want.length) return false;
@@ -55,7 +63,11 @@ export function ruleMatches(rule, req) {
   const keys = Object.keys(rule.pins || {});
   if (!keys.length) return true;
   let body;
-  try { body = JSON.parse(req.body || '{}'); } catch { return false; }
+  try {
+    body = JSON.parse(req.body || '{}');
+  } catch {
+    return false;
+  }
   if (!body || typeof body !== 'object' || Array.isArray(body)) return false;
   return keys.every((k) => Object.prototype.hasOwnProperty.call(body, k) && body[k] === rule.pins[k]);
 }

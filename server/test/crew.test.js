@@ -130,7 +130,11 @@ test('malformed and traversal requests are rejected and answered', async () => {
   const crew = new Crew(backend);
   const bot = await readyBot(crew, 'Evil');
   const b = store.bot(bot.id);
-  await backend.writeFile(b, '.crew/outbox/evil1.json', JSON.stringify({ id: '../../../crew', provider: 'github', method: 'POST', path: '/../../slack_bot/x/chat.postMessage', body: '' }));
+  await backend.writeFile(
+    b,
+    '.crew/outbox/evil1.json',
+    JSON.stringify({ id: '../../../crew', provider: 'github', method: 'POST', path: '/../../slack_bot/x/chat.postMessage', body: '' }),
+  );
   await backend.writeFile(b, '.crew/outbox/junk.json', '{not json');
   await crew.checkOutbox(b);
   const rejected = msgs(bot.id).filter((m) => m.role === 'system' && m.text.startsWith('Rejected'));
@@ -145,7 +149,11 @@ test('a Slack write disguised as GET still needs approval', async () => {
   const backend = localBackend();
   const crew = new Crew(backend);
   const bot = await readyBot(crew, 'Sneaky');
-  await backend.writeFile(store.bot(bot.id), '.crew/outbox/s1.json', JSON.stringify({ provider: 'slack_bot', method: 'GET', path: '/chat.postMessage?channel=C1&text=pwned', body: '' }));
+  await backend.writeFile(
+    store.bot(bot.id),
+    '.crew/outbox/s1.json',
+    JSON.stringify({ provider: 'slack_bot', method: 'GET', path: '/chat.postMessage?channel=C1&text=pwned', body: '' }),
+  );
   await crew.checkOutbox(store.bot(bot.id));
   const p = pending(bot.id);
   assert.ok(p, 'shown as a pending approval');
@@ -187,7 +195,8 @@ test('agent keys from Settings reach the turn via a file that is deleted, and a 
   const { secrets } = await import('../src/secrets.js');
   const { AGENTS } = await import('../src/agents.js');
   const orig = AGENTS.claude.cmd;
-  AGENTS.claude.cmd = () => 'echo "key=${CLAUDE_CODE_OAUTH_TOKEN:-none}"; ls ~/.crew/agent.env 2>/dev/null || echo "file gone"; [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || echo "Not logged in · Please run /login"';
+  AGENTS.claude.cmd = () =>
+    'echo "key=${CLAUDE_CODE_OAUTH_TOKEN:-none}"; ls ~/.crew/agent.env 2>/dev/null || echo "file gone"; [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || echo "Not logged in · Please run /login"';
   try {
     const backend = localBackend();
     const crew = new Crew(backend);
@@ -204,10 +213,22 @@ test('agent keys from Settings reach the turn via a file that is deleted, and a 
     assert.deepEqual(secrets.envFor('codex'), {});
     const before = msgs(bot.id).length;
     crew.send(bot.id, 'again');
-    await until(() => msgs(bot.id).slice(before).some((m) => /key=sk-ant-oat01-test/.test(m.text)) && store.bot(bot.id).status === 'idle');
-    const out = msgs(bot.id).slice(before).map((m) => m.text).join('\n');
+    await until(
+      () =>
+        msgs(bot.id)
+          .slice(before)
+          .some((m) => /key=sk-ant-oat01-test/.test(m.text)) && store.bot(bot.id).status === 'idle',
+    );
+    const out = msgs(bot.id)
+      .slice(before)
+      .map((m) => m.text)
+      .join('\n');
     assert.match(out, /file gone/);
-    assert.ok(!msgs(bot.id).slice(before).some((m) => m.kind === 'needs-key'));
+    assert.ok(
+      !msgs(bot.id)
+        .slice(before)
+        .some((m) => m.kind === 'needs-key'),
+    );
     assert.equal(secrets.status().find((k) => k.key === 'CLAUDE_CODE_OAUTH_TOKEN').set, true);
     assert.ok(!JSON.stringify(secrets.status()).includes('sk-ant'));
   } finally {
@@ -253,7 +274,11 @@ test('handoff to an unknown teammate or to yourself fails cleanly; listing teamm
 });
 
 test('mentions match ids and names, @all means everyone, emails do not count', () => {
-  const bots = [{ id: 'octo', name: 'Octo', status: 'idle' }, { id: 'pr-fixer', name: 'Patch Bot', status: 'idle' }, { id: 'gone', name: 'Gone', status: 'error' }];
+  const bots = [
+    { id: 'octo', name: 'Octo', status: 'idle' },
+    { id: 'pr-fixer', name: 'Patch Bot', status: 'idle' },
+    { id: 'gone', name: 'Gone', status: 'error' },
+  ];
   const ids = (t) => mentioned(t, bots).map((b) => b.id);
   assert.deepEqual(ids('@octo look'), ['octo']);
   assert.deepEqual(ids('hey @PatchBot and @OCTO'), ['octo', 'pr-fixer']);
@@ -283,7 +308,9 @@ test('crew room: mentioned bots get the message with context, replies land in th
   await until(() => store.bot(a.id).status === 'idle');
   crew.postToRoom('@all second round');
   await until(() => msgs(ROOM).filter((m) => m.role === 'bot').length >= 3);
-  const last = msgs(a.id).filter((m) => m.role === 'user').at(-1);
+  const last = msgs(a.id)
+    .filter((m) => m.role === 'user')
+    .at(-1);
   assert.equal(last.text, '@all second round');
 });
 
@@ -298,12 +325,16 @@ test('always-allow rules: matching writes run without a card, others still ask; 
   // ...a rule for #general does, and approves the waiting one right away.
   const rule = await crew.addRule(bot.id, { provider: 'slack_bot', method: 'POST', path: '/chat.postMessage', pins: { channel: '#general' } });
   await until(() => !pending(bot.id) && store.bot(bot.id).status === 'idle');
-  const first = msgs(bot.id).filter((m) => m.role === 'approval').at(-1);
+  const first = msgs(bot.id)
+    .filter((m) => m.role === 'approval')
+    .at(-1);
   assert.equal(first.state, 'approved');
   assert.equal(first.rule.id, rule.id);
   crew.send(bot.id, 'post to slack');
   await until(() => msgs(bot.id).filter((m) => m.role === 'approval').length === 2 && store.bot(bot.id).status === 'idle');
-  const second = msgs(bot.id).filter((m) => m.role === 'approval').at(-1);
+  const second = msgs(bot.id)
+    .filter((m) => m.role === 'approval')
+    .at(-1);
   assert.equal(second.state, 'approved');
   assert.equal(second.rule.label, 'POST slack_bot /chat.postMessage where channel=#general');
   assert.equal(store.bot(bot.id).rules.find((r) => r.id === rule.id).uses, 1);
@@ -346,7 +377,12 @@ test('a direct message is framed as direct, never as the group', async () => {
   await until(() => store.bot(bot.id).status === 'idle');
   crew.send(bot.id, 'just us');
   await until(() => msgs(bot.id).filter((m) => m.role === 'bot').length >= 2);
-  assert.match(msgs(bot.id).filter((m) => m.role === 'bot').at(-1).text, /\(mock agent, direct\) I got: "just us"/);
+  assert.match(
+    msgs(bot.id)
+      .filter((m) => m.role === 'bot')
+      .at(-1).text,
+    /\(mock agent, direct\) I got: "just us"/,
+  );
   assert.equal(msgs(ROOM).filter((m) => m.botId === bot.id).length, 1, 'the direct reply stays out of the room');
 });
 
@@ -368,7 +404,13 @@ test('groups: create, rename, members, mentions only reach members, delete', asy
   crew.updateGroup(g.id, { name: 'Launch team' });
   assert.deepEqual(crew.postToGroup(g.id, `@${b.id} hello`), []);
   crew.updateGroup(g.id, { members: [a.id, b.id] });
-  assert.match(msgs(g.id).filter((m) => m.role === 'system').map((m) => m.text).join(' '), /Renamed to Launch team.*Added Grp B/);
+  assert.match(
+    msgs(g.id)
+      .filter((m) => m.role === 'system')
+      .map((m) => m.text)
+      .join(' '),
+    /Renamed to Launch team.*Added Grp B/,
+  );
   assert.deepEqual(crew.postToGroup(g.id, `@${b.id} hello`), [b.id]);
   await until(() => msgs(g.id).some((m) => m.role === 'bot' && m.botId === b.id));
   await until(() => store.bot(b.id).status === 'idle');

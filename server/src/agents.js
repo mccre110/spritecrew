@@ -8,7 +8,8 @@ export const AGENTS = {
     label: 'Claude Code',
     // Claude Code's own cron tools live only inside one session and expire, so they're off:
     // bots schedule work as Spritecrew routines instead (see ROLE_TEMPLATE.md).
-    cmd: ({ turns }) => `claude -p ${P} --output-format stream-json --verbose --dangerously-skip-permissions --disallowedTools CronCreate,CronDelete,CronList${turns > 0 ? ' --continue' : ''}`,
+    cmd: ({ turns }) =>
+      `claude -p ${P} --output-format stream-json --verbose --dangerously-skip-permissions --disallowedTools CronCreate,CronDelete,CronList${turns > 0 ? ' --continue' : ''}`,
   },
   codex: {
     label: 'Codex',
@@ -29,7 +30,11 @@ export function parseLine(line) {
   const s = line.trim();
   if (!s) return [];
   let o;
-  try { o = JSON.parse(s); } catch { return [{ kind: 'raw', text: line }]; }
+  try {
+    o = JSON.parse(s);
+  } catch {
+    return [{ kind: 'raw', text: line }];
+  }
 
   // Claude Code stream-json
   if (o.type === 'assistant' && o.message?.content) {
@@ -43,7 +48,12 @@ export function parseLine(line) {
     const out = [{ kind: 'done', text: o.result || '', error: o.is_error }];
     const u = o.usage || {};
     if (o.usage || o.total_cost_usd != null) {
-      out.push({ kind: 'usage', input: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0), output: u.output_tokens || 0, cost: Number(o.total_cost_usd) || 0 });
+      out.push({
+        kind: 'usage',
+        input: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0),
+        output: u.output_tokens || 0,
+        cost: Number(o.total_cost_usd) || 0,
+      });
     }
     return out;
   }
@@ -60,7 +70,12 @@ export function parseLine(line) {
 }
 
 // One short, readable line per tool call. The chat groups these under a "steps" toggle.
-const short = (v, n = 120) => { const t = String(v ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+const short = (v, n = 120) => {
+  const t = String(v ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return t.length > n ? t.slice(0, n - 1) + '…' : t;
+};
 export function describeTool(name, input = {}) {
   if (name === 'Bash') return '$ ' + input.command;
   if (name === 'Read') return `Read ${input.file_path}`;

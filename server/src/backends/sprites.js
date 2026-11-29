@@ -16,8 +16,9 @@ export const DESK_LABEL = 'crew-desk';
 const TRANSIENT = /sprite_start_unavailable|WebSocket error|\b50[23]\b|ECONNRESET|socket hang up|fetch failed/i;
 export async function retry(fn, { tries = 6, delay = 500 } = {}) {
   for (let i = 1; ; i++) {
-    try { return await fn(); }
-    catch (e) {
+    try {
+      return await fn();
+    } catch (e) {
       if (i >= tries || !TRANSIENT.test(`${e?.message} ${e?.code}`)) throw e;
       await new Promise((r) => setTimeout(r, delay * i));
     }
@@ -26,7 +27,9 @@ export async function retry(fn, { tries = 6, delay = 500 } = {}) {
 
 async function drainStream(stream) {
   let err = null;
-  await stream.processAll((m) => { if (m.type === 'error') err = m.error || m.data || 'failed'; });
+  await stream.processAll((m) => {
+    if (m.type === 'error') err = m.error || m.data || 'failed';
+  });
   if (err) throw new Error(err);
 }
 
@@ -45,14 +48,22 @@ export function spritesBackend(token) {
   const abs = (bot, rel) => `${bot.home}/${rel}`;
 
   async function ensureSprite(name, labels) {
-    try { return await client.getSprite(name); } catch { /* not found */ }
+    try {
+      return await client.getSprite(name);
+    } catch {
+      /* not found */
+    }
     return client.createSprite(name, { labels, waitForCapacity: true });
   }
 
   const backend = {
     mode: 'sprites',
-    client, api, deskName,
-    async init() { await ensureSprite(deskName, [DESK_LABEL]); },
+    client,
+    api,
+    deskName,
+    async init() {
+      await ensureSprite(deskName, [DESK_LABEL]);
+    },
 
     async connectors() {
       if (connCache) return connCache;
@@ -66,7 +77,9 @@ export function spritesBackend(token) {
       return connCache;
     },
 
-    refreshConnectors() { connCache = null; },
+    refreshConnectors() {
+      connCache = null;
+    },
 
     // The live provider catalog. Undocumented but stable: GET /v1/oauth/providers -> { providers: [...] }.
     async providerCatalog() {
@@ -91,14 +104,28 @@ export function spritesBackend(token) {
         return { created: true };
       }
       if (req.mode === 'api_key') {
-        await api('/v1/oauth/connections/api_key', { method: 'POST', body: JSON.stringify({
-          provider: item.provider, api_key: req.api_key, ...(req.base_api_url ? { base_api_url: req.base_api_url } : {}), access_policy: DESK_POLICY,
-        }) });
+        await api('/v1/oauth/connections/api_key', {
+          method: 'POST',
+          body: JSON.stringify({
+            provider: item.provider,
+            api_key: req.api_key,
+            ...(req.base_api_url ? { base_api_url: req.base_api_url } : {}),
+            access_policy: DESK_POLICY,
+          }),
+        });
         return { created: true };
       }
-      await api('/v1/oauth/connections/custom_api', { method: 'POST', body: JSON.stringify({
-        name: req.name, base_api_url: req.base_api_url, access_token: req.access_token, auth_method: 'header', auth_header_prefix: 'Bearer', access_policy: DESK_POLICY,
-      }) });
+      await api('/v1/oauth/connections/custom_api', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: req.name,
+          base_api_url: req.base_api_url,
+          access_token: req.access_token,
+          auth_method: 'header',
+          auth_header_prefix: 'Bearer',
+          access_policy: DESK_POLICY,
+        }),
+      });
       return { created: true };
     },
     // After an OAuth sign-in finishes, lock that provider's new connections (they start with no policy).
@@ -123,10 +150,29 @@ export function spritesBackend(token) {
       let exited = false;
       return {
         onData: (cb) => c.stdout.on('data', cb),
-        onExit: (cb) => { c.on('exit', (code) => { exited = true; cb(code); }); c.on('error', () => { if (!exited) { exited = true; cb(1); } }); },
+        onExit: (cb) => {
+          c.on('exit', (code) => {
+            exited = true;
+            cb(code);
+          });
+          c.on('error', () => {
+            if (!exited) {
+              exited = true;
+              cb(1);
+            }
+          });
+        },
         write: (d) => c.stdin.write(d),
         resize: (cols2, rows2) => c.resize(cols2, rows2),
-        kill: () => { if (!exited) { try { c.kill('SIGHUP'); } catch { /* already gone */ } } },
+        kill: () => {
+          if (!exited) {
+            try {
+              c.kill('SIGHUP');
+            } catch {
+              /* already gone */
+            }
+          }
+        },
       };
     },
 
@@ -141,12 +187,19 @@ export function spritesBackend(token) {
       await retry(() => fs.writeFile(abs(bot, rel), content));
       if (mode) await retry(() => fs.chmod(abs(bot, rel), mode));
     },
-    async readFile(bot, rel) { return retry(() => sprite(bot).filesystem().readFile(abs(bot, rel), 'utf8')); },
-    async listDir(bot, rel) {
-      try { return (await retry(() => sprite(bot).filesystem().readdir(abs(bot, rel)), { tries: 3 })).map((d) => (typeof d === 'string' ? d : d.name)); }
-      catch { return []; }
+    async readFile(bot, rel) {
+      return retry(() => sprite(bot).filesystem().readFile(abs(bot, rel), 'utf8'));
     },
-    async removeFile(bot, rel) { await retry(() => sprite(bot).filesystem().rm(abs(bot, rel), { force: true })); },
+    async listDir(bot, rel) {
+      try {
+        return (await retry(() => sprite(bot).filesystem().readdir(abs(bot, rel)), { tries: 3 })).map((d) => (typeof d === 'string' ? d : d.name));
+      } catch {
+        return [];
+      }
+    },
+    async removeFile(bot, rel) {
+      await retry(() => sprite(bot).filesystem().rm(abs(bot, rel), { force: true }));
+    },
 
     spawnTurn(bot, cmd, env = {}) {
       const c = sprite(bot).spawn('bash', ['-lc', `export PATH="$HOME/.crew/bin:$PATH"; cd ~/work && ${cmd}`], { env: { PORT: '8080', ...env } });
@@ -169,7 +222,21 @@ export function spritesBackend(token) {
       const desk = client.sprite(deskName);
       const url = gatewayUrl(API, req.provider, conn.id, req.path);
       // -g: no URL globbing, so one approval is exactly one request.
-      const args = ['-sS', '-g', '--max-time', '60', '-X', req.method, '-H', 'Content-Type: application/json', '-H', 'Accept: application/json', '-w', '\n__HTTP__%{http_code}', url];
+      const args = [
+        '-sS',
+        '-g',
+        '--max-time',
+        '60',
+        '-X',
+        req.method,
+        '-H',
+        'Content-Type: application/json',
+        '-H',
+        'Accept: application/json',
+        '-w',
+        '\n__HTTP__%{http_code}',
+        url,
+      ];
       if (req.body) {
         const tmp = `/tmp/crew-req-${randomUUID()}.json`;
         await retry(() => desk.filesystem().writeFile(tmp, req.body));
@@ -190,7 +257,9 @@ export function spritesBackend(token) {
     async preview(bot) {
       const [info, probe] = await Promise.all([
         retry(() => client.getSprite(bot.spriteName)),
-        retry(() => sprite(bot).execFile('bash', ['-lc', 'curl -s -o /dev/null -m 3 -w "%{http_code}" http://localhost:8080/ || true'])).catch(() => ({ stdout: '000' })),
+        retry(() => sprite(bot).execFile('bash', ['-lc', 'curl -s -o /dev/null -m 3 -w "%{http_code}" http://localhost:8080/ || true'])).catch(() => ({
+          stdout: '000',
+        })),
       ]);
       const code = String(probe.stdout || '').trim();
       return { url: info.url || null, port: 8080, listening: !!code && code !== '000', public: info.urlSettings?.auth === 'public', canShare: true };
@@ -201,7 +270,8 @@ export function spritesBackend(token) {
     // Sprite checkpoints snapshot the whole machine; restoring rolls it back.
     async checkpoints(bot) {
       const list = await retry(() => sprite(bot).listCheckpoints());
-      return list.filter((c) => c.id !== 'Current')
+      return list
+        .filter((c) => c.id !== 'Current')
         .map((c) => ({ id: c.id, created: new Date(c.createTime).getTime(), comment: c.comment || '', auto: !!c.isAuto }))
         .sort((a, b) => b.created - a.created);
     },
@@ -209,11 +279,14 @@ export function spritesBackend(token) {
       await drainStream(await sprite(bot).createCheckpoint(comment));
       return (await this.checkpoints(bot))[0];
     },
-    async restoreCheckpoint(bot, id) { await drainStream(await sprite(bot).restoreCheckpoint(id)); },
+    async restoreCheckpoint(bot, id) {
+      await drainStream(await sprite(bot).restoreCheckpoint(id));
+    },
     async deleteBot(bot) {
       const name = bot.spriteName || `crew-${bot.id}`;
       await retry(() => client.deleteSprite(name)).catch((e) => {
-        if (e?.status !== 404 && e?.statusCode !== 404 && !/not.?found|404/i.test(e?.message)) throw new Error(`Could not destroy Sprite ${name}: ${e.message}`);
+        if (e?.status !== 404 && e?.statusCode !== 404 && !/not.?found|404/i.test(e?.message))
+          throw new Error(`Could not destroy Sprite ${name}: ${e.message}`);
       });
     },
   };

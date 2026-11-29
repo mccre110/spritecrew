@@ -9,7 +9,10 @@ mkdirSync(join(DATA_DIR, 'messages'), { recursive: true });
 const crewFile = join(DATA_DIR, 'crew.json');
 const load = (f, d) => (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : d);
 // Write-then-rename so a crash never leaves half a file behind.
-const save = (f, v) => { writeFileSync(f + '.tmp', JSON.stringify(v, null, 2)); renameSync(f + '.tmp', f); };
+const save = (f, v) => {
+  writeFileSync(f + '.tmp', JSON.stringify(v, null, 2));
+  renameSync(f + '.tmp', f);
+};
 
 let crew = load(crewFile, { bots: [] });
 const msgCache = new Map();
@@ -22,10 +25,17 @@ crew.prefs ||= {};
 export const store = {
   bots: () => crew.bots,
   bot: (id) => crew.bots.find((b) => b.id === id),
-  addBot(bot) { crew.bots.push(bot); save(crewFile, crew); return bot; },
+  addBot(bot) {
+    crew.bots.push(bot);
+    save(crewFile, crew);
+    return bot;
+  },
   updateBot(id, patch) {
     const b = this.bot(id);
-    if (b) { Object.assign(b, patch); save(crewFile, crew); }
+    if (b) {
+      Object.assign(b, patch);
+      save(crewFile, crew);
+    }
     return b;
   },
   removeBot(id) {
@@ -37,10 +47,17 @@ export const store = {
   },
   groups: () => crew.groups,
   group: (id) => crew.groups.find((g) => g.id === id),
-  addGroup(g) { crew.groups.push(g); save(crewFile, crew); return g; },
+  addGroup(g) {
+    crew.groups.push(g);
+    save(crewFile, crew);
+    return g;
+  },
   updateGroup(id, patch) {
     const g = this.group(id);
-    if (g) { Object.assign(g, patch); save(crewFile, crew); }
+    if (g) {
+      Object.assign(g, patch);
+      save(crewFile, crew);
+    }
     return g;
   },
   removeGroup(id) {
@@ -51,16 +68,29 @@ export const store = {
   },
   // Small human preferences the bots should know, like the time zone.
   prefs: () => crew.prefs,
-  setPref(k, v) { if (crew.prefs[k] !== v) { crew.prefs[k] = v; save(crewFile, crew); } },
+  setPref(k, v) {
+    if (crew.prefs[k] !== v) {
+      crew.prefs[k] = v;
+      save(crewFile, crew);
+    }
+  },
   messages(id) {
     if (!this.group(id) && !this.bot(id)) return [];
     if (!msgCache.has(id)) msgCache.set(id, load(join(DATA_DIR, 'messages', id + '.json'), []));
     return msgCache.get(id);
   },
-  addMessage(id, m) { const list = this.messages(id); list.push(m); save(join(DATA_DIR, 'messages', id + '.json'), list); return m; },
+  addMessage(id, m) {
+    const list = this.messages(id);
+    list.push(m);
+    save(join(DATA_DIR, 'messages', id + '.json'), list);
+    return m;
+  },
   updateMessage(id, mid, patch) {
     const m = this.messages(id).find((x) => x.id === mid);
-    if (m) { Object.assign(m, patch); save(join(DATA_DIR, 'messages', id + '.json'), this.messages(id)); }
+    if (m) {
+      Object.assign(m, patch);
+      save(join(DATA_DIR, 'messages', id + '.json'), this.messages(id));
+    }
     return m;
   },
 };

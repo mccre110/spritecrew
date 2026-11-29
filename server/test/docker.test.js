@@ -5,7 +5,11 @@ import { execFileSync } from 'node:child_process';
 import { freshDataDir, until } from './helpers.js';
 
 let hasDocker = true;
-try { execFileSync('docker', ['version', '--format', '{{.Server.Version}}'], { stdio: 'ignore' }); } catch { hasDocker = false; }
+try {
+  execFileSync('docker', ['version', '--format', '{{.Server.Version}}'], { stdio: 'ignore' });
+} catch {
+  hasDocker = false;
+}
 
 let Crew, dockerBackend, store, crew;
 before(async () => {
@@ -18,7 +22,9 @@ before(async () => {
   await backend.init();
   crew = new Crew(backend);
 });
-after(async () => { if (crew) for (const b of store.bots()) await crew.deleteBot(b.id); });
+after(async () => {
+  if (crew) for (const b of store.bots()) await crew.deleteBot(b.id);
+});
 
 test('docker: bot container runs the agent and pauses for approval', { skip: !hasDocker && 'no Docker daemon', timeout: 300_000 }, async () => {
   const bot = await crew.createBot({ name: 'Dock', agent: 'mock', setup: 'whoami > ~/work/me.txt' });
