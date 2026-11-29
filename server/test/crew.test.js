@@ -497,3 +497,12 @@ test('picked connectors pre-approve reads only; writes always ask; picks can cha
   assert.deepEqual(crew.setConnectors(bot.id, []), []);
   assert.ok(!isPickedReadFor(store.bot(bot.id), get));
 });
+
+test('a color picked at hire is kept; a bad one falls back to a palette color', async () => {
+  const crew = new Crew(localBackend());
+  const a = await crew.createBot({ name: 'Teal', agent: 'mock', color: '#0D9488' });
+  assert.equal(a.color, '#0d9488');
+  const b = await crew.createBot({ name: 'Odd', agent: 'mock', color: 'red; x' });
+  assert.match(b.color, /^#[0-9a-f]{6}$/);
+  await until(() => store.bot(b.id).status === 'idle' && store.bot(a.id).status === 'idle');
+});

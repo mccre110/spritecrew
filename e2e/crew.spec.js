@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function hire(page, name, role = 'Test teammate') {
-  await page.getByRole('button', { name: '+ New teammate' }).click();
+  await page.getByRole('button', { name: /New teammate/ }).click();
   await page.getByLabel('Name').fill(name);
   await page.getByLabel('Role').fill(role);
   await page.getByRole('button', { name: 'Create Sprite' }).click();
@@ -106,7 +106,7 @@ test('Create Sprite cannot be double-submitted', async ({ page }) => {
     if (route.request().method() === 'POST') await new Promise((r) => setTimeout(r, 600));
     await route.continue();
   });
-  await page.getByRole('button', { name: '+ New teammate' }).click();
+  await page.getByRole('button', { name: /New teammate/ }).click();
   await page.getByLabel('Name').fill(name);
   const btn = page.getByRole('button', { name: 'Create Sprite' });
   await btn.click();
@@ -430,6 +430,21 @@ test('groups: create one with chosen members, only they answer, rename and delet
   await expect(page.getByRole('button', { name: /Ops crew/ })).toHaveCount(0);
 });
 
+test('sidebar: + on Teammates opens the form, the color is picked at hire, the menu has no New group', async ({ page }) => {
+  await hire(page, uniq('Ivo'));
+  await expect(page.getByRole('button', { name: '+ New teammate' })).toHaveCount(0); // only shown when the crew is empty
+  await page.getByRole('navigation', { name: 'Teammates' }).getByRole('button', { name: 'New teammate' }).click();
+  const name = uniq('Tess');
+  await page.getByLabel('Name').fill(name);
+  await page.getByRole('button', { name: '#0d9488' }).click();
+  await page.getByRole('button', { name: 'Create Sprite' }).click();
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+  await expect(page.getByRole('button', { name: `Change ${name}'s color` })).toHaveCSS('background-image', /13, 148, 136/);
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: /New group/ })).toHaveCount(0);
+});
+
 test('chat renders Markdown and folds tool calls; a direct message is framed as direct', async ({ page }) => {
   const name = uniq('Mara');
   await hire(page, name);
@@ -475,7 +490,7 @@ test('profile color: pick one from the avatar, and the sidebar resizes', async (
 
 test('picked connectors: writes still ask, Always allow pre-approves one kind of write', async ({ page }) => {
   const name = uniq('Pia');
-  await page.getByRole('button', { name: '+ New teammate' }).click();
+  await page.getByRole('button', { name: /New teammate/ }).click();
   await page.getByLabel('Name').fill(name);
   await page.getByLabel('Role').fill('Posts updates');
   const picks = page.getByRole('group', { name: 'Connectors' });

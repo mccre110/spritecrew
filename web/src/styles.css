@@ -1586,10 +1586,31 @@ table.activity .linkish {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.side-bottom {
+.market-btn {
+  margin-top: 4px;
+  border-color: transparent;
+  padding: 6px 8px;
+  color: var(--muted);
+}
+.market-btn:hover,
+.market-btn.active {
+  color: var(--text);
+  background: var(--panel2);
+  border-color: var(--line);
+}
+.color-field {
+  border: none;
+  margin: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+.color-field legend {
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 4px;
+  padding: 0;
 }
 .side-foot {
   display: flex;
@@ -1810,4 +1831,15 @@ body.resizing {
   align-items: center;
   gap: 6px;
   color: var(--text);
+}
+.color-pop.inline {
+  position: static;
+  box-shadow: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.color-field .row {
+  align-items: flex-start;
+  gap: 14px;
 }
