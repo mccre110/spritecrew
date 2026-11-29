@@ -29,5 +29,6 @@ There is no linter or typechecker. Plain JavaScript, single quotes, 160-column l
 
 - Add a server test for server behaviour and a Playwright test for anything you can click. Tests use temp `CREW_DATA` dirs (`server/test/helpers.js`); never write to `data/`.
 - Every outside-world call from a bot must go through `sbot` and the approval queue. Don't add a path that skips it, and keep server-side validation in `src/requests.js` strict.
-- Update `README.md` when you add or change a user-facing feature.
+- Update `README.md` when you add or change a user-facing feature, and add a line under `## Unreleased` in `CHANGELOG.md` (see `RELEASING.md`).
+- Only `main` is deployed to the home Sprite (`npm run deploy` enforces it). Never deploy a branch there.
 - Never commit `.env` or anything under `data/`.

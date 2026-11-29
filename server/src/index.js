@@ -12,6 +12,7 @@ import { buildCatalog, parseAddRequest, FALLBACK_PROVIDERS, DASHBOARD_URL } from
 import { attachTerminals } from './terminal.js';
 import { Routines, validTz } from './routines.js';
 import { summary } from './activity.js';
+import { VERSION, changelog } from './version.js';
 import { localBackend } from './backends/local.js';
 import { spritesBackend } from './backends/sprites.js';
 import { dockerBackend } from './backends/docker.js';
@@ -77,6 +78,7 @@ app.get(
         : [];
     res.json({
       mode: backend.mode,
+      ...VERSION,
       unlocked,
       agents: Object.entries(AGENTS)
         .filter(([k]) => backend.mode !== 'sprites' || k !== 'mock')
@@ -133,6 +135,7 @@ app.post(
     res.json({ ok: true });
   }),
 );
+app.get('/api/changelog', (_req, res) => res.json(changelog()));
 app.get('/api/settings', (_req, res) => res.json({ keys: secrets.status() }));
 app.put(
   '/api/settings',

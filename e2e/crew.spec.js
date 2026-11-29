@@ -514,3 +514,19 @@ test('picked connectors: writes still ask, Always allow pre-approves one kind of
   await page.getByRole('tab', { name: 'Chat' }).click();
   await expect(page.locator('.system').last()).toContainText('no picked connectors');
 });
+
+test("version: the menu shows it, What's new lists the changelog, a new build offers Reload", async ({ page }) => {
+  const version = JSON.parse(await (await page.request.get('/api/config', { headers: { 'X-Crew-Token': TOKEN } })).text()).version;
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('menuitem', { name: new RegExp(`What's new.*v${version.replaceAll('.', '\\.')}`) }).click();
+  const dlg = page.getByRole('dialog', { name: "What's new" });
+  await expect(dlg.getByRole('heading', { name: new RegExp(`v${version.replaceAll('.', '\\.')}`) })).toContainText('running');
+  await dlg.getByRole('button', { name: 'Close' }).click();
+  // Pretend the server was redeployed: the next config has another commit, then the event stream reconnects.
+  await page.route('**/api/config', async (route) => {
+    const r = await route.fetch();
+    await route.fulfill({ response: r, json: { ...(await r.json()), commit: 'fffffff' } });
+  });
+  await page.evaluate(() => window.dispatchEvent(new Event('crew:resync')));
+  await expect(page.getByRole('status').filter({ hasText: 'Spritecrew was updated' })).toBeVisible();
+});
