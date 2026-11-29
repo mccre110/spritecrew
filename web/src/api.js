@@ -40,6 +40,7 @@ export const api = {
   exportBot: (id) => call(`/api/bots/${id}/export`),
   messages: (id) => call(`/api/bots/${id}/messages`),
   send: (id, text) => post(`/api/bots/${id}/messages`, { text }),
+  activity: (days) => call(`/api/activity?days=${days}`),
   room: () => call('/api/room/messages'),
   postRoom: (text) => post('/api/room/messages', { text }),
   addRule: (id, rule) => post(`/api/bots/${id}/rules`, rule),

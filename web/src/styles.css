@@ -252,3 +252,17 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent2); te
 .allow-form legend { margin-bottom: 4px; color: var(--muted); }
 .pin-val { overflow-wrap: anywhere; }
 .rule-note { color: var(--accent2); margin-top: 6px; }
+
+/* Activity */
+.column.wide { max-width: 960px; }
+.stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.stat strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+table.activity { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+table.activity th, table.activity td { padding: 9px 12px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.activity th:first-child { text-align: left; }
+table.activity thead th { color: var(--muted); font-weight: 500; font-size: 12px; }
+table.activity tbody tr:last-child > * { border-bottom: none; }
+table.activity .linkish { color: var(--text); text-decoration: none; font-weight: 600; }
+.tabs button { white-space: nowrap; }

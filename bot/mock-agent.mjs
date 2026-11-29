@@ -64,4 +64,5 @@ if (/^[^\n]{1,60} replied:/.test(prompt)) {
 } else {
   say(`(mock agent${inRoom ? ', crew room' : ''}) I got: "${prompt.trim().slice(0, 200)}". Ask me to "file an issue on owner/repo" or "post to slack" to see an approval.`);
 }
-emit({ type: 'result', subtype: 'success', result: 'done' });
+// Made-up usage so the Activity view has numbers in local mode.
+emit({ type: 'result', subtype: 'success', result: 'done', total_cost_usd: 0.0123, usage: { input_tokens: 1200, output_tokens: 300 } });

@@ -89,6 +89,10 @@ Bots are told to serve anything with a web UI on `$PORT` (8080 on a Sprite) in t
 
 On any approval card, **Always allow…** turns your yes into a rule for that bot: same provider, method and path (with `*` for one path part, or a trailing `**`), optionally pinned to body fields such as `channel=#standup`. Where-it-goes fields are pinned by default; what-it-says fields are not. Matching requests then run without a card, marked "Allowed by your rule". Anything already waiting that the rule covers is approved at once. Rules are per bot, made only by you (a bot can't create or widen one), refuse wildcard-only paths, and are listed with usage counts in the **Rules** tab, where you can remove them.
 
+### Activity and cost
+
+**Activity & cost** in the sidebar shows, per teammate over 7, 14 or 30 days: turns, average turn time, tokens, cost, connector calls (and how many you denied), and when it last worked, plus crew totals. Tokens and cost come from the agent CLI's own report: Claude Code gives both, Codex gives tokens, Gemini neither. Counts are kept on the bot as running totals plus 30 days of daily buckets.
+
 ## Security model
 
 - Bots hold no GitHub/Slack credentials. In real mode, `npm run setup -- --lock` restricts the Connectors to the desk Sprite, so a bot Sprite can't call the gateway even if it tries.

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { store, ROOM } from './store.js';
 import { newRule, ruleMatches, MAX_RULES } from './rules.js';
+import { record } from './activity.js';
 import { AGENTS, parseLine } from './agents.js';
 import { validateRequest, isSafeRead } from './requests.js';
 import { secrets } from './secrets.js';
@@ -244,6 +245,8 @@ export class Crew extends EventEmitter {
 
     let raw = [];
     const said = [];
+    const started = Date.now();
+    const usage = { input: 0, output: 0, cost: 0 };
     let replied = false;
     let authFail = false;
     proc.onLine((line, stream) => {
@@ -251,6 +254,7 @@ export class Crew extends EventEmitter {
       for (const ev of parseLine(line)) {
         if (ev.kind === 'text') { replied = true; said.push(ev.text); this.say(bot.id, { role: 'bot', text: ev.text }); }
         else if (ev.kind === 'tool') this.say(bot.id, { role: 'tool', text: ev.text });
+        else if (ev.kind === 'usage') { usage.input += ev.input; usage.output += ev.output; usage.cost += ev.cost; }
         else if (ev.kind === 'done' && ev.error) this.say(bot.id, { role: 'system', text: `Agent error: ${ev.text}` });
         else if (ev.kind === 'raw' && stream !== 'stderr') raw.push(ev.text);
         else if (ev.kind === 'raw' && stream === 'stderr') raw.push(ev.text);
@@ -266,6 +270,7 @@ export class Crew extends EventEmitter {
       ? `${AGENTS[bot.agent].label} rejected the key in Settings. Paste a fresh one under Settings → Agent keys.`
       : `${AGENTS[bot.agent].label} isn't signed in on this Sprite. Open Settings → Agent keys and paste ${bot.agent === 'claude' ? 'a token from `claude setup-token`' : 'an API key'} once; every teammate uses it from the next message.` });
     store.updateBot(bot.id, { turns: (bot.turns || 0) + 1 });
+    this.emitBot(record(bot.id, { turns: 1, seconds: Math.round((Date.now() - started) / 1000), ...usage }));
     return said.join('\n\n');
   }
 
@@ -371,12 +376,14 @@ export class Crew extends EventEmitter {
       await this.execute(bot, msg.request, mid);
     } else {
       this.patch(botId, mid, { state: 'denied', note, decidedAt: now() });
+      record(botId, { denied: 1 }, { provider: msg.request.provider });
       await this.answer(bot, msg.request, { status: 'denied', note });
     }
     if (!store.messages(botId).some((m) => m.role === 'approval' && m.state === 'pending') && this.running.has(botId)) this.setStatus(botId, 'working');
   }
 
   async execute(bot, req, mid) {
+    record(bot.id, { calls: 1 }, { provider: req.provider });
     try {
       const res = req.provider === 'crew' ? this.crewRequest(bot, req) : await this.backend.runOnDesk(req);
       this.patch(bot.id, mid, { result: { http_status: res.http_status, preview: res.response.slice(0, 600) } });
