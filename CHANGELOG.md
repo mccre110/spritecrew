@@ -4,6 +4,8 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 
 ## Unreleased
 
+- The Desktop setting in a teammate's settings is one row with a switch, a click on the page beside the settings drawer closes it, and the arrow on dropdowns sits in from the edge like the text.
+
 ## 0.3.0 - 2026-11-29
 
 - Toasts move out of the way instead of covering the control you are on, and the "still needs a connector" note after a marketplace hire stays until you dismiss it. Routine, agent-key and group errors are tied to the field they are about, the Always-allow path hint is read out, the time zone saves once you settle on one, the Chat / Preview / Terminal tabs stay on one row at tablet widths, moving the caret closes the @mention list, and mentioning someone outside a group says so. Registry links with a trailing slash count as the same registry.
