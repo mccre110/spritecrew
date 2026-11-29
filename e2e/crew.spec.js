@@ -915,6 +915,9 @@ test('a half-written message waits for you when you come back to a teammate', as
 });
 
 test('single-key shortcuts can be turned off in Settings', async ({ page }) => {
+  // Out of the composer (it may have focus), where ? is just a character.
+  const away = () => page.evaluate(() => document.activeElement?.blur());
+  await away();
   await page.keyboard.press('?');
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -922,7 +925,7 @@ test('single-key shortcuts can be turned off in Settings', async ({ page }) => {
   const dlg = page.getByRole('dialog', { name: 'Settings', exact: true });
   await dlg.getByLabel(/Single-key shortcuts/).uncheck();
   await page.keyboard.press('Escape');
-  await page.locator('main').click({ position: { x: 5, y: 5 } });
+  await away();
   await page.keyboard.press('?');
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toHaveCount(0);
   await page.evaluate(() => localStorage.removeItem('crewSingleKeys'));
