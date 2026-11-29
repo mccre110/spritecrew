@@ -29,15 +29,28 @@ export function describe(s) {
 }
 const when = (ms) => (ms ? whenDay(ms) : '—');
 
-export function Routines({ bot, onRan, tz: crewTz, onDirty }) {
+export function Routines({ bot, onRan, tz: crewTz, onDirty, config }) {
   const list = bot.routines || [];
   const [form, setForm] = useState({ name: '', prompt: '', kind: 'weekdays', time: '09:00', day: 'mon', every: 4 });
   const [err, setErr] = useState('');
+  // Which field the error is about ('prompt', 'every', 'time'), so it is linked to and focuses that field.
+  const [errAt, setErrAt] = useState(null);
+  const every = useRef(null);
+  const time = useRef(null);
+  const fail = (msg, at = null) => {
+    setErr(msg);
+    setErrAt(at);
+    const el = { prompt, every, time }[at]?.current;
+    if (el) setTimeout(() => el.focus(), 0);
+  };
   const [saving, setSaving] = useState(false);
   const prompt = useRef(null);
   const set = (k) => (e) => {
     setForm({ ...form, [k]: e.target.value });
-    if (err) setErr('');
+    if (err) {
+      setErr('');
+      setErrAt(null);
+    }
   };
   const dirty = !!(form.prompt.trim() || form.name.trim());
   // A layout effect, so the drawer knows before the next key press (an Esc right after typing).
@@ -50,11 +63,10 @@ export function Routines({ bot, onRan, tz: crewTz, onDirty }) {
   const add = async (e) => {
     e.preventDefault();
     if (saving) return;
-    if (!form.prompt.trim()) {
-      setErr('Say what it should do.');
-      prompt.current?.focus();
-      return;
-    }
+    if (!form.prompt.trim()) return fail('Say what it should do.', 'prompt');
+    const n = Number(form.every);
+    if (form.kind === 'hourly' && !(Number.isInteger(n) && n >= 1 && n <= 24)) return fail('Pick a whole number of hours from 1 to 24.', 'every');
+    if (form.kind !== 'hourly' && !/^\d\d:\d\d$/.test(form.time)) return fail('Pick a time.', 'time');
     setSaving(true);
     setErr('');
     const schedule =
@@ -67,17 +79,22 @@ export function Routines({ bot, onRan, tz: crewTz, onDirty }) {
       toast('Routine added.');
       setTimeout(() => prompt.current?.focus(), 0);
     } catch (x) {
-      setErr(x.message);
+      fail(
+        x.message,
+        x.status === 0 ? null : /hour/i.test(x.message) ? 'every' : /time/i.test(x.message) ? 'time' : /prompt|say what/i.test(x.message) ? 'prompt' : null,
+      );
     } finally {
       setSaving(false);
     }
   };
-  const act = (fn) => fn().catch((x) => setErr(x.message));
+  const act = (fn) => fn().catch((x) => fail(x.message));
 
   return (
     <div className="routines-pane">
       <div className="column">
-        <p className="muted small">Scheduled messages to {bot.name}. They run even when your laptop is closed.</p>
+        <p className="muted small">
+          Scheduled messages to {bot.name}.{config?.mode === 'local' ? ' They run while Spritecrew is running.' : ' They run even when your laptop is closed.'}
+        </p>
         {list.length === 0 && <p className="muted small">No routines yet.</p>}
         <ul className="routine-list" aria-label="Routines">
           {list.map((r) => (
@@ -138,15 +155,15 @@ export function Routines({ bot, onRan, tz: crewTz, onDirty }) {
           ))}
         </ul>
 
-        <form className="routine-form" onSubmit={add} aria-label="New routine">
+        <form className="routine-form" onSubmit={add} aria-label="New routine" noValidate>
           <h3>New routine</h3>
           <label>
             What should {bot.name} do?
             <textarea
               ref={prompt}
               rows={3}
-              aria-invalid={err === 'Say what it should do.' || undefined}
-              aria-describedby={err ? 'routine-err' : undefined}
+              aria-invalid={errAt === 'prompt' || undefined}
+              aria-describedby={errAt === 'prompt' ? 'routine-err' : undefined}
               value={form.prompt}
               maxLength={4000}
               onChange={set('prompt')}
@@ -184,12 +201,30 @@ export function Routines({ bot, onRan, tz: crewTz, onDirty }) {
             {form.kind === 'hourly' ? (
               <label>
                 Every how many hours (1–24)
-                <input type="number" inputMode="numeric" min={1} max={24} value={form.every} onChange={set('every')} />
+                <input
+                  ref={every}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={24}
+                  value={form.every}
+                  onChange={set('every')}
+                  aria-invalid={errAt === 'every' || undefined}
+                  aria-describedby={errAt === 'every' ? 'routine-err' : undefined}
+                />
               </label>
             ) : (
               <label>
                 Time ({zone.replaceAll('_', ' ')})
-                <input type="time" value={form.time} onChange={set('time')} required />
+                <input
+                  ref={time}
+                  type="time"
+                  value={form.time}
+                  onChange={set('time')}
+                  required
+                  aria-invalid={errAt === 'time' || undefined}
+                  aria-describedby={errAt === 'time' ? 'routine-err' : undefined}
+                />
               </label>
             )}
           </div>

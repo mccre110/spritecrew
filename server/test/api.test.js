@@ -213,3 +213,10 @@ test('registries: add one from Settings, it shows in the marketplace, remove it'
   assert.deepEqual(await (await send('DELETE', at('/crew.json'))).json(), []);
   assert.match(await error(await send('DELETE', at('/crew.json'))), /No such registry/);
 });
+
+test('a registry URL with a trailing slash or #fragment is the same registry', async () => {
+  const { parseRegistryUrl } = await import('../src/marketplace.js');
+  assert.equal(parseRegistryUrl('https://example.com/crew.json/'), 'https://example.com/crew.json');
+  assert.equal(parseRegistryUrl('https://example.com/crew.json#top'), 'https://example.com/crew.json');
+  assert.equal(parseRegistryUrl('https://example.com/'), 'https://example.com/');
+});

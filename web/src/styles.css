@@ -2477,6 +2477,14 @@ label.custom-color {
 .drawer-tabs {
   flex-wrap: wrap;
 }
+/* Except the thread's Chat / Preview / Terminal: they stay on one row and the title gives way. */
+.thread header > .tabs {
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+.thread header .title {
+  min-width: 0;
+}
 @media (pointer: coarse) {
   .tabs button,
   .settings-nav button,
@@ -2768,4 +2776,21 @@ label.setting-row.single-keys {
   .terminal:focus-within .term-host {
     outline-color: Highlight;
   }
+}
+/* A toast that waits for you: it takes clicks, and its Dismiss button sits beside the text. */
+.toast.sticky {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-left-color: var(--warn);
+}
+/* Toasts that would cover the focused control move to the top edge instead. */
+.toasts.dodge {
+  bottom: auto;
+  top: 64px;
+}
+dialog .toasts.dodge {
+  top: 56px;
+  bottom: auto;
 }

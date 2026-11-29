@@ -33,16 +33,19 @@ export function registries(saved = []) {
 // A registry URL someone typed: http(s) only, normalised so the same one can't be added twice.
 export function parseRegistryUrl(s) {
   const raw = typeof s === 'string' ? s.trim() : '';
-  if (!raw) throw new Error('Paste the registry URL');
-  if (raw.length > 500) throw new Error('That URL is too long');
+  if (!raw) throw new Error('Paste the registry URL.');
+  if (raw.length > 500) throw new Error('That URL is too long.');
   let u;
   try {
     u = new URL(raw);
   } catch {
-    throw new Error("That isn't a URL. It should start with https://");
+    throw new Error("That isn't a URL. It should start with https://.");
   }
   if (!['https:', 'http:'].includes(u.protocol)) throw new Error('Use an address starting with https:// (or http://).');
-  if (u.username || u.password) throw new Error("Don't put a password in the URL");
+  if (u.username || u.password) throw new Error("Don't put a password in the URL.");
+  // The same file however it's typed: no #fragment, no trailing slash.
+  u.hash = '';
+  if (u.pathname.length > 1) u.pathname = u.pathname.replace(/\/+$/, '');
   return u.href;
 }
 
@@ -52,16 +55,16 @@ export async function fetchRegistry(url) {
   try {
     r = await fetch(url, { signal: AbortSignal.timeout(5000) });
   } catch (e) {
-    throw new Error(e.name === 'TimeoutError' ? 'it took too long to answer' : 'nothing answered at that address. Check the URL and that the server is up');
+    throw new Error(e.name === 'TimeoutError' ? 'it took too long to answer.' : 'nothing answered at that address. Check the URL and that the server is up.');
   }
-  if (r.status === 401 || r.status === 403) throw new Error('that address needs a login. Use a public link to a JSON list of teammates');
-  if (r.status === 404) throw new Error('nothing is at that address. Check the link points to the JSON file itself');
-  if (!r.ok) throw new Error(`the server answered with an error (${r.status}). Try again later or check the link`);
+  if (r.status === 401 || r.status === 403) throw new Error('that address needs a login. Use a public link to a JSON list of teammates.');
+  if (r.status === 404) throw new Error('nothing is at that address. Check the link points to the JSON file itself.');
+  if (!r.ok) throw new Error(`the server answered with an error (${r.status}). Try again later or check the link.`);
   let list;
   try {
     list = await r.json();
   } catch {
-    throw new Error("it isn't JSON");
+    throw new Error("it isn't JSON. Link to a .json file that lists teammates.");
   }
   return (Array.isArray(list) ? list : [list]).filter((t) => t?.id && t?.role).map((t) => clean(t, new URL(url).host));
 }

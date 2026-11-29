@@ -158,7 +158,7 @@ export function AllowForm({ bot, m, onCancel }) {
       }}
     >
       <label className="small">
-        Path <span className="muted">(* matches one part, ** at the end matches the rest, e.g. /repos/acme/*/issues)</span>
+        Rule path
         <input
           ref={pathRef}
           value={path}
@@ -166,11 +166,13 @@ export function AllowForm({ bot, m, onCancel }) {
             setPath(e.target.value);
             if (err) setErr('');
           }}
-          aria-label="Rule path"
           aria-invalid={pathErr || undefined}
-          aria-describedby={pathErr ? `path-err-${m.id}` : undefined}
+          aria-describedby={`path-hint-${m.id}${pathErr ? ` path-err-${m.id}` : ''}`}
         />
       </label>
+      <span className="muted small" id={`path-hint-${m.id}`}>
+        * matches one part, ** at the end matches the rest. For example /repos/acme/*/issues.
+      </span>
       {pathErr && (
         <div className="err small" role="alert" id={`path-err-${m.id}`}>
           {err}

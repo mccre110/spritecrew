@@ -39,7 +39,8 @@ export const secrets = {
         delete next[k];
         continue;
       }
-      if (s.length > 4000 || /[\s\u0000-\u001f'"`$\\]/.test(s)) throw new Error(`${k} doesn't look like a key`);
+      if (s.length > 4000 || /[\s\u0000-\u001f'"`$\\]/.test(s))
+        throw new Error(`${AGENT_KEYS.find((a) => a.key === k).label} doesn't look like a key. Paste it with no spaces or quotes.`);
       next[k] = s;
     }
     values = next;
