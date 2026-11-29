@@ -4,6 +4,14 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 
 ## Unreleased
 
+- Fixed: deleting a teammate while it waited for your OK could blank the page. A page error now shows a Reload button instead of a blank screen.
+- Group chats say when a mentioned teammate is waiting for your OK, with a button to open it, and show message times.
+- Unsaved profile edits ask before Esc or ✕ throws them away. Esc on an inline confirm means Keep.
+- Focus lands somewhere sensible when the button you pressed goes away, and the phone menu keeps focus inside it.
+- Requests that never reach the server say "Can't reach Spritecrew" everywhere, not "Failed to fetch".
+- One icon set for settings, close, menu and add. Plain words for connectors ("writes ask you").
+- Short landscape phone screens get the phone layout; tabs and icon buttons are 44px on touch screens.
+- Screen readers can read the terminal's output.
 - Every view has a link: reload keeps your place, Back and Forward work, and Back closes a settings window. The tab title counts waiting approvals.
 - Keyboard shortcuts: Ctrl/Cmd+K to jump to any teammate or group, Alt+↑/↓ between teammates, Alt+A to the next approval, / to write, ? for the list. F6 leaves the terminal.
 - Accessibility: stronger field borders, larger checkboxes, a full keyboard tab pattern, focus that stays put after approving or deleting, a phone sidebar that's out of the way when closed, colors named for screen readers, and reduced motion respected.

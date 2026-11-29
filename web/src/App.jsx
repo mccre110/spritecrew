@@ -13,7 +13,7 @@ import { SettingsDialog, versionLabel } from './SettingsDialog.jsx';
 import { TeammateSettings } from './TeammateSettings.jsx';
 import { Tabs, panelId, tabId } from './Tabs.jsx';
 import { ConfirmButton, Toasts, toast } from './Confirm.jsx';
-import { setCrewTz } from './time.js';
+import { setCrewTz, hhmm } from './time.js';
 import { Stamp, withDays, DayDivider } from './Chat.jsx';
 
 const Terminal = lazy(() => import('./Terminal.jsx'));
@@ -50,6 +50,8 @@ function notifyApproval(botId, m) {
 // Where you are lives in the URL hash, so reload, Back and links all work:
 // #/t/ada[/preview|/terminal], #/g/<group>, #/new, #/market, plus ?settings=<section> or ?mate=<section> for the overlays.
 const TABS = ['chat', 'preview', 'terminal'];
+// Phones, and short landscape screens, get the drawer layout (keep in step with styles.css).
+const PHONE = '(max-width: 760px), (max-height: 500px) and (max-width: 1000px)';
 function parseHash(h = location.hash) {
   const [path, q = ''] = h.replace(/^#\/?/, '').split('?');
   const p = path.split('/').filter(Boolean).map(decodeURIComponent);
@@ -97,6 +99,7 @@ export default function App() {
   const [online, setOnline] = useState(true);
   const [authError, setAuthError] = useState(false);
   const loaded = useRef(new Set());
+  const opened = useRef(false);
   const build = useRef(null); // the server build this tab loaded; a different one after a reconnect means a deploy
   const [updated, setUpdated] = useState(false);
 
@@ -202,7 +205,9 @@ export default function App() {
         },
         () => {
           setOnline(true);
-          resync();
+          // The first connect happens right after the initial load, which already fetched everything.
+          if (opened.current) resync();
+          opened.current = true;
         },
         () => setOnline(false),
       ),
@@ -216,7 +221,10 @@ export default function App() {
   const view = route.view;
   useEffect(() => {
     if (!bots) return;
-    if (route.view === 'thread' && route.id !== active) nav({ id: active, tab: 'chat', mate: null }, { replace: true });
+    if (route.view === 'thread' && route.id !== active) {
+      if (route.id) toast(`There's no teammate called “${route.id}” any more. Showing ${bots.find((b) => b.id === active)?.name || 'the crew'} instead.`);
+      nav({ id: active, tab: 'chat', mate: null }, { replace: true });
+    }
     if (route.view === 'group' && groups.length && !groups.some((g) => g.id === route.id)) nav({ view: 'group', id: ROOM }, { replace: true });
   }, [bots, groups, route, active, nav]);
   useEffect(() => {
@@ -271,9 +279,9 @@ export default function App() {
   }, [nav]);
 
   // On a phone the sidebar is a drawer: while closed it's inert (out of the Tab order and the screen reader).
-  const [phone, setPhone] = useState(() => matchMedia('(max-width: 760px)').matches);
+  const [phone, setPhone] = useState(() => matchMedia(PHONE).matches);
   useEffect(() => {
-    const mq = matchMedia('(max-width: 760px)');
+    const mq = matchMedia(PHONE);
     const on = () => setPhone(mq.matches);
     mq.addEventListener('change', on);
     return () => mq.removeEventListener('change', on);
@@ -302,6 +310,31 @@ export default function App() {
     }
     seen.current = ids;
   }, [threads, bots]);
+
+  // When the control you were on disappears or gets disabled (a confirm resolves, a form swaps in, a save
+  // finishes), focus would fall to the page. Put it on the nearest sensible place instead: the dialog or view
+  // you were in, its first field or button, else its heading.
+  useEffect(() => {
+    const out = (e) => {
+      const el = e.target;
+      if (e.relatedTarget || !(el instanceof HTMLElement)) return;
+      const home = el.closest('dialog[open], main, aside');
+      setTimeout(() => {
+        if (document.activeElement && document.activeElement !== document.body) return;
+        if (el.isConnected && !el.disabled) return;
+        const scope = home?.isConnected ? home : document.querySelector('dialog[open]') || document.querySelector('main');
+        const target =
+          scope?.querySelector('[data-autofocus]:not(:disabled)') ||
+          scope?.querySelector('.composer textarea:not(:disabled)') ||
+          scope?.querySelector('h1, h2, h3');
+        if (!target) return;
+        if (/^H\d$/.test(target.tagName) && !target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+        target.focus({ preventScroll: true });
+      }, 0);
+    };
+    document.addEventListener('focusout', out);
+    return () => document.removeEventListener('focusout', out);
+  }, []);
 
   // Escape closes the phone sidebar.
   useEffect(() => {
@@ -413,6 +446,11 @@ export default function App() {
           </span>{' '}
           Spritecrew
           {config && config.mode !== 'sprites' && <span className="mode">{{ docker: 'Docker', local: 'Local' }[config.mode]}</span>}
+          {phone && (
+            <button className="icon-btn side-close" aria-label="Close menu" onClick={() => setDrawer(false)}>
+              <Icon name="close" />
+            </button>
+          )}
         </div>
         {updated && (
           <div className="updated" role="status">
@@ -525,7 +563,7 @@ export default function App() {
           }}
         />
       </aside>
-      <main className="main">
+      <main className="main" inert={phone && drawer ? true : undefined}>
         {!online && (
           <div className="offline-bar" role="status">
             <span>Can't reach Spritecrew. Trying again…</span>
@@ -772,11 +810,9 @@ function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
           <button className="primary" type="submit" disabled={busy}>
             {group ? 'Save' : 'Create group'}
           </button>
-          {!group && (
-            <button type="button" className="ghost" onClick={() => dlg.current.close()}>
-              Cancel
-            </button>
-          )}
+          <button type="button" className="ghost" onClick={() => dlg.current.close()}>
+            Cancel
+          </button>
           {group && !group.everyone && (
             <ConfirmButton label="Delete group" question={`Delete ${group.name} and its messages?`} yes="Yes, delete" disabled={busy} onConfirm={del} />
           )}
@@ -788,12 +824,12 @@ function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
 
 function AuthNeeded() {
   return (
-    <div className="center-card">
-      <h2>Open Spritecrew from your link</h2>
+    <main className="center-card">
+      <h1>Open Spritecrew from your link</h1>
       <p className="muted">
         Open the link the server printed at startup (it ends in <code>?token=…</code>). This browser remembers it after that.
       </p>
-    </div>
+    </main>
   );
 }
 
@@ -1013,7 +1049,7 @@ function AddConnector({ config, onClose }) {
               Get a key ↗
             </a>
           )}
-          <p className="muted small">Stored by Fly, not Spritecrew.</p>
+          {config.mode === 'sprites' && <p className="muted small">Stored by Fly, not Spritecrew.</p>}
           <button className="primary" type="submit" disabled={busy}>
             {busy ? 'Adding…' : `Add ${pick.name}`}
           </button>
@@ -1248,7 +1284,7 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMat
       await api.send(bot.id, t);
       setText('');
     } catch (x) {
-      setErr(`Couldn't send that. ${x.status ? x.message : 'Check your connection and try again.'}`);
+      setErr(x.status ? `Couldn't send that. ${x.message}` : x.message);
     } finally {
       setSending(false);
       input.current?.focus();
@@ -1545,7 +1581,6 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
       ref={card}
       tabIndex={-1}
       className={`approval ${m.state}${handoffTo ? ' handoff' : ''}`}
-      role={pending ? 'alert' : undefined}
       aria-label={
         aria || handoffTo
           ? aria || `${bot.name} ${HEAD[m.state]} hand off to ${target?.name || handoffTo}`
@@ -1705,7 +1740,7 @@ function AlertsOffer() {
 const DAY = { sun: 'Sunday', mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday' };
 function when(s = {}) {
   if (s.kind === 'hourly') return Number(s.every) === 1 ? 'every hour' : `every ${s.every} hours`;
-  const at = `at ${s.time}`;
+  const at = `at ${hhmm(s.time)}`;
   if (s.kind === 'weekdays') return `weekdays ${at}`;
   if (s.kind === 'weekly') return `every ${DAY[String(s.day).slice(0, 3).toLowerCase()] || s.day} ${at}`;
   return `every day ${at}`;
@@ -1838,7 +1873,7 @@ function Marketplace({ config, bots, onAdded, embedded }) {
                 {initial(t.name)}
               </span>
               <div>
-                <h3>{t.name}</h3>
+                {embedded ? <h3>{t.name}</h3> : <h2 className="card-title">{t.name}</h2>}
                 <div className="muted small">
                   {t.author ? `by ${t.author}` : ''}
                   {t.source !== 'built-in' ? ` · ${t.source}` : ''}
@@ -1871,7 +1906,7 @@ function Marketplace({ config, bots, onAdded, embedded }) {
         ))}
         {!embedded && items && (
           <article className="card publish">
-            <h3>Publish yours</h3>
+            <h2 className="card-title">Publish yours</h2>
             <p className="muted">
               Export a teammate from its settings (Profile › Export template) and share the file. The README explains how to list it here.
             </p>

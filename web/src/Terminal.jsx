@@ -17,6 +17,8 @@ export default function Terminal({ bot, config, active, onLeave }) {
   useEffect(() => {
     const term = new XTerm({
       cursorBlink: true,
+      // Lets screen readers read the output, not just the input line.
+      screenReaderMode: true,
       fontSize: 13,
       scrollback: 5000,
       allowProposedApi: false,
@@ -105,7 +107,7 @@ export default function Terminal({ bot, config, active, onLeave }) {
           </button>
         )}
       </div>
-      <div className="term-host" ref={host} aria-label={`Terminal on ${bot.name}`} />
+      <div className="term-host" ref={host} role="region" aria-label={`Terminal on ${bot.name}`} />
     </div>
   );
 }

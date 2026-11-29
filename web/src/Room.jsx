@@ -30,6 +30,9 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
   useEffect(() => {
     if (online) setErr('');
   }, [online]);
+  useEffect(() => {
+    if (matchMedia('(pointer: fine)').matches && !document.querySelector('dialog[open]')) input.current?.focus();
+  }, []);
 
   // Autocomplete for the @word under the cursor.
   const caret = input.current?.selectionStart ?? text.length;
@@ -65,7 +68,7 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
       await api.postGroup(group.id, t);
       setText('');
     } catch (x) {
-      setErr(`Couldn't send that. ${x.status ? x.message : 'Check your connection and try again.'}`);
+      setErr(x.status ? `Couldn't send that. ${x.message}` : x.message);
     } finally {
       setSending(false);
       input.current?.focus();
