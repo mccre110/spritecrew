@@ -210,6 +210,7 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
             {k === 'routines' && (
               <Routines
                 bot={bot}
+                config={config}
                 tz={tz}
                 onDirty={onDirty.routines}
                 onRan={() => {

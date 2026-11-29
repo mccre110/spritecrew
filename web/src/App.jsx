@@ -799,13 +799,15 @@ function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
     dlg.current?.showModal();
     nameRef.current?.focus();
   }, []);
-  const toggle = (id) =>
+  const toggle = (id) => {
+    if (err === MEMBER_ERR) setErr('');
     setMembers((m) => {
       const n = new Set(m);
       if (n.has(id)) n.delete(id);
       else n.add(id);
       return n;
     });
+  };
   const save = async (e) => {
     e.preventDefault();
     if (busy) return;
@@ -830,6 +832,8 @@ function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
     } catch (x) {
       setErr(x.message);
       setBusy(false);
+      // After the button re-enables, so the focus rescue for the disabled button doesn't win.
+      if (/name|called/i.test(x.message)) setTimeout(() => nameRef.current?.focus(), 50);
     }
   };
   const del = async () => {
@@ -863,7 +867,7 @@ function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
             maxLength={40}
             onChange={(e) => setName(e.target.value)}
             placeholder="Launch team"
-            aria-invalid={err === 'Give the group a name.' || undefined}
+            aria-invalid={(err && err !== MEMBER_ERR && /name|called/i.test(err)) || undefined}
             aria-describedby={err && err !== MEMBER_ERR ? 'group-err' : undefined}
           />
         </label>

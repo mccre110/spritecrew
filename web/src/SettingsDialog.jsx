@@ -90,6 +90,9 @@ function zones() {
 
 function General({ prefs, onPrefs }) {
   const [err, setErr] = useState('');
+  const [shown, setShown] = useState(null);
+  const tzTimer = useRef(null);
+  const tzPending = useRef(undefined);
   const [notif, setNotif] = useState(() => ('Notification' in window ? Notification.permission : 'unsupported'));
   const here = browserTz();
   const setTz = (tz) =>
@@ -101,13 +104,36 @@ function General({ prefs, onPrefs }) {
         toast(p.tzPinned ? `Time zone set to ${p.tz.replaceAll('_', ' ')}.` : 'Time zone follows your browser now.');
       })
       .catch((x) => setErr(x.message));
+  // Closing Settings right after picking still saves the pick.
+  useEffect(
+    () => () => {
+      clearTimeout(tzTimer.current);
+      if (tzPending.current !== undefined) setTz(tzPending.current || null);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
   const value = prefs?.tzPinned ? prefs.tz : '';
   const list = zones();
   return (
     <div className="stack settings-section">
       <label>
         Time zone
-        <select aria-label="Time zone" value={value} onChange={(e) => setTz(e.target.value || null)}>
+        <select
+          aria-label="Time zone"
+          value={shown ?? value}
+          onChange={(e) => {
+            // Arrowing through a closed select fires a change per step; save once the person settles.
+            const v = e.target.value;
+            setShown(v);
+            tzPending.current = v;
+            clearTimeout(tzTimer.current);
+            tzTimer.current = setTimeout(() => {
+              tzPending.current = undefined;
+              setTz(v || null).finally(() => setShown(null));
+            }, 900);
+          }}
+        >
           <option value="">Automatic ({prefs?.tz && !prefs.tzPinned ? prefs.tz : here})</option>
           {(list.includes(value) || !value ? list : [value, ...list]).map((z) => (
             <option key={z} value={z}>
@@ -190,8 +216,12 @@ function AgentKeys({ allMock }) {
       setMsg('Saved.');
     } catch (x) {
       setErr(x.message);
+      const k = (keys || []).find((k) => x.message.startsWith(k.label));
+      if (k) setTimeout(() => document.getElementById(`key-${k.key}`)?.focus(), 0);
     }
   };
+  // A key the server refused names it by its label; link the error to that field.
+  const errKey = err ? (keys || []).find((k) => err.startsWith(k.label))?.key : null;
   const submit = (e) => {
     e.preventDefault();
     const patch = Object.fromEntries(Object.entries(draft).filter(([, v]) => v.trim()));
@@ -206,17 +236,21 @@ function AgentKeys({ allMock }) {
         <div key={k.key} className="stack key-field">
           <label>
             <span>
-              {k.label} {k.set ? <span className="ok-chip">set</span> : <span className="muted small">not set</span>}
+              {k.label}{' '}
+              <span id={`state-${k.key}`} className={k.set ? 'ok-chip' : 'muted small'}>
+                {k.set ? 'set' : 'not set'}
+              </span>
             </span>
             <input
+              id={`key-${k.key}`}
               type="password"
               autoComplete="off"
               spellCheck={false}
               value={draft[k.key] || ''}
               placeholder={k.set ? '••••••••' : 'Paste the key'}
               onChange={(e) => setDraft({ ...draft, [k.key]: e.target.value })}
-              aria-label={k.label}
-              aria-describedby={`hint-${k.key}`}
+              aria-invalid={errKey === k.key || undefined}
+              aria-describedby={`state-${k.key} hint-${k.key}${errKey === k.key ? ' keys-err' : ''}`}
             />
           </label>
           <span className="muted small" id={`hint-${k.key}`}>
@@ -228,7 +262,7 @@ function AgentKeys({ allMock }) {
         </div>
       ))}
       {err && (
-        <div className="err" role="alert">
+        <div className="err" role="alert" id="keys-err">
           {err}
         </div>
       )}

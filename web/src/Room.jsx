@@ -18,6 +18,8 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
   const [pick, setPick] = useState(0);
   // Esc hides the @mention list until the text changes again.
   const [dismissed, setDismissed] = useState(false);
+  // Where the caret is, kept in state so moving it (Home, arrows, a click) updates the @mention list too.
+  const [caretPos, setCaretPos] = useState(null);
   const input = useRef(null);
   const end = useRef(null);
   const caretTo = useRef(null);
@@ -49,7 +51,7 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
   }, []);
 
   // Autocomplete for the @word under the cursor.
-  const caret = input.current?.selectionStart ?? text.length;
+  const caret = Math.min(caretPos ?? text.length, text.length);
   const word = /(^|\s)@([\w-]*)$/.exec(text.slice(0, caret));
   const q = word ? word[2].toLowerCase() : null;
   const options =
@@ -73,7 +75,12 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
     // With more than one member, someone has to be asked; say so before sending instead of after.
     const tags = [...t.matchAll(/@([\w-]+)/g)].map((x) => x[1].toLowerCase());
     if (bots.length > 1 && !tags.some((x) => x === 'all' || bots.some((b) => b.id === x || handle(b).toLowerCase() === x))) {
-      setErr(`Add an @mention so someone answers, like @${handle(bots[0])} or @all.`);
+      // Mentioned someone, just not anyone in this group? Say that, rather than asking for a mention.
+      setErr(
+        tags.length
+          ? `@${tags[0]} isn't in ${group.name}. Add an @mention of someone here, like @${handle(bots[0])} or @all, or add them in the group's settings.`
+          : `Add an @mention so someone answers, like @${handle(bots[0])} or @all.`,
+      );
       input.current?.focus();
       return;
     }
@@ -227,14 +234,16 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
             aria-controls={options.length ? 'mention-list' : undefined}
             aria-activedescendant={options.length ? `mention-${pick}` : undefined}
             aria-describedby={err ? 'room-err' : undefined}
-            aria-invalid={err.startsWith('Add an @mention') || undefined}
+            aria-invalid={/^Add an @mention|isn't in .*Add an @mention/.test(err) || undefined}
             value={text}
             onChange={(e) => {
               setText(e.target.value);
+              setCaretPos(e.target.selectionStart);
               setPick(0);
               setDismissed(false);
-              if (err.startsWith('Add an @mention')) setErr('');
+              if (/^Add an @mention|isn't in .*Add an @mention/.test(err)) setErr('');
             }}
+            onSelect={(e) => setCaretPos(e.target.selectionStart)}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (options.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {

@@ -1053,3 +1053,62 @@ test('picking an @mention closes the list, and the next Enter sends', async ({ p
   await box.press('Enter');
   await expect(page.getByRole('log', { name: 'Crew room' }).locator('.bubble.user .text').last()).toHaveText(`hi @${a}`);
 });
+
+test('moving the caret away from an @word closes the list, so Enter sends', async ({ page }) => {
+  const a = uniq('Rory');
+  await hire(page, a);
+  await hire(page, uniq('Sasha'));
+  await page
+    .getByRole('button', { name: /^Crew room/ })
+    .first()
+    .click();
+  const box = page.getByRole('combobox', { name: 'Message Crew room' });
+  await box.fill(`hi @${a.slice(0, -1).toLowerCase()}`);
+  await expect(box).toHaveAttribute('aria-expanded', 'true');
+  await box.press('Home');
+  await expect(box).toHaveAttribute('aria-expanded', 'false');
+  await box.press('End');
+  await expect(box).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('a sticky toast stays until dismissed', async ({ page }) => {
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('crew:toast', { detail: { text: 'Needs Linear', sticky: true } })));
+  const t = page.locator('.toast.sticky', { hasText: 'Needs Linear' });
+  await expect(t).toBeVisible();
+  await page.waitForTimeout(4500);
+  await expect(t).toBeVisible();
+  await t.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(t).toHaveCount(0);
+});
+
+test('a routine schedule error points at the hours field', async ({ page }) => {
+  const name = uniq('Herald');
+  await hire(page, name);
+  await mate(page, name, 'Routines');
+  const form = page.getByRole('form', { name: 'New routine' });
+  await form.getByLabel(`What should ${name} do?`).fill('say hi');
+  await form.getByLabel('How often').selectOption('hourly');
+  const hours = form.getByLabel(/Every how many hours/);
+  await hours.fill('');
+  await form.getByRole('button', { name: 'Add routine' }).click();
+  await expect(hours).toBeFocused();
+  await expect(hours).toHaveAttribute('aria-invalid', 'true');
+  await expect(form.getByLabel(`What should ${name} do?`)).not.toHaveAttribute('aria-invalid', 'true');
+});
+
+test('a toast never covers the focused control', async ({ page }) => {
+  await hire(page, uniq('Herald'));
+  await send(page, 'post to slack');
+  await page.setViewportSize({ width: 667, height: 375 });
+  const approve = page.locator('.approval.pending').getByRole('button', { name: 'Approve', exact: true });
+  await approve.focus();
+  await page.evaluate(() =>
+    window.dispatchEvent(new CustomEvent('crew:toast', { detail: 'A long toast message that wraps onto a second line at this narrow width' })),
+  );
+  const t = page.locator('.toast').last();
+  await expect(t).toBeVisible();
+  const [a, b] = [await approve.boundingBox(), await t.boundingBox()];
+  const hit = a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  expect(hit).toBe(false);
+  await page.locator('.approval.pending').getByRole('button', { name: 'Deny' }).click();
+});

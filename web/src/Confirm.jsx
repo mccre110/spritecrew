@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 // The one way to confirm something you can't undo: the button turns into a question with
@@ -75,7 +75,8 @@ export function topModal() {
   }
   return null;
 }
-export const toast = (text) => window.dispatchEvent(new CustomEvent('crew:toast', { detail: text }));
+// A toast goes after a few seconds; { sticky: true } keeps it (with a Dismiss button) for something the person must act on.
+export const toast = (text, { sticky = false } = {}) => window.dispatchEvent(new CustomEvent('crew:toast', { detail: { text, sticky } }));
 export function Toasts() {
   const [list, setList] = useState([]);
   // An open modal makes the rest of the page inert, so a toast raised under one goes inside it to be seen and heard.
@@ -84,8 +85,9 @@ export function Toasts() {
     const on = (e) => {
       const id = Math.random();
       setHost(topModal() || null);
-      setList((l) => [...l.slice(-2), { id, text: e.detail }]);
-      setTimeout(() => setList((l) => l.filter((t) => t.id !== id)), 4000);
+      const { text, sticky } = typeof e.detail === 'string' ? { text: e.detail } : e.detail;
+      setList((l) => [...l.slice(-2), { id, text, sticky }]);
+      if (!sticky) setTimeout(() => setList((l) => l.filter((t) => t.id !== id)), 4000);
     };
     // Once the server answers again, drop the "can't reach" toasts; they no longer apply.
     const back = () => setList((l) => l.filter((t) => !/^Can't reach Spritecrew/.test(t.text)));
@@ -103,12 +105,37 @@ export function Toasts() {
     return () => host.removeEventListener('close', gone);
   }, [host]);
   const live = host?.isConnected && host.open ? host : null;
+  // Never sit on top of what has keyboard focus (WCAG 2.4.11): if the toasts would cover it, move them to the top edge.
+  const boxRef = useRef(null);
+  const [dodge, setDodge] = useState(false);
+  useLayoutEffect(() => {
+    const check = () => {
+      const b = boxRef.current;
+      const a = document.activeElement;
+      if (!b || !a || a === document.body || !list.length) return setDodge(false);
+      if (b.contains(a)) return; // its own Dismiss button
+      b.classList.remove('dodge');
+      const r = b.getBoundingClientRect();
+      const f = a.getBoundingClientRect();
+      const hit = r.left < f.right && f.left < r.right && r.top < f.bottom && f.top < r.bottom;
+      b.classList.toggle('dodge', hit);
+      setDodge(hit);
+    };
+    check();
+    document.addEventListener('focusin', check);
+    return () => document.removeEventListener('focusin', check);
+  }, [list, live]);
   // Inside a dialog its own Announcer (always there, so screen readers notice the change) reads the toast out.
   const box = (
-    <div className="toasts" {...(live ? { 'aria-hidden': true } : { role: 'status', 'aria-live': 'polite' })}>
+    <div ref={boxRef} className={`toasts${dodge ? ' dodge' : ''}`} {...(live ? { 'aria-hidden': true } : { role: 'status', 'aria-live': 'polite' })}>
       {list.map((t) => (
-        <div key={t.id} className="toast">
+        <div key={t.id} className={`toast${t.sticky ? ' sticky' : ''}`}>
           {t.text}
+          {t.sticky && (
+            <button className="ghost small" onClick={() => setList((l) => l.filter((x) => x.id !== t.id))}>
+              Dismiss
+            </button>
+          )}
         </div>
       ))}
     </div>
@@ -128,7 +155,7 @@ export function Announcer() {
       if (mine && mine === top) {
         // Clear first, so the same words twice in a row are still a change and get read out.
         setText('');
-        setTimeout(() => setText(e.detail), 50);
+        setTimeout(() => setText(typeof e.detail === 'string' ? e.detail : e.detail.text), 50);
       }
     };
     window.addEventListener('crew:toast', on);
