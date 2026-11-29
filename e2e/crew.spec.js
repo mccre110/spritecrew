@@ -339,3 +339,16 @@ test('crew room: @mention autocomplete, only mentioned bots answer, replies link
   await expect(page.getByRole('heading', { name: a })).toBeVisible();
   await expect(page.locator('.bubble.user').last()).toContainText('# From the crew room');
 });
+
+test('preview: a page the bot serves shows up live', async ({ page }) => {
+  const name = uniq('Vera');
+  await hire(page, name);
+  await page.getByRole('tab', { name: 'Preview' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /port/ })).toContainText('Nothing on port');
+  await page.getByRole('tab', { name: 'Chat' }).click();
+  await send(page, 'serve a preview page');
+  await expect(page.locator('.bubble.bot').last()).toContainText('Open the Preview tab');
+  await page.getByRole('tab', { name: 'Preview' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /port/ })).toContainText('Serving on port');
+  await expect(page.frameLocator(`iframe[title="${name}'s app"]`).getByRole('heading')).toHaveText('Hello from the mock agent');
+});

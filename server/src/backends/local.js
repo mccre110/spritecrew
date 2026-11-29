@@ -13,6 +13,11 @@ const PTY = fileURLToPath(new URL('./pty-helper.py', import.meta.url));
 const extraConnectors = [];
 
 const homeOf = (bot) => join(DATA_DIR, 'local', bot.id);
+// Each local bot gets its own port for apps it serves (Sprites always use 8080; here bots share one machine).
+export const portOf = (bot) => 9100 + ([...bot.id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 800);
+export async function probe(url) {
+  try { await fetch(url, { signal: AbortSignal.timeout(2000), redirect: 'manual' }); return true; } catch { return false; }
+}
 const cpDir = (bot) => join(DATA_DIR, 'checkpoints', bot.id);
 // Bots run as plain host processes in local mode: never hand them the server's secrets.
 // Only an allow-list of harmless variables gets through, like a fresh machine would have.
@@ -35,7 +40,7 @@ export function localBackend() {
     async providerCatalog() { return FALLBACK_PROVIDERS; },
     openTerminal(bot, { cols, rows }) {
       const home = homeOf(bot);
-      return ptyTerminal(['bash', '-l'], { cwd: join(home, 'work'), env: { ...safeEnv(), HOME: home, CREW_DIR: join(home, '.crew'), PATH: `${join(home, '.crew', 'bin')}:${process.env.PATH}`, TERM: 'xterm-256color' } }, cols, rows);
+      return ptyTerminal(['bash', '-l'], { cwd: join(home, 'work'), env: { ...safeEnv(), PORT: String(portOf(bot)), HOME: home, CREW_DIR: join(home, '.crew'), PATH: `${join(home, '.crew', 'bin')}:${process.env.PATH}`, TERM: 'xterm-256color' } }, cols, rows);
     },
     async connectors() {
       return [
@@ -66,7 +71,7 @@ export function localBackend() {
       const home = homeOf(bot);
       const child = spawn('bash', ['-c', cmd], {
         cwd: join(home, 'work'),
-        env: { ...safeEnv(), ...env, HOME: home, CREW_DIR: join(home, '.crew'), PATH: `${join(home, '.crew', 'bin')}:${process.env.PATH}` },
+        env: { ...safeEnv(), PORT: String(portOf(bot)), ...env, HOME: home, CREW_DIR: join(home, '.crew'), PATH: `${join(home, '.crew', 'bin')}:${process.env.PATH}` },
       });
       return wrapChild(child);
     },
@@ -78,6 +83,11 @@ export function localBackend() {
         : { ok: true, mock: true, html_url: `https://github.com${req.path.replace('/repos', '').replace(/\/issues$/, '/issues/42')}` };
       return { http_status: req.method === 'GET' ? 200 : 201, response: JSON.stringify(fake) };
     },
+    async preview(bot) {
+      const url = `http://localhost:${portOf(bot)}/`;
+      return { url, port: portOf(bot), listening: await probe(url), public: false, canShare: false };
+    },
+    async setPreviewPublic() { throw new Error('Sharing a public link needs Sprites mode.'); },
     // Checkpoints: a copy of the bot's home folder, like a Sprite's filesystem checkpoint.
     async checkpoints(bot) {
       const dir = cpDir(bot);

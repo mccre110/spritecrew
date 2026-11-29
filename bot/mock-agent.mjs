@@ -2,7 +2,7 @@
 // A stand-in "coding agent" for local mock mode. It speaks the same
 // stream-json lines as `claude -p --output-format stream-json`, and it
 // really calls `sbot`, so the approval flow is exercised end to end.
-import { spawnSync } from 'node:child_process';
+import { spawnSync, spawn } from 'node:child_process';
 import { readFileSync, appendFileSync, existsSync } from 'node:fs';
 
 const full = readFileSync(process.argv[2], 'utf8');
@@ -38,6 +38,14 @@ if (/^[^\n]{1,60} replied:/.test(prompt)) {
   const q = prompt.replace(/^.*?(research|search)( for)?/i, '').trim() || 'fly.io sprites';
   const r = sbot(['kagi', 'POST', '/search', JSON.stringify({ query: q, limit: 3, format: 'json', workflow: 'search' })]);
   say(r.code === 0 ? `Here's what Kagi found for "${q}". (mock results)` : `Search failed. ${r.out}`);
+} else if (/\b(serve|preview)\b/i.test(prompt)) {
+  // Start a tiny page on $PORT in the background (it exits on its own after 10 minutes).
+  const port = process.env.PORT || '8080';
+  const page = `<!doctype html><title>Mock app</title><body style="font-family:system-ui;background:#fff8e7;padding:40px"><h1>Hello from the mock agent</h1><p>Served on port ${port}.</p></body>`;
+  tool(`nohup node -e '<tiny http server>' &  # port ${port}`);
+  spawn(process.execPath, ['-e', `require('http').createServer((q,s)=>{s.setHeader('content-type','text/html');s.end(${JSON.stringify(page)})}).on('error',()=>process.exit(0)).listen(${port},'0.0.0.0');setTimeout(()=>process.exit(0),600000)`], { detached: true, stdio: 'ignore' }).unref();
+  await sleep(300);
+  say(`Serving a page on port ${port}. Open the Preview tab to see it.`);
 } else if (/^\s*hand ?off to /i.test(prompt)) {
   const [, to, msg] = prompt.match(/^\s*hand ?off to ([\w-]+):?\s*([\s\S]*)/i);
   const r = sbot(['handoff', to.toLowerCase(), msg.trim() || 'Please take a look.', '--why', `Ask ${to} to take this`]);

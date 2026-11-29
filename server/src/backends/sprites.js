@@ -149,7 +149,7 @@ export function spritesBackend(token) {
     async removeFile(bot, rel) { await retry(() => sprite(bot).filesystem().rm(abs(bot, rel), { force: true })); },
 
     spawnTurn(bot, cmd, env = {}) {
-      const c = sprite(bot).spawn('bash', ['-lc', `export PATH="$HOME/.crew/bin:$PATH"; cd ~/work && ${cmd}`], { env });
+      const c = sprite(bot).spawn('bash', ['-lc', `export PATH="$HOME/.crew/bin:$PATH"; cd ~/work && ${cmd}`], { env: { PORT: '8080', ...env } });
       return {
         onLine(cb) {
           createInterface({ input: c.stdout }).on('line', cb);
@@ -186,6 +186,18 @@ export function spritesBackend(token) {
     },
 
     // A bot whose setup failed never got spriteName saved, but its Sprite may exist: use the same name createBot picks.
+    // Live view: a Sprite's URL routes to port 8080 on it. Private URLs need a signed-in Sprites user.
+    async preview(bot) {
+      const [info, probe] = await Promise.all([
+        retry(() => client.getSprite(bot.spriteName)),
+        retry(() => sprite(bot).execFile('bash', ['-lc', 'curl -s -o /dev/null -m 3 -w "%{http_code}" http://localhost:8080/ || true'])).catch(() => ({ stdout: '000' })),
+      ]);
+      const code = String(probe.stdout || '').trim();
+      return { url: info.url || null, port: 8080, listening: !!code && code !== '000', public: info.urlSettings?.auth === 'public', canShare: true };
+    },
+    async setPreviewPublic(bot, on) {
+      await retry(() => sprite(bot).updateURLSettings({ auth: on ? 'public' : 'sprite' }));
+    },
     // Sprite checkpoints snapshot the whole machine; restoring rolls it back.
     async checkpoints(bot) {
       const list = await retry(() => sprite(bot).listCheckpoints());
