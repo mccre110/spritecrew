@@ -506,3 +506,31 @@ test('a color picked at hire is kept; a bad one falls back to a palette color', 
   assert.match(b.color, /^#[0-9a-f]{6}$/);
   await until(() => store.bot(b.id).status === 'idle' && store.bot(a.id).status === 'idle');
 });
+
+test('groups: names are unique, the Crew room stays, and a busy teammate is noted', async () => {
+  const crew = new Crew(localBackend());
+  const g = crew.createGroup({ name: 'Unique Ops', members: [] });
+  assert.throws(() => crew.createGroup({ name: 'unique ops', members: [] }), /already have a group called/);
+  assert.throws(() => crew.updateGroup(ROOM, { name: 'Unique Ops' }), /already have/);
+  assert.throws(() => crew.deleteGroup(ROOM), /can't be deleted/);
+  crew.deleteGroup(g.id);
+  const bot = await readyBot(crew, 'Busy Bea');
+  crew.send(bot.id, 'file an issue on acme/web');
+  await until(() => store.bot(bot.id).status === 'waiting');
+  crew.postToRoom('@busybea hello');
+  assert.ok(store.messages(ROOM).some((m) => m.role === 'system' && /Busy Bea is waiting on your OK/.test(m.text)));
+  await crew.deleteBot(bot.id);
+});
+
+test('deleting a teammate drops its queued messages, so a new one with the same name starts clean', async () => {
+  const crew = new Crew(localBackend());
+  const bot = await readyBot(crew, 'Requeue');
+  crew.send(bot.id, 'file an issue on acme/web');
+  await until(() => store.bot(bot.id).status === 'waiting');
+  crew.send(bot.id, 'old queued message');
+  await crew.deleteBot(bot.id);
+  const again = await readyBot(crew, 'Requeue');
+  assert.equal(again.id, bot.id);
+  await new Promise((r) => setTimeout(r, 300));
+  assert.ok(!store.messages(again.id).some((m) => /old queued message/.test(m.text)));
+});

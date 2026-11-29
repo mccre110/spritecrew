@@ -360,5 +360,9 @@ attachTerminals(httpServer, {
   store,
   sameToken,
   allowedOrigin,
-  onOpen: (bot) => crew.say(bot.id, { role: 'system', text: 'You opened a terminal on this machine.' }),
+  // Noted once per stretch of terminal use, not every time the tab is reopened.
+  onOpen: (bot) => {
+    const text = 'You opened a terminal on this machine.';
+    if (store.messages(bot.id).at(-1)?.text !== text) crew.say(bot.id, { role: 'system', text });
+  },
 });
