@@ -65,6 +65,10 @@ Each teammate has a **Terminal** tab: a real shell on its Sprite (Docker contain
 
 **+ Add connector** in the sidebar adds GitHub or Slack (OAuth in a new tab), Kagi or OpenRouter (paste a key), or any HTTPS API with a token. New connectors are locked to the approval desk; older ones show **Lock to desk** until they are.
 
+### Routines
+
+The **Routines** tab schedules messages to a bot: every day, weekdays, once a week, or every few hours, in your time zone (DST-aware). The server fires them, so when the crew runs on its home Sprite they keep going with your laptop closed; while any routine is on, the server holds a Sprite task so the machine isn't suspended between runs. A run missed while the server was down fires once on restart, then goes back on schedule. Routine messages are tagged in the thread, and anything with side effects still waits for your approval. **Run now** tries one immediately.
+
 ## Security model
 
 - Bots hold no GitHub/Slack credentials. In real mode, `npm run setup -- --lock` restricts the Connectors to the desk Sprite, so a bot Sprite can't call the gateway even if it tries.
@@ -77,14 +81,13 @@ Each teammate has a **Terminal** tab: a real shell on its Sprite (Docker contain
 ## Tests
 
 ```bash
-npm test                                             # 35 server tests: validation, approvals, auth API, Docker integration (skips without a daemon)
-npx playwright install chromium && npm run test:e2e  # 13 browser e2e tests: approvals, Kagi reads, phone layout, restart recovery
+npm test                                             # 55 server tests: validation, approvals, auth API, Docker integration (skips without a daemon)
+npx playwright install chromium && npm run test:e2e  # 18 browser e2e tests: approvals, routines, Kagi reads, phone layout, restart recovery
 cd desktop && npm i && xvfb-run -a node smoke.test.mjs  # Electron smoke test (drop xvfb-run on a Mac)
 ```
 
 ## Next steps (not built yet)
 
 - **Memory.** A per-bot `~/work/MEMORY.md` the agent maintains, plus Sprite checkpoints to roll a bot back.
-- **Routines.** Scheduled turns ("every weekday at 9, post the standup"), using Sprite services so they run with the laptop closed.
 - **Phone access.** Slack as a second chat surface: message a bot from anywhere.
 - **Finer approvals.** Per-bot allow rules ("Herald may always post to #standup").
