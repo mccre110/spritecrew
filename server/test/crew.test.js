@@ -2,10 +2,10 @@ import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { freshDataDir, until } from './helpers.js';
 
-let Crew, localBackend, store, isSafeRead, mentioned, ROOM, isPickedReadFor;
+let Crew, localBackend, store, isSafeRead, mentioned, ROOM, isPickedReadFor, parsePreviewPort;
 before(async () => {
   freshDataDir();
-  ({ Crew, mentioned, isPickedRead: isPickedReadFor } = await import('../src/crew.js'));
+  ({ Crew, mentioned, isPickedRead: isPickedReadFor, parsePreviewPort } = await import('../src/crew.js'));
   ({ localBackend } = await import('../src/backends/local.js'));
   ({ store, ROOM } = await import('../src/store.js'));
   ({ isSafeRead } = await import('../src/requests.js'));
@@ -571,4 +571,12 @@ test('deleting a teammate drops its queued messages, so a new one with the same 
   assert.equal(again.id, bot.id);
   await new Promise((r) => setTimeout(r, 300));
   assert.ok(!store.messages(again.id).some((m) => /old queued message/.test(m.text)));
+});
+
+test('preview ports: 1024-65535 as a number or digits; empty means the default', () => {
+  assert.equal(parsePreviewPort(5173), 5173);
+  assert.equal(parsePreviewPort('8080'), 8080);
+  assert.equal(parsePreviewPort(' 3000 '), 3000);
+  for (const d of [null, undefined, '']) assert.equal(parsePreviewPort(d), null);
+  for (const bad of [80, 1023, 65536, 'x', '30 00', 3000.5, 5900, true]) assert.throws(() => parsePreviewPort(bad), /port/i, String(bad));
 });
