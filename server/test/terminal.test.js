@@ -67,7 +67,10 @@ test('runs commands in the bot home and honours resize', async () => {
   type('stty size\r');
   await until(() => out.includes('33 101'));
   type('env | grep -c CREW_AUTH_TOKEN\r');
-  await until(() => /grep -c CREW_AUTH_TOKEN[\s\S]*[\r\n]0\r\n/.test(out)); // the server's token never reaches the shell
+  // the server's token never reaches the shell
+  await until(() => /grep -c CREW_AUTH_TOKEN[\s\S]*[\r\n]0\r\n/.test(out)).catch((e) => {
+    throw new Error(`${e.message}; terminal output ends with ${JSON.stringify(out.slice(-400))}`);
+  });
   const closed = new Promise((r) => ws.on('close', (code, reason) => r(String(reason))));
   type('exit 0\r');
   assert.match(await closed, /exit 0/);
