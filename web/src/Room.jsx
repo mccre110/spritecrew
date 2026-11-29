@@ -1,10 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
 import { Icon } from './Icon.jsx';
 import { singleKeysOn } from './SettingsDialog.jsx';
 import { api } from './api.js';
 import { Markdown, Inline } from './Markdown.jsx';
 import { avatarStyle } from './colors.js';
 import { Stamp, withDays, DayDivider } from './Chat.jsx';
+import { topModal } from './Confirm.jsx';
 
 const handle = (b) => b.name.replace(/\s+/g, '');
 const initial = (n) => (n || '?').trim()[0]?.toUpperCase() || '?';
@@ -36,7 +39,7 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
   useEffect(() => {
     const k = (e) => {
       if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || !singleKeysOn()) return;
-      if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.closest?.('dialog')) return;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.closest?.('[role=dialog]')) return;
       e.preventDefault();
       input.current?.focus();
     };
@@ -47,7 +50,7 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
     if (online) setErr('');
   }, [online]);
   useEffect(() => {
-    if (matchMedia('(pointer: fine)').matches && !document.querySelector('dialog[open]')) input.current?.focus();
+    if (matchMedia('(pointer: fine)').matches && !topModal()) input.current?.focus();
   }, []);
 
   // Autocomplete for the @word under the cursor.
@@ -107,7 +110,7 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
       <header>
         <div className="title">
           <h1># {group.name}</h1>
-          <div className="muted small group-members">
+          <div className="group-members truncate text-sm text-muted-foreground">
             {group.everyone
               ? 'Everyone on the crew'
               : bots.length
@@ -118,30 +121,28 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
           </div>
         </div>
         <div className="actions">
-          <button className="icon-btn gear" aria-label={`${group.name} settings`} title="Name and members" onClick={onEdit}>
+          <Button variant="ghost" size="icon" className="gear" aria-label={`${group.name} settings`} title="Name and members" onClick={onEdit}>
             <Icon name="gear" />
-          </button>
+          </Button>
         </div>
       </header>
       <div className="chat-pane">
         <div className="messages" role="log" aria-live="polite" aria-label={group.name} tabIndex={0}>
           <div className="column">
             {bots.length === 0 && (
-              <div className="empty stack">
-                <p className="muted">{group.everyone ? 'No teammates yet. Hire one and they join the Crew room.' : `${group.name} has no members yet.`}</p>
+              <div className="empty flex flex-col items-center gap-3 py-10 text-center">
+                <p className="text-muted-foreground">
+                  {group.everyone ? 'No teammates yet. Hire one and they join the Crew room.' : `${group.name} has no members yet.`}
+                </p>
                 {group.everyone ? (
-                  <button className="primary" onClick={() => (location.hash = '#/new')}>
-                    Hire a teammate
-                  </button>
+                  <Button onClick={() => (location.hash = '#/new')}>Hire a teammate</Button>
                 ) : (
-                  <button className="primary" onClick={() => onEdit?.()}>
-                    Add members
-                  </button>
+                  <Button onClick={() => onEdit?.()}>Add members</Button>
                 )}
               </div>
             )}
             {messages.length === 0 && bots.length > 1 && (
-              <div className="muted empty">
+              <div className="empty py-6 text-center text-sm text-muted-foreground">
                 Try{' '}
                 <button
                   className="linkish"
@@ -192,9 +193,9 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
             {waiting.map((b) => (
               <div key={b.id} className="waiting-row" role="status">
                 <span>{b.name} needs your OK before it can answer.</span>
-                <button className="secondary small" onClick={() => onOpenBot(b.id)}>
+                <Button variant="secondary" size="sm" onClick={() => onOpenBot(b.id)}>
                   Open {b.name}
-                </button>
+                </Button>
               </div>
             ))}
             <div ref={end} />
@@ -215,7 +216,8 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
                     choose(b);
                   }}
                 >
-                  @{b.id === 'all' ? 'all' : handle(b)} <span className="muted small">{b.note || b.status}</span>
+                  <span className="font-medium">@{b.id === 'all' ? 'all' : handle(b)}</span>{' '}
+                  <span className="text-xs text-muted-foreground">{b.note || b.status}</span>
                 </li>
               ))}
             </ul>
@@ -225,7 +227,7 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
               ? `${options.length} ${options.length === 1 ? 'suggestion' : 'suggestions'}. Up and down to choose, Enter or Tab to pick, Esc to close.`
               : ''}
           </span>
-          <textarea
+          <Textarea
             ref={input}
             aria-label={`Message ${group.name}`}
             role="combobox"
@@ -273,12 +275,13 @@ export function Room({ group, bots: allBots, messages, onOpenBot, onEdit, online
                   ? `Message ${bots[0].name}`
                   : `@${handle(bots[0])} can you…`
             }
+            className="max-h-[200px] min-h-10 resize-none"
             rows={1}
             disabled={!bots.length}
           />
-          <button className="primary" type="submit" disabled={sending || !text.trim()}>
+          <Button className="h-10" type="submit" disabled={sending || !text.trim()}>
             Send
-          </button>
+          </Button>
         </form>
         {err && (
           <div className="err composer-err" role="alert" id="room-err">

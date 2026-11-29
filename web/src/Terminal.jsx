@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
+import { Button } from '@/components/ui/button';
+import { Kbd } from '@/components/ui/kbd';
 import { api } from './api.js';
 import { clickedTabNow } from './Tabs.jsx';
 
@@ -101,12 +103,12 @@ export default function Terminal({ bot, config, active, onLeave }) {
         : 'a local folder (not sandboxed)';
   return (
     <div className="terminal">
-      <div className="term-bar small">
+      <div className="term-bar">
         <span className={`dot ${state === 'open' ? 'ok' : state === 'closed' ? 'bad' : ''}`} aria-hidden />
         <span>{state === 'open' ? `Shell on ${where}` : state === 'closed' ? `Disconnected${reason ? `: ${reason}` : ''}` : 'Connecting…'}</span>
-        <span className="muted" id={`term-hint-${bot.id}`}>
+        <span className="text-muted-foreground" id={`term-hint-${bot.id}`}>
           {' '}
-          · Press <kbd>F6</kbd> to leave the terminal.
+          · Press <Kbd>F6</Kbd> to leave the terminal.
           {bot.agent === 'claude' && (
             <>
               {' '}
@@ -115,9 +117,9 @@ export default function Terminal({ bot, config, active, onLeave }) {
           )}
         </span>
         {state === 'closed' && (
-          <button className="ghost small" onClick={() => setAttempt((n) => n + 1)}>
+          <Button variant="outline" size="sm" onClick={() => setAttempt((n) => n + 1)}>
             Reconnect
-          </button>
+          </Button>
         )}
       </div>
       <div className="term-host" ref={host} role="region" aria-label={`Terminal on ${bot.name}`} />

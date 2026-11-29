@@ -1,10 +1,12 @@
+import { Shuffle } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { PALETTE, COLOR_NAMES } from './colors.js';
 
 // Palette swatches plus a custom color and a random pick.
 export function Swatches({ value, onChange }) {
   return (
-    <>
-      <div className="swatches">
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-1.5">
         {PALETTE.map((c) => (
           <button
             type="button"
@@ -18,14 +20,16 @@ export function Swatches({ value, onChange }) {
           />
         ))}
       </div>
-      <div className="row small">
-        <label className="custom-color">
-          <input type="color" value={value} onChange={(e) => onChange(e.target.value)} /> Custom
+      <div className="flex items-center gap-2">
+        <label className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-md border border-input px-2 text-sm dark:bg-input/30">
+          <input type="color" className="size-5 cursor-pointer rounded border-0 bg-transparent p-0" value={value} onChange={(e) => onChange(e.target.value)} />
+          Custom
         </label>
-        <button type="button" className="ghost small" onClick={() => onChange(PALETTE[Math.floor(Math.random() * PALETTE.length)])}>
+        <Button type="button" variant="outline" size="sm" onClick={() => onChange(PALETTE[Math.floor(Math.random() * PALETTE.length)])}>
+          <Shuffle aria-hidden />
           Random
-        </button>
+        </Button>
       </div>
-    </>
+    </div>
   );
 }

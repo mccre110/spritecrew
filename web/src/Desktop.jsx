@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import RFB from '@novnc/novnc';
+import { Maximize, RotateCw } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Kbd } from '@/components/ui/kbd';
+import { cn } from '@/lib/utils';
 import { api } from './api.js';
 
 // A teammate's screen, over VNC through the crew server (token-guarded, never the Sprite's public URL).
@@ -77,22 +81,22 @@ export default function Desktop({ bot, active, onLeave }) {
   if (bot.desktop?.state === 'installing')
     return (
       <div className="desktop-pane">
-        <div className="empty muted" role="status">
-          <p>Setting up {bot.name}'s desktop…</p>
-          <p className="small">This installs a screen and a browser on {bot.name}'s computer. It can take a couple of minutes.</p>
+        <div className="empty mx-auto flex max-w-lg flex-col gap-2 px-6 py-12 text-center text-muted-foreground" role="status">
+          <p className="text-foreground">Setting up {bot.name}'s desktop…</p>
+          <p className="text-sm">This installs a screen and a browser on {bot.name}'s computer. It can take a couple of minutes.</p>
         </div>
       </div>
     );
   if (bot.desktop?.state === 'error')
     return (
       <div className="desktop-pane">
-        <div className="empty">
+        <div className="empty mx-auto flex max-w-lg flex-col items-center gap-3 px-6 py-12 text-center">
           <p className="err" role="alert">
             {bot.name}'s desktop isn't working: {err || bot.desktop.error || 'unknown error'}
           </p>
-          <button className="secondary" onClick={() => api.setDesktop(bot.id, true).catch((x) => setErr(x.message))}>
+          <Button variant="secondary" onClick={() => api.setDesktop(bot.id, true).catch((x) => setErr(x.message))}>
             Try again
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -101,7 +105,7 @@ export default function Desktop({ bot, active, onLeave }) {
     <div className="desktop-pane" ref={box}>
       <div className="preview-bar">
         <span className={`dot ${state === 'open' ? 'ok' : state === 'closed' ? 'bad' : 'idle'}`} aria-hidden />
-        <span className="small" role="status" id={`desk-status-${bot.id}`}>
+        <span role="status" id={`desk-status-${bot.id}`}>
           {state === 'open'
             ? control
               ? `You're in control of ${bot.name}'s screen`
@@ -110,36 +114,47 @@ export default function Desktop({ bot, active, onLeave }) {
               ? `Disconnected${reason ? `: ${reason}` : ''}`
               : 'Connecting…'}
           {control && state === 'open' && (
-            <span className="muted">
+            <span className="text-muted-foreground">
               {' '}
               <span className="fine-only">
-                · Press <kbd>F6</kbd> to leave the desktop.
+                · Press <Kbd>F6</Kbd> to leave the desktop.
               </span>
             </span>
           )}
         </span>
-        <span className="spacer" />
-        <div className="seg" role="group" aria-label="Desktop mode">
-          <button className={!control ? 'on' : ''} aria-pressed={!control} onClick={() => setControl(false)}>
-            Watch
-          </button>
-          <button className={control ? 'on' : ''} aria-pressed={control} onClick={() => setControl(true)} disabled={state !== 'open'}>
-            Take control
-          </button>
+        <span className="flex-1" />
+        <div className="seg inline-flex h-8 items-center rounded-lg bg-muted p-[3px]" role="group" aria-label="Desktop mode">
+          {[
+            [false, 'Watch'],
+            [true, 'Take control'],
+          ].map(([v, label]) => (
+            <button
+              key={label}
+              className={cn(
+                'h-full rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors disabled:opacity-50',
+                control === v ? 'on border border-input bg-input/30 text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+              )}
+              aria-pressed={control === v}
+              onClick={() => setControl(v)}
+              disabled={v && state !== 'open'}
+            >
+              {label}
+            </button>
+          ))}
         </div>
         {state === 'closed' ? (
-          <button className="ghost" onClick={() => setAttempt((n) => n + 1)}>
-            Reconnect
-          </button>
+          <Button variant="outline" size="sm" onClick={() => setAttempt((n) => n + 1)}>
+            <RotateCw aria-hidden /> Reconnect
+          </Button>
         ) : (
-          <button className="ghost" onClick={() => box.current?.requestFullscreen?.()} disabled={state !== 'open'} title="Full screen (Esc to leave)">
-            Full screen
-          </button>
+          <Button variant="outline" size="sm" onClick={() => box.current?.requestFullscreen?.()} disabled={state !== 'open'} title="Full screen (Esc to leave)">
+            <Maximize aria-hidden /> Full screen
+          </Button>
         )}
       </div>
       {control && state === 'open' && (
         <div className="control-banner" aria-hidden>
-          You're in control of {bot.name}'s screen · <kbd>F6</kbd> to leave
+          You're in control of {bot.name}'s screen · <Kbd className="bg-primary-foreground/20 text-primary-foreground">F6</Kbd> to leave
         </div>
       )}
       <div

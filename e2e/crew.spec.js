@@ -277,7 +277,7 @@ test('connectors: compact sub-menu, add one from it', async ({ page }) => {
   await expect(menu).toHaveCount(0);
   await toggle.click();
   await page.getByRole('button', { name: '+ Add connector' }).click();
-  const dlg = page.locator('dialog.modal');
+  const dlg = page.locator('[role="dialog"].modal');
   await expect(page.getByRole('dialog', { name: 'Add a connector' })).toBeVisible();
   await expect(dlg).toBeVisible();
   await expect(dlg.locator('.catalog-item', { hasText: 'GitHub' })).toContainText('Connected');
@@ -301,18 +301,18 @@ test('connectors: compact sub-menu, add one from it', async ({ page }) => {
 test('connector catalog: search, key-with-URL, dashboard-only and managed options', async ({ page }) => {
   await page.getByRole('button', { name: /^Connectors/ }).click();
   await page.getByRole('button', { name: '+ Add connector' }).click();
-  const dlg = page.locator('dialog.modal');
+  const dlg = page.locator('[role="dialog"].modal');
   const search = dlg.getByRole('searchbox', { name: 'Search connectors' });
   await expect(search).toHaveAttribute('placeholder', /Search \d+ connectors/);
   await search.fill('redis');
   await expect(dlg.locator('.catalog-item')).toHaveCount(1);
   await dlg.getByRole('button', { name: /Upstash Redis/ }).click();
   await expect(dlg.getByLabel('REST URL')).toBeVisible();
-  await dlg.getByRole('button', { name: '← All connectors' }).click();
+  await dlg.getByRole('button', { name: 'All connectors' }).click();
   await search.fill('s3');
   await dlg.getByRole('button', { name: /S3-compatible/ }).click();
   await expect(dlg.getByRole('link', { name: /Sprites dashboard/ })).toHaveAttribute('href', /^https:\/\/sprites\.dev\//);
-  await dlg.getByRole('button', { name: '← All connectors' }).click();
+  await dlg.getByRole('button', { name: 'All connectors' }).click();
   await search.fill('openrouter');
   await dlg.getByRole('button', { name: /OpenRouter/ }).click();
   await dlg.getByRole('button', { name: /Let Fly manage it/ }).click();
@@ -1038,7 +1038,7 @@ test('a new group with no members points at the members, not the name', async ({
   await expect(dlg.getByRole('alert')).toHaveText('Pick at least one teammate.');
   await expect(dlg.getByLabel('Name')).not.toHaveAttribute('aria-describedby', 'group-err');
   await expect(dlg.getByRole('group', { name: 'Members' })).toHaveAccessibleDescription('Pick at least one teammate.');
-  await expect(dlg.locator('.member-picks input').first()).toBeFocused();
+  await expect(dlg.locator('.member-picks [role="checkbox"]').first()).toBeFocused();
   await page.keyboard.press('Escape');
 });
 

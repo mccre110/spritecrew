@@ -1,4 +1,6 @@
 import { useRef } from 'react';
+import { cn } from '@/lib/utils';
+import { tabsListVariants, tabsTriggerClass } from '@/components/ui/tabs';
 
 export const tabId = (base, k) => `${base}-tab-${k}`;
 export const panelId = (base, k) => `${base}-panel-${k}`;
@@ -17,8 +19,9 @@ export function clickedTabNow(key) {
   return a === tab || !a || a === document.body;
 }
 
-// The ARIA tabs pattern: one tab in the Tab order, arrow keys, Home and End move between them.
-export function Tabs({ items, value, onChange, base, label, className = 'tabs', tabRef }) {
+// shadcn's Tabs look, with the ARIA tabs pattern done here: panels stay mounted (hidden) and have fixed ids,
+// one tab is in the Tab order, and arrow keys, Home and End move between them.
+export function Tabs({ items, value, onChange, base, label, className, tabRef }) {
   const list = useRef(null);
   const enabled = items.filter((t) => !t.disabled);
   const key = (e) => {
@@ -34,7 +37,15 @@ export function Tabs({ items, value, onChange, base, label, className = 'tabs', 
     list.current?.querySelector(`#${CSS.escape(tabId(base, next.key))}`)?.focus();
   };
   return (
-    <div className={className} role="tablist" aria-label={label} ref={list} onKeyDown={key}>
+    <div
+      className={cn(tabsListVariants(), 'h-9 max-w-full justify-start overflow-x-auto', className)}
+      data-slot="tabs-list"
+      data-variant="default"
+      role="tablist"
+      aria-label={label}
+      ref={list}
+      onKeyDown={key}
+    >
       {items.map((t) => (
         <button
           key={t.key}
@@ -42,10 +53,12 @@ export function Tabs({ items, value, onChange, base, label, className = 'tabs', 
           ref={t.key === value ? tabRef : undefined}
           type="button"
           role="tab"
+          data-slot="tabs-trigger"
+          data-state={value === t.key ? 'active' : 'inactive'}
           aria-selected={value === t.key}
           aria-controls={panelId(base, t.key)}
           tabIndex={value === t.key ? 0 : -1}
-          className={value === t.key ? 'on' : ''}
+          className={cn(tabsTriggerClass, 'flex-none px-3')}
           disabled={t.disabled}
           title={t.title}
           onClick={() => onChange(t.key)}

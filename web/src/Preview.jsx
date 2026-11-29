@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
+import { RotateCw } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { ConfirmButton, toast } from './Confirm.jsx';
 
 // Live view of whatever the bot serves on its Preview port (8080 on a Sprite unless changed in its settings, via the Sprite's URL).
@@ -46,23 +48,22 @@ export function Preview({ bot, active }) {
     <div className="preview-pane">
       <div className="preview-bar">
         <span className={`dot ${p?.listening ? 'ok' : 'idle'}`} aria-hidden />
-        <span className="small" role="status">
-          {!p ? 'Checking…' : p.listening ? `Serving on port ${p.port}` : `Nothing on port ${p.port} yet`}
-        </span>
+        <span role="status">{!p ? 'Checking…' : p.listening ? `Serving on port ${p.port}` : `Nothing on port ${p.port} yet`}</span>
         {p?.url && (
           <code className="preview-url" title={p.url}>
             {p.url}
           </code>
         )}
-        <span className="spacer" />
+        <span className="flex-1" />
         {p?.canShare &&
           (p.public ? (
-            <button className="ghost" disabled={busy} onClick={() => share(false)}>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => share(false)}>
               Make link private
-            </button>
+            </Button>
           ) : (
             <ConfirmButton
-              className="ghost"
+              small
+              danger={false}
               label="Make link public"
               question="Anyone with the link can open it, without signing in."
               yes="Yes, make public"
@@ -70,23 +71,26 @@ export function Preview({ bot, active }) {
               onConfirm={() => share(true)}
             />
           ))}
-        <button
-          className="ghost"
+        <Button
+          variant="outline"
+          size="sm"
           onClick={() => {
             setNonce((n) => n + 1);
             load();
           }}
         >
-          Reload
-        </button>
+          <RotateCw aria-hidden /> Reload
+        </Button>
         {p?.url && (
-          <a className="ghost button-link" href={p.url} target="_blank" rel="noreferrer">
-            Open ↗
-          </a>
+          <Button variant="outline" size="sm" asChild>
+            <a className="button-link text-foreground no-underline hover:no-underline" href={p.url} target="_blank" rel="noreferrer">
+              Open ↗
+            </a>
+          </Button>
         )}
       </div>
       {err && (
-        <div className="err" role="alert">
+        <div className="err px-4 py-2" role="alert">
           {err}
         </div>
       )}
@@ -100,12 +104,12 @@ export function Preview({ bot, active }) {
         />
       ) : (
         p && (
-          <div className="empty muted">
-            <p>When {bot.name} builds something with a web page, it shows up here live.</p>
-            <p className="small">
+          <div className="empty mx-auto flex max-w-lg flex-col gap-2 px-6 py-12 text-center text-muted-foreground">
+            <p className="text-foreground">When {bot.name} builds something with a web page, it shows up here live.</p>
+            <p className="text-sm">
               Try asking: “Build a small dashboard of our open issues and serve it so I can see it.” {bot.name}'s app needs to listen on port {p.port}.
             </p>
-            {p.canShare && !p.public && <p className="small">The link is private: open it in a browser that's signed in to Sprites, or make it public.</p>}
+            {p.canShare && !p.public && <p className="text-sm">The link is private: open it in a browser that's signed in to Sprites, or make it public.</p>}
           </div>
         )
       )}

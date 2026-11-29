@@ -1,6 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronUp, ChevronRight, ChevronDown, Sparkles, ExternalLink, ArrowLeft, Hash } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Switch } from '@/components/ui/switch';
+import { Kbd } from '@/components/ui/kbd';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { cn } from '@/lib/utils';
 import { Icon } from './Icon.jsx';
-import { lazy, Suspense } from 'react';
+import { Modal, Title } from './Modal.jsx';
 import { api, deletedHere, OFFLINE } from './api.js';
 import { Room } from './Room.jsx';
 import { Preview } from './Preview.jsx';
@@ -12,7 +26,7 @@ import { Swatches } from './Swatches.jsx';
 import { SettingsDialog, versionLabel, singleKeysOn } from './SettingsDialog.jsx';
 import { TeammateSettings, TEAMMATE_SECTIONS } from './TeammateSettings.jsx';
 import { Tabs, panelId, tabId } from './Tabs.jsx';
-import { Announcer, ConfirmButton, Toasts, toast } from './Confirm.jsx';
+import { ConfirmButton, Toasts, toast, topModal } from './Confirm.jsx';
 import { setCrewTz, hhmm } from './time.js';
 import { Stamp, withDays, DayDivider } from './Chat.jsx';
 
@@ -300,7 +314,7 @@ export default function App() {
       const mod = e.metaKey || e.ctrlKey;
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable || e.target.closest?.('.xterm');
       // Inside a settings window or another modal, its own keys win; nothing jumps out from under it.
-      if (document.querySelector('dialog[open]:modal')) return;
+      if (topModal()) return;
       if (mod && e.key === ',') {
         e.preventDefault();
         if (!routeRef.current.settings) nav({ settings: 'general', mate: null });
@@ -368,11 +382,11 @@ export default function App() {
     const out = (e) => {
       const el = e.target;
       if (e.relatedTarget || !(el instanceof HTMLElement)) return;
-      const home = el.closest('dialog[open], main, aside');
+      const home = el.closest('[data-crew-modal], main, aside');
       setTimeout(() => {
         if (document.activeElement && document.activeElement !== document.body) return;
         if (el.isConnected && !el.disabled) return;
-        const scope = home?.isConnected ? home : document.querySelector('dialog[open]') || document.querySelector('main');
+        const scope = home?.isConnected ? home : topModal() || document.querySelector('main');
         const target =
           scope?.querySelector('[data-autofocus]:not(:disabled)') ||
           scope?.querySelector('.composer textarea:not(:disabled)') ||
@@ -398,7 +412,7 @@ export default function App() {
   useEffect(() => {
     const t = setTimeout(() => {
       const a = document.activeElement;
-      if (document.querySelector('dialog[open]')) return;
+      if (topModal()) return;
       if (!a || a === document.body || !a.isConnected) document.querySelector('main h1')?.focus();
     }, 60);
     return () => clearTimeout(t);
@@ -437,7 +451,7 @@ export default function App() {
       setTimeout(() => {
         const card = [...document.querySelectorAll('main .approval.pending')].at(0);
         card?.scrollIntoView({ block: 'nearest' });
-        card?.querySelector('.buttons .primary')?.focus();
+        card?.querySelector('.buttons .approve')?.focus();
       }, 120);
       return;
     }
@@ -487,13 +501,16 @@ export default function App() {
         online={online}
       />
     );
-  else main = <div className="empty muted">Loading…</div>;
+  else main = <div className="empty grid place-items-center text-muted-foreground">Loading…</div>;
 
+  const sideLabel = 'flex h-8 items-center justify-between px-2 text-xs font-medium text-muted-foreground';
   return (
     <div className={`app ${drawer ? 'drawer-open' : ''}`} style={{ '--side': `${sideW}px` }}>
-      <button
+      <Button
         ref={hamburger}
-        className="hamburger"
+        variant="outline"
+        size="icon"
+        className="hamburger fixed top-2.5 left-2.5 z-30 hidden bg-background phone:inline-flex"
         inert={phone && drawer ? true : undefined}
         aria-label={waiting ? `Open menu, ${waiting} waiting for your OK` : 'Open menu'}
         aria-expanded={drawer}
@@ -501,40 +518,44 @@ export default function App() {
       >
         <Icon name="menu" size={20} />
         {waiting > 0 && !drawer && <span className="badge ham-badge">{waiting}</span>}
-      </button>
+      </Button>
       {drawer && <div className="scrim" onClick={() => setDrawer(false)} />}
       <div className="sr-only" role="status" aria-live="polite">
         {announce}
       </div>
       <aside className="sidebar" aria-label="Your crew" inert={phone && !drawer ? true : undefined}>
-        <div className="brand">
-          <span className="logo" aria-hidden>
-            ✦
-          </span>{' '}
+        <div className="brand flex h-10 items-center gap-2 px-2 text-base font-semibold tracking-tight">
+          <span className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground" aria-hidden>
+            <Sparkles className="size-4" />
+          </span>
           Spritecrew
-          {config && config.mode !== 'sprites' && <span className="mode">{{ docker: 'Docker', local: 'Local' }[config.mode]}</span>}
+          {config && config.mode !== 'sprites' && (
+            <Badge variant="outline" className="mode text-muted-foreground">
+              {{ docker: 'Docker', local: 'Local' }[config.mode]}
+            </Badge>
+          )}
           {phone && (
-            <button className="icon-btn side-close" aria-label="Close menu" onClick={() => setDrawer(false)}>
+            <Button variant="ghost" size="icon-sm" className="side-close ml-auto" aria-label="Close menu" onClick={() => setDrawer(false)}>
               <Icon name="close" />
-            </button>
+            </Button>
           )}
         </div>
         {updated && (
-          <div className="updated" role="status">
+          <div className="updated mx-1 rounded-lg border px-3 py-2 text-sm" role="status">
             Spritecrew was updated.{' '}
             <button className="linkish" onClick={() => location.reload()}>
               Reload
             </button>
           </div>
         )}
-        <div className="side-scroll">
+        <div className="side-scroll -mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1 pt-1">
           {bots?.length > 0 && (
-            <section className="side-section" aria-label="Groups">
-              <div className="side-label">
+            <section className="side-section flex flex-col gap-0.5" aria-label="Groups">
+              <div className={sideLabel}>
                 <span>Groups</span>
-                <button className="icon-btn add-btn" aria-label="New group" title="New group" onClick={() => setEditingGroup('new')}>
+                <Button variant="ghost" size="icon-xs" className="add-btn" aria-label="New group" title="New group" onClick={() => setEditingGroup('new')}>
                   <Icon name="plus" />
-                </button>
+                </Button>
               </div>
               {groups.map((g) => {
                 const current = view === 'group' && activeGroup === g.id;
@@ -545,19 +566,17 @@ export default function App() {
                     aria-current={current ? 'page' : undefined}
                     onClick={() => go('group', g.id)}
                   >
-                    <span aria-hidden className="hash">
-                      #
-                    </span>
-                    <span className="group-name">{g.name}</span>
-                    <span className="muted small">{g.everyone ? 'all' : g.members.length}</span>
+                    <Hash className="hash size-4 text-muted-foreground" aria-hidden />
+                    <span className="group-name min-w-0 flex-1 truncate">{g.name}</span>
+                    <span className="text-xs text-muted-foreground">{g.everyone ? 'all' : g.members.length}</span>
                   </button>
                 );
               })}
             </section>
           )}
-          <nav className="bots side-section" aria-label="Teammates">
+          <nav className="bots side-section flex flex-col gap-0.5" aria-label="Teammates">
             {bots?.length > 0 && (
-              <div className="side-label">
+              <div className={sideLabel}>
                 <span>Teammates</span>
                 <AddMenu active={view === 'new' || view === 'market'} onBuild={() => go('new')} onMarket={() => go('market')} />
               </div>
@@ -594,20 +613,22 @@ export default function App() {
             })}
             {bots && !bots.length && (
               <button className={`side-btn new ${view === 'new' ? 'active' : ''}`} onClick={() => go('new')}>
-                + New teammate
+                <Icon name="plus" size={16} /> New teammate
               </button>
             )}
           </nav>
         </div>
-        <div className="side-foot">
-          <button
-            className={`icon-btn menu-btn ${settings ? 'active' : ''}`}
+        <div className="side-foot flex items-center gap-2 border-t pt-3">
+          <Button
+            variant="outline"
+            size="icon"
+            className={cn('menu-btn', settings && 'bg-accent')}
             aria-label="Settings"
             title={`Settings (${MOD} ,)${config?.version ? ` · ${versionLabel(config)}` : ''}`}
             onClick={() => setSettings('general')}
           >
             <Icon name="gear" />
-          </button>
+          </Button>
           <Connectors config={config} />
         </div>
         <div
@@ -632,11 +653,15 @@ export default function App() {
       </aside>
       <main className="main" inert={phone && drawer ? true : undefined}>
         {!online && (
-          <div className="offline-bar" role="status">
+          <div
+            className="offline-bar flex flex-none items-center justify-center gap-3 border-b px-4 py-2 text-sm phone:pl-16"
+            style={{ background: 'color-mix(in oklch, var(--warn) 12%, transparent)' }}
+            role="status"
+          >
             <span>Can't reach Spritecrew. Trying again…</span>
-            <button className="ghost small" onClick={() => window.dispatchEvent(new Event('crew:reconnect'))}>
+            <Button variant="outline" size="sm" onClick={() => window.dispatchEvent(new Event('crew:reconnect'))}>
               Retry now
-            </button>
+            </Button>
           </div>
         )}
         {main}
@@ -711,92 +736,40 @@ function startResize(e, from, set) {
   window.addEventListener('pointerup', up);
 }
 
-// A pop-up menu that closes on outside click or Escape.
-function usePopup() {
-  const [open, setOpen] = useState(false);
-  const box = useRef(null);
-  useEffect(() => {
-    if (!open) return;
-    box.current?.querySelector('[role=menu] button, [role=dialog] button')?.focus();
-    const away = (e) => {
-      if (!box.current?.contains(e.target)) setOpen(false);
-    };
-    const esc = (e) => {
-      if (e.key !== 'Escape') return;
-      setOpen(false);
-      box.current?.querySelector('[aria-haspopup]')?.focus();
-    };
-    // Tabbing out closes it too, so it never covers what has focus.
-    const left = (e) => {
-      if (e.relatedTarget && !box.current?.contains(e.relatedTarget)) setOpen(false);
-    };
-    const el = box.current;
-    document.addEventListener('mousedown', away);
-    document.addEventListener('keydown', esc);
-    el?.addEventListener('focusout', left);
-    return () => {
-      document.removeEventListener('mousedown', away);
-      document.removeEventListener('keydown', esc);
-      el?.removeEventListener('focusout', left);
-    };
-  }, [open]);
-  return { open, setOpen, box };
-}
-
 // The + beside Teammates: build one from scratch or pick a ready-made one.
 function AddMenu({ active, onBuild, onMarket }) {
-  const { open, setOpen, box } = usePopup();
-  const pick = (fn) => () => {
-    setOpen(false);
-    fn();
-  };
   return (
-    <div className="add-menu" ref={box}>
-      <button
-        className={`icon-btn add-btn ${open || active ? 'active' : ''}`}
-        aria-label="New teammate"
-        title="New teammate"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        <Icon name="plus" />
-      </button>
-      {open && (
-        <div
-          className="menu-pop down"
-          role="menu"
-          aria-label="New teammate"
-          onKeyDown={(e) => {
-            if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
-            e.preventDefault();
-            const items = [...e.currentTarget.querySelectorAll('[role=menuitem]')];
-            const i = items.indexOf(document.activeElement);
-            const next = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: items.length - 1 }[e.key];
-            items[(next + items.length) % items.length]?.focus();
-          }}
-        >
-          <button role="menuitem" onClick={pick(onBuild)}>
-            Build from scratch
-          </button>
-          <button role="menuitem" onClick={pick(onMarket)}>
-            Pick from the marketplace
-          </button>
-        </div>
-      )}
-    </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon-xs" className={cn('add-btn', active && 'bg-sidebar-accent')} aria-label="New teammate" title="New teammate">
+          <Icon name="plus" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" aria-label="New teammate">
+        <DropdownMenuItem onSelect={onBuild}>Build from scratch</DropdownMenuItem>
+        <DropdownMenuItem onSelect={onMarket}>Pick from the marketplace</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+// A form field: label above, the control, then an optional hint or error (linked by id from the control).
+function Field({ label, children, className }) {
+  return (
+    <label className={cn('flex flex-col gap-2 text-sm', className)}>
+      <span className="font-medium">{label}</span>
+      {children}
+    </label>
   );
 }
 
 function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
-  const dlg = useRef(null);
   const [name, setName] = useState(group?.name || '');
   const [members, setMembers] = useState(() => new Set(group ? (group.everyone ? bots.map((b) => b.id) : group.members) : []));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const nameRef = useRef(null);
   useEffect(() => {
-    dlg.current?.showModal();
     nameRef.current?.focus();
   }, []);
   const toggle = (id) => {
@@ -819,7 +792,7 @@ function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
     if (!list.length && bots.length) {
       setErr(MEMBER_ERR);
       // Put focus where the fix is: the first member box.
-      setTimeout(() => document.querySelector('.member-picks input[type="checkbox"]')?.focus(), 0);
+      setTimeout(() => document.querySelector('.member-picks [role="checkbox"]')?.focus(), 0);
       return;
     }
     setBusy(true);
@@ -828,7 +801,6 @@ function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
       const unchanged = group?.everyone && list.length === bots.length;
       const g = group ? await api.updateGroup(group.id, { name, ...(unchanged ? {} : { members: list }) }) : await api.createGroup({ name, members: list });
       onSaved(g);
-      dlg.current.close();
     } catch (x) {
       setErr(x.message);
       setBusy(false);
@@ -843,25 +815,17 @@ function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
       await api.deleteGroup(group.id);
       toast(`Deleted ${group.name}.`);
       onDeleted(group.id);
-      dlg.current.close();
     } catch (x) {
       setErr(x.message);
       setBusy(false);
     }
   };
   return (
-    <dialog ref={dlg} className="modal" onClose={onClose} aria-labelledby="group-title">
-      <Announcer />
-      <form method="dialog" className="modal-x">
-        <button aria-label="Close">
-          <Icon name="close" />
-        </button>
-      </form>
-      <h2 id="group-title">{group ? `${group.name} settings` : 'New group'}</h2>
-      <form className="stack" onSubmit={save} noValidate>
-        <label>
-          Name
-          <input
+    <Modal onClose={onClose} className="sm:max-w-md">
+      <Title>{group ? `${group.name} settings` : 'New group'}</Title>
+      <form className="flex flex-col gap-4" onSubmit={save} noValidate>
+        <Field label="Name">
+          <Input
             ref={nameRef}
             value={name}
             maxLength={40}
@@ -870,59 +834,73 @@ function GroupDialog({ group, bots, onClose, onSaved, onDeleted }) {
             aria-invalid={(err && err !== MEMBER_ERR && /name|called/i.test(err)) || undefined}
             aria-describedby={err && err !== MEMBER_ERR ? 'group-err' : undefined}
           />
-        </label>
-        <fieldset className="member-picks" aria-describedby={err === MEMBER_ERR ? 'group-err' : undefined}>
-          <legend className="small muted">Members</legend>
+        </Field>
+        <fieldset className="member-picks flex flex-col gap-1" aria-describedby={err === MEMBER_ERR ? 'group-err' : undefined}>
+          <legend className="mb-2 text-sm font-medium">Members</legend>
           {bots.map((b) => (
-            <label key={b.id} className="member-pick">
-              <input type="checkbox" checked={members.has(b.id)} onChange={() => toggle(b.id)} />
+            <label key={b.id} className="member-pick flex cursor-pointer items-center gap-2.5 rounded-md px-1 py-1.5 text-sm hover:bg-accent/50">
+              <Checkbox checked={members.has(b.id)} onCheckedChange={() => toggle(b.id)} />
               <span className="avatar tiny" style={avatarStyle(b)} aria-hidden>
                 {initial(b.name)}
               </span>
               {b.name}
             </label>
           ))}
-          {!bots.length && <div className="muted small">Hire a teammate first.</div>}
-          {group?.everyone && <div className="muted small">Includes everyone, and new teammates join it. Unticking anyone turns that off.</div>}
+          {!bots.length && <div className="text-sm text-muted-foreground">Hire a teammate first.</div>}
+          {group?.everyone && (
+            <div className="text-sm text-muted-foreground">Includes everyone, and new teammates join it. Unticking anyone turns that off.</div>
+          )}
         </fieldset>
         {err && (
           <div className="err" role="alert" id="group-err">
             {err}
           </div>
         )}
-        <div className="row">
-          <button className="primary" type="submit" disabled={busy}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="submit" disabled={busy}>
             {group ? 'Save' : 'Create group'}
-          </button>
-          <button type="button" className="ghost" onClick={() => dlg.current.close()}>
+          </Button>
+          <Button type="button" variant="outline" onClick={onClose}>
             Cancel
-          </button>
+          </Button>
           {group && !group.everyone && (
-            <ConfirmButton label="Delete group" question={`Delete ${group.name} and its messages?`} yes="Yes, delete" disabled={busy} onConfirm={del} />
+            <ConfirmButton
+              className="ml-auto"
+              label="Delete group"
+              question={`Delete ${group.name} and its messages?`}
+              yes="Yes, delete"
+              disabled={busy}
+              onConfirm={del}
+            />
           )}
         </div>
       </form>
-    </dialog>
+    </Modal>
   );
 }
 
 const MEMBER_ERR = 'Pick at least one teammate.';
 function AuthNeeded() {
   return (
-    <main className="center-card">
-      <h1>Open Spritecrew from your link</h1>
-      <p className="muted">
-        Open the link the server printed at startup (it ends in <code>?token=…</code>). This browser remembers it after that.
-      </p>
+    <main className="center-card grid min-h-dvh place-items-center p-6">
+      <Card className="max-w-md">
+        <CardHeader>
+          <h1 className="text-xl font-semibold">Open Spritecrew from your link</h1>
+          <CardDescription>
+            Open the link the server printed at startup (it ends in <code>?token=…</code>). This browser remembers it after that.
+          </CardDescription>
+        </CardHeader>
+      </Card>
     </main>
   );
 }
 
-// Sidebar shows one compact button; the connected list lives in a pop-up menu above it.
+// Sidebar shows one compact button; the connected list lives in a pop-up above it.
 function Connectors({ config }) {
-  const { open, setOpen, box } = usePopup();
+  const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [err, setErr] = useState('');
+  const toggle = useRef(null);
   if (!config) return null;
   const list = Array.isArray(config.connectors) ? config.connectors : [];
   const unlocked = list.filter((c) => config.unlocked?.includes(c.provider));
@@ -936,79 +914,76 @@ function Connectors({ config }) {
   };
   const summary = config.connectors?.error ? 'unavailable' : `${list.length} connected`;
   return (
-    <section className="connectors" ref={box}>
-      {open && (
-        <div className="conn-menu" role="dialog" aria-label="Connectors">
-          <div className="label">Connected</div>
+    <section className="connectors min-w-0 flex-1">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button ref={toggle} variant="outline" className={cn('conn-toggle w-full justify-start gap-2 px-3', open && 'bg-accent')}>
+            <span>Connectors</span>
+            <span className="truncate text-xs font-normal text-muted-foreground">{summary}</span>
+            {unlocked.length > 0 && <span className="dot warn-dot" aria-label={`${unlocked.length} not locked to the desk`} />}
+            <ChevronUp className={cn('caret ml-auto transition-transform', open && 'rotate-180')} aria-hidden />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent side="top" align="start" className="conn-menu flex w-72 flex-col gap-2 p-2" aria-label="Connectors">
+          <div className="px-2 pt-1 text-xs font-medium text-muted-foreground">Connected</div>
           {config.connectors?.error && (
-            <div className="err" role="alert">
+            <div className="err px-2" role="alert">
               {config.connectors.error}
             </div>
           )}
-          <ul>
+          <ul className="flex flex-col">
             {list.map((c) => {
               const isUnlocked = config.unlocked?.includes(c.provider);
               return (
-                <li key={c.id} className="conn">
-                  <span className={`dot ${isUnlocked ? 'warn-dot' : 'ok'}`} aria-hidden />
-                  <span className="conn-text">
-                    <span className="conn-name">{c.name && c.name !== c.provider ? c.name : providerName(c.provider)}</span>
+                <li key={c.id} className="conn flex items-start gap-2.5 rounded-md px-2 py-1.5">
+                  <span className={`dot mt-1.5 ${isUnlocked ? 'warn-dot' : 'ok'}`} aria-hidden />
+                  <span className="conn-text flex min-w-0 flex-col">
+                    <span className="conn-name truncate text-sm font-medium">{c.name && c.name !== c.provider ? c.name : providerName(c.provider)}</span>
                     {isUnlocked ? (
-                      <button className="linkish small lock-btn" onClick={() => lock(c.id)} title="Route it through Spritecrew, so every write asks you first">
+                      <button
+                        className="linkish lock-btn text-xs"
+                        onClick={() => lock(c.id)}
+                        title="Route it through Spritecrew, so every write asks you first"
+                      >
                         Make writes ask me
                       </button>
                     ) : (
-                      <span className="muted small">Writes ask you first</span>
+                      <span className="text-xs text-muted-foreground">Writes ask you first</span>
                     )}
                   </span>
                 </li>
               );
             })}
           </ul>
-          {!list.length && !config.connectors?.error && <div className="muted small">None yet.</div>}
+          {!list.length && !config.connectors?.error && <div className="px-2 text-sm text-muted-foreground">None yet.</div>}
           {err && (
-            <div className="err" role="alert">
+            <div className="err px-2" role="alert">
               {err}
             </div>
           )}
           {config.mode === 'sprites' && list.length > 0 && (
-            <a className="small" href="https://sprites.dev/account" target="_blank" rel="noreferrer">
+            <a className="px-2 text-xs" href="https://sprites.dev/account" target="_blank" rel="noreferrer">
               Remove or revoke one in the Sprites dashboard ↗
             </a>
           )}
-          <button
-            className="primary add-conn"
+          <Button
+            size="sm"
+            className="add-conn"
             onClick={() => {
               setOpen(false);
               setAdding(true);
             }}
           >
             + Add connector
-          </button>
-        </div>
-      )}
-      <button className={`side-btn conn-toggle ${open ? 'active' : ''}`} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>
-        <span>Connectors</span>
-        <span className="muted small">{summary}</span>
-        {unlocked.length > 0 && <span className="dot warn-dot" aria-label={`${unlocked.length} not locked to the desk`} />}
-        <span aria-hidden className="caret">
-          {open ? '▾' : '▴'}
-        </span>
-      </button>
-      {adding && (
-        <AddConnector
-          config={config}
-          onClose={() => {
-            setAdding(false);
-            box.current?.querySelector('[aria-haspopup]')?.focus();
-          }}
-        />
-      )}
+          </Button>
+        </PopoverContent>
+      </Popover>
+      {adding && <AddConnector config={config} returnFocus={() => toggle.current} onClose={() => setAdding(false)} />}
     </section>
   );
 }
 
-function AddConnector({ config, onClose }) {
+function AddConnector({ config, onClose, returnFocus }) {
   const [catalog, setCatalog] = useState(null);
   const [q, setQ] = useState('');
   const [pick, setPick] = useState(null);
@@ -1017,9 +992,8 @@ function AddConnector({ config, onClose }) {
   const [err, setErr] = useState('');
   const [waitingOAuth, setWaitingOAuth] = useState(false);
   const [done, setDone] = useState(false);
-  const dlg = useRef(null);
+  const box = useRef(null);
   useEffect(() => {
-    dlg.current?.showModal();
     api
       .connectorCatalog()
       .then(setCatalog)
@@ -1051,7 +1025,7 @@ function AddConnector({ config, onClose }) {
       } else setDone(true);
     } catch (x) {
       setErr(x.message);
-      setTimeout(() => dlg.current?.querySelector('[aria-invalid=true]')?.focus(), 0);
+      setTimeout(() => box.current?.querySelector('[aria-invalid=true]')?.focus(), 0);
     } finally {
       setBusy(false);
     }
@@ -1077,10 +1051,9 @@ function AddConnector({ config, onClose }) {
     const mine = !!err && err !== OFFLINE && !claimed && (/url/i.test(err) ? isUrl : props.type === 'password');
     if (mine) claimed = true;
     return (
-      <>
-        <label>
-          {label}
-          <input
+      <div className="flex flex-col gap-1.5">
+        <Field label={label}>
+          <Input
             value={form[k] || ''}
             onChange={(e) => setForm({ ...form, [k]: e.target.value })}
             autoComplete="off"
@@ -1089,13 +1062,13 @@ function AddConnector({ config, onClose }) {
             aria-invalid={mine || undefined}
             aria-describedby={mine ? 'conn-err' : undefined}
           />
-        </label>
+        </Field>
         {mine && (
           <span className="err field-err" id="conn-err" role="alert">
             {err}
           </span>
         )}
-      </>
+      </div>
     );
   };
   const choose = (c) => {
@@ -1107,18 +1080,12 @@ function AddConnector({ config, onClose }) {
   };
 
   return (
-    <dialog ref={dlg} className="modal" onClose={onClose} aria-labelledby="add-conn-title">
-      <Announcer />
-      <form method="dialog" className="modal-x">
-        <button aria-label="Close">
-          <Icon name="close" />
-        </button>
-      </form>
-      <h2 id="add-conn-title">{pick ? `Add ${pick.name}` : 'Add a connector'}</h2>
+    <Modal onClose={onClose} returnFocus={returnFocus} className="modal sm:max-w-2xl" ref={box}>
+      <Title className="pr-8">{pick ? `Add ${pick.name}` : 'Add a connector'}</Title>
       {!pick && (
         <>
-          <p className="muted">Connectors hold your credentials, so teammates never see them. Every write still needs your OK.</p>
-          <input
+          <p className="text-sm text-muted-foreground">Connectors hold your credentials, so teammates never see them. Every write still needs your OK.</p>
+          <Input
             className="conn-search"
             type="search"
             aria-label="Search connectors"
@@ -1127,95 +1094,101 @@ function AddConnector({ config, onClose }) {
             onChange={(e) => setQ(e.target.value)}
             autoFocus
           />
-          {catalog && !catalog.live && config.mode === 'sprites' && <p className="warn small">Couldn't reach Sprites. Showing the built-in connectors.</p>}
-          {!catalog && !err && <p className="muted">Loading…</p>}
-          <div className="catalog">
+          {catalog && !catalog.live && config.mode === 'sprites' && <p className="warn text-sm">Couldn't reach Sprites. Showing the built-in connectors.</p>}
+          {!catalog && !err && <p className="text-sm text-muted-foreground">Loading…</p>}
+          <div className="catalog grid gap-2 sm:grid-cols-2">
             {shown.map((c) => (
-              <button key={c.provider} className="catalog-item" onClick={() => choose(c)}>
-                <strong>{c.name}</strong>
-                <span className="muted small">{c.blurb}</span>
-                <span className="row small">
+              <button
+                key={c.provider}
+                className="catalog-item flex flex-col items-start gap-1 rounded-lg border bg-card p-3 text-left transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+                onClick={() => choose(c)}
+              >
+                <strong className="text-sm font-semibold">{c.name}</strong>
+                <span className="text-sm text-muted-foreground">{c.blurb}</span>
+                <span className="text-xs">
                   {have.has(c.provider) ? (
                     <span className="ok-text">✓ Connected</span>
                   ) : c.kind === 'oauth' ? (
-                    <span className="muted">Signs in with {c.name}</span>
+                    <span className="text-muted-foreground">Signs in with {c.name}</span>
                   ) : c.kind === 'dashboard' ? (
-                    <span className="muted">Added in the Sprites dashboard</span>
+                    <span className="text-muted-foreground">Added in the Sprites dashboard</span>
                   ) : null}
                 </span>
               </button>
             ))}
-            {catalog && !shown.length && <p className="muted">Nothing matches "{q}".</p>}
+            {catalog && !shown.length && <p className="text-sm text-muted-foreground">Nothing matches "{q}".</p>}
           </div>
         </>
       )}
-      {pick && pick.detail && !done && <p className="muted small">{pick.detail}</p>}
+      {pick && pick.detail && !done && <p className="text-sm text-muted-foreground">{pick.detail}</p>}
       {pick && done && (
-        <div className="stack">
+        <div className="flex flex-col items-start gap-3">
           <p>
             ✓ {pick.kind === 'custom' ? form.name?.trim() : pick.name} is connected{config.mode === 'sprites' ? ' and locked to the approval desk' : ' (mock)'}.
           </p>
-          <button className="primary" onClick={() => dlg.current.close()}>
-            Done
-          </button>
+          <Button onClick={onClose}>Done</Button>
         </div>
       )}
       {pick && !done && pick.kind === 'oauth' && (
-        <div className="stack">
-          <p className="muted">Opens {pick.name} in a new tab. Come back here when you're done.</p>
+        <div className="flex flex-col items-start gap-3">
+          <p className="text-sm text-muted-foreground">Opens {pick.name} in a new tab. Come back here when you're done.</p>
           {!waitingOAuth ? (
-            <button className="primary" disabled={busy} onClick={submit}>
+            <Button disabled={busy} onClick={submit}>
               {busy ? 'Opening…' : `Connect with ${pick.name}`}
-            </button>
+            </Button>
           ) : (
             <>
               <p>Finished on {pick.name}?</p>
-              <button className="primary" disabled={busy} onClick={checkAgain}>
+              <Button disabled={busy} onClick={checkAgain}>
                 {busy ? 'Checking…' : 'Yes, check again'}
-              </button>
+              </Button>
             </>
           )}
         </div>
       )}
       {pick && !done && pick.kind === 'api_key' && (
-        <form className="stack" onSubmit={submit}>
+        <form className="flex flex-col gap-4" onSubmit={submit}>
           {pick.needsBaseUrl && field('base_api_url', 'REST URL', { placeholder: 'https://…', required: true })}
           {field('api_key', pick.keyLabel, { type: 'password', required: true })}
           {pick.keyUrl && (
-            <a className="small" href={pick.keyUrl} target="_blank" rel="noreferrer">
+            <a className="text-sm" href={pick.keyUrl} target="_blank" rel="noreferrer">
               Get a key ↗
             </a>
           )}
-          {config.mode === 'sprites' && <p className="muted small">Stored by Fly, not Spritecrew.</p>}
-          <button className="primary" type="submit" disabled={busy}>
-            {busy ? 'Adding…' : `Add ${pick.name}`}
-          </button>
-          {pick.canProvision && (
-            <button type="button" className="ghost" disabled={busy} onClick={(e) => submit(e, { mode: 'managed' })}>
-              No key? Let Fly manage it (prepaid credits)
-            </button>
-          )}
+          {config.mode === 'sprites' && <p className="text-sm text-muted-foreground">Stored by Fly, not Spritecrew.</p>}
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={busy}>
+              {busy ? 'Adding…' : `Add ${pick.name}`}
+            </Button>
+            {pick.canProvision && (
+              <Button type="button" variant="outline" disabled={busy} onClick={(e) => submit(e, { mode: 'managed' })}>
+                No key? Let Fly manage it (prepaid credits)
+              </Button>
+            )}
+          </div>
         </form>
       )}
       {pick && !done && pick.kind === 'custom' && (
-        <form className="stack" onSubmit={submit}>
+        <form className="flex flex-col gap-4" onSubmit={submit}>
           {field('name', 'Short name (bots call it by this)', { placeholder: 'acme-api', required: true })}
           {field('base_api_url', 'Base URL', { placeholder: 'https://api.acme.com', required: true })}
           {field('access_token', 'API token (sent as a Bearer header)', { type: 'password', required: true })}
-          <button className="primary" type="submit" disabled={busy}>
-            {busy ? 'Adding…' : 'Add API'}
-          </button>
+          <div>
+            <Button type="submit" disabled={busy}>
+              {busy ? 'Adding…' : 'Add API'}
+            </Button>
+          </div>
         </form>
       )}
       {pick && !done && pick.kind === 'dashboard' && (
-        <div className="stack">
+        <div className="flex flex-col items-start gap-3">
           <p>Add {pick.name} in the Sprites dashboard. It shows up here right after.</p>
           <a className="chip-link" href={catalog?.dashboardUrl} target="_blank" rel="noreferrer">
             Open the Sprites dashboard ↗
           </a>
-          <button className="ghost" disabled={busy} onClick={checkAgain}>
+          <Button variant="outline" disabled={busy} onClick={checkAgain}>
             I've added it, check again
-          </button>
+          </Button>
         </div>
       )}
       {err && !claimed && (
@@ -1224,47 +1197,60 @@ function AddConnector({ config, onClose }) {
         </div>
       )}
       {pick && !done && (
-        <button
-          className="ghost back"
+        <Button
+          variant="ghost"
+          className="back w-fit"
           onClick={() => {
             setPick(null);
             setErr('');
           }}
         >
-          ← All connectors
-        </button>
+          <ArrowLeft aria-hidden /> All connectors
+        </Button>
       )}
-    </dialog>
+    </Modal>
   );
 }
 
 function Welcome({ config, bots, onAdded, onBuild }) {
   return (
-    <div className="welcome">
-      <h1 tabIndex={-1}>Hire AI teammates that each get their own computer.</h1>
-      <p className="lead">
-        Each one is a Linux machine{config?.mode === 'sprites' ? ' (a Fly Sprite)' : ''} running the coding agent you already use. Message it like a coworker.
-        It asks you before it touches anything outside its machine.
-      </p>
-      <ol className="steps">
-        <li>
-          <strong>Hire</strong>
-          <span>Pick one below, or build your own.</span>
-        </li>
-        <li>
-          <strong>Chat</strong>
-          <span>Message it like a coworker.</span>
-        </li>
-        <li>
-          <strong>Approve</strong>
-          <span>You OK everything it does outside.</span>
-        </li>
-      </ol>
-      <h2 className="section">Start with a ready-made teammate</h2>
-      <Marketplace config={config} bots={bots} onAdded={onAdded} embedded />
-      <button className="primary" onClick={onBuild}>
-        Build your own →
-      </button>
+    <div className="welcome overflow-y-auto">
+      <div className="mx-auto flex max-w-5xl flex-col gap-6 px-6 py-10 phone:px-4 phone:pt-16">
+        <div className="flex max-w-3xl flex-col gap-3">
+          <h1 tabIndex={-1}>Hire AI teammates that each get their own computer.</h1>
+          <p className="lead text-lg text-muted-foreground">
+            Each one is a Linux machine{config?.mode === 'sprites' ? ' (a Fly Sprite)' : ''} running the coding agent you already use. Message it like a
+            coworker. It asks you before it touches anything outside its machine.
+          </p>
+        </div>
+        <ol className="steps grid gap-3 sm:grid-cols-3">
+          {[
+            ['Hire', 'Pick one below, or build your own.'],
+            ['Chat', 'Message it like a coworker.'],
+            ['Approve', 'You OK everything it does outside.'],
+          ].map(([t, d], i) => (
+            <li key={t} className="flex items-start gap-3 rounded-xl border bg-card p-4">
+              <span
+                className="flex size-7 flex-none items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground"
+                aria-hidden
+              >
+                {i + 1}
+              </span>
+              <span className="flex flex-col">
+                <strong className="font-semibold">{t}</strong>
+                <span className="text-sm text-muted-foreground">{d}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+        <h2 className="section text-lg font-semibold">Start with a ready-made teammate</h2>
+        <Marketplace config={config} bots={bots} onAdded={onAdded} embedded />
+        <div>
+          <Button size="lg" onClick={onBuild}>
+            Build your own <ChevronRight aria-hidden />
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -1305,86 +1291,88 @@ function NewBot({ config, onCreated, onCancel }) {
   };
   const nameErr = /name/i.test(err);
   return (
-    <form className="newbot" onSubmit={submit} noValidate>
-      <h1>New teammate</h1>
-      <label>
-        Name
-        <input
-          ref={nameRef}
-          value={form.name}
-          maxLength={40}
-          onChange={(e) => setForm({ ...form, name: e.target.value })}
-          placeholder="e.g. Atlas"
-          aria-invalid={nameErr || undefined}
-          aria-describedby={nameErr ? 'newbot-err' : undefined}
-        />
-      </label>
-      {/* Outside the label, so the field's name stays "Name" and the error is read once, as its description. */}
-      {err && nameErr && (
-        <span className="err field-err" role="alert" id="newbot-err">
-          {err}
-        </span>
-      )}
-      <fieldset className="color-field">
-        <legend>Color</legend>
-        <div className="row">
-          <span className="avatar" style={avatarStyle({ color: form.color })} aria-hidden>
-            {initial(form.name || '?')}
-          </span>
-          <div className="color-pop inline">
+    <div className="overflow-y-auto">
+      <form className="newbot mx-auto flex max-w-xl flex-col gap-5 px-6 py-10 phone:px-4 phone:pt-16" onSubmit={submit} noValidate>
+        <h1 className="text-2xl font-semibold tracking-tight">New teammate</h1>
+        <div className="flex flex-col gap-1.5">
+          <Field label="Name">
+            <Input
+              ref={nameRef}
+              value={form.name}
+              maxLength={40}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              placeholder="e.g. Atlas"
+              aria-invalid={nameErr || undefined}
+              aria-describedby={nameErr ? 'newbot-err' : undefined}
+            />
+          </Field>
+          {/* Outside the label, so the field's name stays "Name" and the error is read once, as its description. */}
+          {err && nameErr && (
+            <span className="err field-err" role="alert" id="newbot-err">
+              {err}
+            </span>
+          )}
+        </div>
+        <fieldset className="color-field flex flex-col gap-2">
+          <legend className="mb-2 text-sm font-medium">Color</legend>
+          <div className="flex items-start gap-3">
+            <span className="avatar size-12 text-lg" style={avatarStyle({ color: form.color })} aria-hidden>
+              {initial(form.name || '?')}
+            </span>
             <Swatches value={form.color} onChange={(color) => setForm({ ...form, color })} />
           </div>
-        </div>
-      </fieldset>
-      <label>
-        Role
-        <textarea
-          rows={6}
-          value={form.role}
-          maxLength={8000}
-          onChange={(e) => setForm({ ...form, role: e.target.value })}
-          placeholder="What does it own, and how should it work?"
+        </fieldset>
+        <Field label="Role">
+          <Textarea
+            rows={6}
+            className="min-h-32 font-normal"
+            value={form.role}
+            maxLength={8000}
+            onChange={(e) => setForm({ ...form, role: e.target.value })}
+            placeholder="What does it own, and how should it work?"
+          />
+        </Field>
+        <Field label="Agent">
+          <NativeSelect className="font-normal" value={agent} onChange={(e) => setForm({ ...form, agent: e.target.value })}>
+            {agents.map((a) => (
+              <NativeSelectOption key={a.id} value={a.id}>
+                {a.label}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </Field>
+        <PickList
+          config={config}
+          value={form.connectors}
+          onChange={(connectors) => setForm({ ...form, connectors })}
+          name={form.name.trim() || 'This teammate'}
         />
-      </label>
-      <label>
-        Agent
-        <select value={agent} onChange={(e) => setForm({ ...form, agent: e.target.value })}>
-          {agents.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <PickList
-        config={config}
-        value={form.connectors}
-        onChange={(connectors) => setForm({ ...form, connectors })}
-        name={form.name.trim() || 'This teammate'}
-      />
-      <label className="toggle desktop-toggle">
-        <input type="checkbox" checked={form.desktop} onChange={(e) => setForm({ ...form, desktop: e.target.checked })} aria-describedby="desktop-hint" />
-        <span>Give it a desktop</span>
-      </label>
-      <span className="small muted field-hint" id="desktop-hint">
-        A screen with a browser you can watch, or take control of, in a Desktop tab. It uses a bit more memory.
-      </span>
-      {err && !nameErr && (
-        <div className="err" role="alert">
-          {err}
+        <div className="desktop-toggle flex items-center justify-between gap-4 rounded-lg border p-3">
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="newbot-desktop">Give it a desktop</Label>
+            <span className="text-sm text-muted-foreground" id="desktop-hint">
+              A screen with a browser you can watch, or take control of, in a Desktop tab. It uses a bit more memory.
+            </span>
+          </div>
+          <Switch id="newbot-desktop" checked={form.desktop} onCheckedChange={(desktop) => setForm({ ...form, desktop })} aria-describedby="desktop-hint" />
         </div>
-      )}
-      <div className="row">
-        <button className="primary" type="submit" disabled={busy}>
-          {busy ? 'Hiring…' : form.name.trim() ? `Hire ${form.name.trim()}` : 'Hire'}
-        </button>
-        {onCancel && (
-          <button type="button" className="ghost" onClick={onCancel}>
-            Cancel
-          </button>
+        {err && !nameErr && (
+          <div className="err" role="alert">
+            {err}
+          </div>
         )}
-      </div>
-    </form>
+        <div className="flex gap-2">
+          <Button type="submit" disabled={busy}>
+            {busy ? 'Hiring…' : form.name.trim() ? `Hire ${form.name.trim()}` : 'Hire'}
+          </Button>
+          {onCancel && (
+            <Button type="button" variant="outline" onClick={onCancel}>
+              Cancel
+            </Button>
+          )}
+        </div>
+      </form>
+    </div>
   );
 }
 
@@ -1411,7 +1399,7 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMat
   }, [tab, hasDesktop]);
   const tabBtn = useRef(null);
   useEffect(() => {
-    if (tab === 'chat' && matchMedia('(pointer: fine)').matches && !document.querySelector('dialog[open]')) input.current?.focus();
+    if (tab === 'chat' && matchMedia('(pointer: fine)').matches && !topModal()) input.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // A half-written message waits for you when you come back to this teammate.
@@ -1443,7 +1431,7 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMat
   useEffect(() => {
     const k = (e) => {
       if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || tab !== 'chat' || !singleKeysOn()) return;
-      if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.closest?.('.xterm, dialog')) return;
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.closest?.('.xterm, [role=dialog]')) return;
       e.preventDefault();
       input.current?.focus();
     };
@@ -1496,31 +1484,38 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMat
           <h1>{bot.name}</h1>
           <div className={`status s-${bot.status}`}>
             {STATUS[bot.status] || bot.status}
-            <span className="muted"> · {AGENT_LABEL[bot.agent] || bot.agent}</span>
+            <span className="font-normal text-muted-foreground"> · {AGENT_LABEL[bot.agent] || bot.agent}</span>
           </div>
         </div>
         <Tabs base="view" label="View" items={tabs} value={tab} onChange={setTab} tabRef={tabBtn} />
-        <div className="actions">
+        <div className="actions flex items-center gap-1">
           {bot.status === 'working' && (
-            <button className="warn-btn" onClick={() => api.stop(bot.id).catch((x) => setErr(x.message))}>
+            <Button variant="outline" size="sm" className="text-destructive" onClick={() => api.stop(bot.id).catch((x) => setErr(x.message))}>
               Stop
-            </button>
+            </Button>
           )}
-          <button className="icon-btn gear" aria-label={`${bot.name} settings`} title="Routines, access, memory and profile" onClick={() => onMate('profile')}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="gear"
+            aria-label={`${bot.name} settings`}
+            title="Routines, access, memory and profile"
+            onClick={() => onMate('profile')}
+          >
             <Icon name="gear" />
-          </button>
+          </Button>
         </div>
       </header>
       {termOpened && (
         <div className="term-pane" hidden={tab !== 'terminal'} role="tabpanel" id={panelId('view', 'terminal')} aria-labelledby={tabId('view', 'terminal')}>
-          <Suspense fallback={<div className="muted empty">Loading terminal…</div>}>
+          <Suspense fallback={<div className="empty p-6 text-muted-foreground">Loading terminal…</div>}>
             <Terminal bot={bot} config={config} active={tab === 'terminal'} onLeave={() => tabBtn.current?.focus()} />
           </Suspense>
         </div>
       )}
       {deskOpened && (
         <div className="term-pane" hidden={tab !== 'desktop'} role="tabpanel" id={panelId('view', 'desktop')} aria-labelledby={tabId('view', 'desktop')}>
-          <Suspense fallback={<div className="muted empty">Loading desktop…</div>}>
+          <Suspense fallback={<div className="empty p-6 text-muted-foreground">Loading desktop…</div>}>
             <Desktop bot={bot} active={tab === 'desktop'} onLeave={() => tabBtn.current?.focus()} />
           </Suspense>
         </div>
@@ -1553,21 +1548,23 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMat
         {showStarters && (
           <div className="starters" aria-label="Suggestions">
             {starters.map((t) => (
-              <button
+              <Button
                 key={t}
-                className="ghost"
+                variant="outline"
+                size="sm"
+                className="h-auto rounded-full py-1.5 whitespace-normal"
                 onClick={() => {
                   setText(t);
                   input.current?.focus();
                 }}
               >
                 {t}
-              </button>
+              </Button>
             ))}
           </div>
         )}
         <form className="composer" onSubmit={send}>
-          <textarea
+          <Textarea
             ref={input}
             aria-label={`Message ${bot.name}`}
             value={text}
@@ -1580,13 +1577,14 @@ function Thread({ bot, bots = [], onOpenBot, config, messages, onSettings, onMat
               if (e.key === 'Enter' && !e.shiftKey) send(e);
             }}
             placeholder={ready ? `Message ${bot.name}` : `${bot.name} is still setting up…`}
+            className="max-h-[200px] min-h-10 resize-none"
             rows={1}
             disabled={!ready}
             aria-describedby={err ? 'thread-err' : undefined}
           />
-          <button className="primary" type="submit" disabled={!ready || sending || !text.trim()} title={text.trim() ? undefined : 'Type a message first'}>
+          <Button className="h-10" type="submit" disabled={!ready || sending || !text.trim()} title={text.trim() ? undefined : 'Type a message first'}>
             {sending ? 'Sending…' : 'Send'}
-          </button>
+          </Button>
         </form>
         {err && (
           <div className="err composer-err" role="alert" id="thread-err">
@@ -1618,9 +1616,11 @@ function Steps({ steps, live }) {
   return (
     <div className="steps-log">
       <button className="steps-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span aria-hidden className="caret">
-          {open ? '▾' : '▸'}
-        </span>
+        {open ? (
+          <ChevronDown className="caret size-3.5 flex-none self-center" aria-hidden />
+        ) : (
+          <ChevronRight className="caret size-3.5 flex-none self-center" aria-hidden />
+        )}
         {steps.length === 1 ? '1 step' : `${steps.length} steps`}
         {!open && (
           <span className="steps-last">
@@ -1649,7 +1649,7 @@ function Message({ bot, bots = [], onOpenBot, m, onSettings }) {
       <div className="system needs-key">
         {m.text}{' '}
         {onSettings && (
-          <button className="link" onClick={onSettings}>
+          <button className="linkish" onClick={onSettings}>
             Add key
           </button>
         )}
@@ -1662,7 +1662,7 @@ function Message({ bot, bots = [], onOpenBot, m, onSettings }) {
         {m.text}
         {m.detail && (
           <details>
-            <summary className="small">Details</summary>
+            <summary className="mt-1 cursor-pointer text-xs">Details</summary>
             <pre>{m.detail}</pre>
           </details>
         )}
@@ -1707,7 +1707,7 @@ function AutoRead({ m }) {
   return (
     <div className="tool read">
       ↳ read {providerName(r.provider)} <code>{r.path}</code>
-      {m.result && <span className="muted"> · {m.result.error ? 'failed' : `HTTP ${m.result.http_status}`}</span>}
+      {m.result && <span> · {m.result.error ? 'failed' : `HTTP ${m.result.http_status}`}</span>}
     </div>
   );
 }
@@ -1822,7 +1822,7 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
         )}
         {r.why && (
           <div className="why">
-            <span className="muted small">{bot.name} says:</span> {r.why}
+            <span className="text-sm text-muted-foreground">{bot.name} says:</span> {r.why}
           </div>
         )}
       </div>
@@ -1830,7 +1830,7 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
       {own?.detail && <blockquote className="handoff-msg">{own.detail}</blockquote>}
       {body && !handoffMsg && (
         <>
-          <button className="linkish small" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <button className="linkish w-fit text-sm" aria-expanded={open} onClick={() => setOpen(!open)}>
             {open ? 'Hide' : 'Show'} request body
           </button>
           {open && <pre>{body}</pre>}
@@ -1838,19 +1838,17 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
       )}
       {pending &&
         (handoffTo ? (
-          <div className="lock small">
+          <div className="lock text-sm">
             {target?.name || handoffTo} works on it in its own thread. The reply comes back to {bot.name}.
           </div>
         ) : own ? (
-          <div className="lock small">{own.note}</div>
+          <div className="lock text-sm">{own.note}</div>
         ) : null)}
       {m.rule && m.state === 'approved' && (
-        <div className="rule-note small">
-          {m.rule.saved ? `✓ You approved this and saved a rule: ${m.rule.label}` : `⚡ Allowed by your rule: ${m.rule.label}`}
-        </div>
+        <div className="rule-note">{m.rule.saved ? `✓ You approved this and saved a rule: ${m.rule.label}` : `⚡ Allowed by your rule: ${m.rule.label}`}</div>
       )}
       {m.preapproved && m.state === 'approved' && (
-        <div className="rule-note small">⚡ Read from a picked connector ({providerName(r.provider)}), no approval needed</div>
+        <div className="rule-note">⚡ Read from a picked connector ({providerName(r.provider)}), no approval needed</div>
       )}
       {pending && allowing && (
         <AllowForm
@@ -1864,17 +1862,17 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
       )}
       {pending && !allowing && (
         <div className="buttons">
-          <button className="primary big" disabled={sending} onClick={() => decide('approve')}>
+          <Button className="approve px-6" disabled={sending} onClick={() => decide('approve')}>
             Approve
-          </button>
+          </Button>
           {!own?.noRule && (
-            <button ref={allowBtn} className="ghost" disabled={sending} onClick={() => setAllowing(true)}>
+            <Button ref={allowBtn} variant="outline" disabled={sending} onClick={() => setAllowing(true)}>
               Always allow…
-            </button>
+            </Button>
           )}
           <label className="note">
-            <span className="small muted">Reason if you deny (optional)</span>
-            <input
+            <span className="text-xs text-muted-foreground">Reason if you deny (optional)</span>
+            <Input
               value={note}
               onChange={(e) => setNote(e.target.value)}
               onKeyDown={(e) => {
@@ -1886,9 +1884,9 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
               }}
             />
           </label>
-          <button className="ghost" disabled={sending} onClick={() => decide('deny')}>
+          <Button variant="outline" disabled={sending} onClick={() => decide('deny')}>
             Deny
-          </button>
+          </Button>
         </div>
       )}
       {pending && <AlertsOffer />}
@@ -1898,8 +1896,8 @@ function Approval({ bot, bots = [], onOpenBot, m }) {
         </div>
       )}
       {m.state === 'approved' && <Outcome m={m} own={own} handoff={handoffTo ? target?.name || handoffTo : null} />}
-      {m.state === 'denied' && <div className="outcome muted">🚫 You denied this{m.note ? `: ${m.note}` : '.'}</div>}
-      {m.state === 'expired' && <div className="outcome muted">⌛ Expired{m.note ? `. ${m.note}` : ''}</div>}
+      {m.state === 'denied' && <div className="outcome text-muted-foreground">🚫 You denied this{m.note ? `: ${m.note}` : '.'}</div>}
+      {m.state === 'expired' && <div className="outcome text-muted-foreground">⌛ Expired{m.note ? `. ${m.note}` : ''}</div>}
     </section>
   );
 }
@@ -1916,7 +1914,7 @@ function AlertsOffer() {
   });
   if (state === 'hidden') return null;
   return (
-    <div className="alerts-offer small">
+    <div className="alerts-offer text-sm">
       Want a desktop alert when a teammate needs your OK and this tab is in the background?{' '}
       <button
         className="linkish"
@@ -1998,7 +1996,7 @@ function ownChange(r) {
 }
 
 function Outcome({ m, handoff, own }) {
-  if (!m.result) return <div className="outcome muted">Running…</div>;
+  if (!m.result) return <div className="outcome text-muted-foreground">Running…</div>;
   if (m.result.error) return <div className="outcome err">Failed: {m.result.error}</div>;
   const ok = m.result.http_status >= 200 && m.result.http_status < 300;
   if (own) {
@@ -2022,7 +2020,7 @@ function Outcome({ m, handoff, own }) {
   const url = safeUrl((m.result.preview || '').match(/"html_url"\s*:\s*"([^"]+)"/)?.[1]);
   return (
     <div className={`outcome ${ok ? 'good' : 'err'}`}>
-      {ok ? '✓ Done' : '✗ Failed'} <span className="muted">· HTTP {m.result.http_status}</span>
+      {ok ? '✓ Done' : '✗ Failed'} <span className="text-muted-foreground">· HTTP {m.result.http_status}</span>
       {url && (
         <a className="chip-link" href={url} target="_blank" rel="noreferrer">
           View on {new URL(url).hostname.replace(/^www\./, '')} ↗
@@ -2085,88 +2083,109 @@ function Marketplace({ config, bots, onAdded, embedded, onRegistries }) {
           {err}
         </div>
       )}
-      {!items && !err && <div className="muted">Loading…</div>}
-      <div className="cards">
+      {!items && !err && <div className="text-muted-foreground">Loading…</div>}
+      <div className="cards grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {(items || []).map((t) => (
-          <article className="card" key={t.source + t.id} aria-label={t.name}>
-            <div className="card-head">
-              <span className="avatar" style={avatarStyle({ id: t.id, color: t.color })} aria-hidden>
+          // shadcn's Card, as an <article> so each template is its own landmark-free, named region.
+          <article
+            key={t.source + t.id}
+            aria-label={t.name}
+            data-slot="card"
+            className="card flex flex-col gap-4 rounded-xl border bg-card py-5 text-card-foreground shadow-sm"
+          >
+            <CardHeader className="card-head flex items-center gap-3 px-5">
+              <span className="avatar size-10" style={avatarStyle({ id: t.id, color: t.color })} aria-hidden>
                 {initial(t.name)}
               </span>
-              <div>
-                {embedded ? <h3>{t.name}</h3> : <h2 className="card-title">{t.name}</h2>}
-                <div className="muted small">
+              <div className="flex min-w-0 flex-col gap-0.5">
+                {embedded ? <h3 className="font-semibold">{t.name}</h3> : <h2 className="card-title font-semibold">{t.name}</h2>}
+                <CardDescription className="truncate text-xs">
                   {/* Where it came from first: a registry's own author line could claim anything. */}
                   {t.source !== 'built-in' ? `From ${t.source}` : t.author ? `by ${t.author}` : ''}
                   {t.source !== 'built-in' && t.author ? ` · says it's by ${t.author}` : ''}
-                </div>
+                </CardDescription>
               </div>
-            </div>
-            <p>{t.tagline}</p>
-            <div className="chips">
-              {config?.mode === 'sprites' && <span className="chip">{AGENT_LABEL[t.agent] || t.agent}</span>}
-              {t.desktop && (
-                <span className="chip" title="Gets a screen with a browser when hired">
-                  Desktop
-                </span>
-              )}
-              {(t.connectors || []).map((c) => (
-                <span key={c} className={`chip ${have.has(c) ? 'ok' : 'missing'}`}>
-                  {have.has(c) ? `✓ ${providerName(c)}` : `Needs ${providerName(c)}`}
-                </span>
-              ))}
-            </div>
-            <details>
-              <summary className="small muted">
-                What {t.name} is told{t.setup ? ' and installs' : ''}
-              </summary>
-              <pre>{t.role}</pre>
-              {t.setup && (
-                <div className="setup small">
-                  <span className="muted">Runs once when hired:</span>
-                  <code>$ {t.setup}</code>
-                </div>
-              )}
-            </details>
-            <button className="secondary" disabled={!!busy} onClick={() => add(t)}>
-              {busy === t.id ? 'Hiring…' : hired.has(t.id) ? 'Hire another' : `Hire ${t.name}`}
-            </button>
+            </CardHeader>
+            <CardContent className="flex flex-1 flex-col gap-3 px-5">
+              <p className="text-sm">{t.tagline}</p>
+              <div className="chips flex flex-wrap gap-1.5">
+                {config?.mode === 'sprites' && (
+                  <Badge variant="secondary" className="chip">
+                    {AGENT_LABEL[t.agent] || t.agent}
+                  </Badge>
+                )}
+                {t.desktop && (
+                  <Badge variant="secondary" className="chip" title="Gets a screen with a browser when hired">
+                    Desktop
+                  </Badge>
+                )}
+                {(t.connectors || []).map((c) => (
+                  <Badge
+                    key={c}
+                    variant="outline"
+                    className={`chip ${have.has(c) ? 'ok text-ok' : 'missing text-warn'}`}
+                    style={{ borderColor: `color-mix(in oklch, var(${have.has(c) ? '--ok' : '--warn'}) 40%, transparent)` }}
+                  >
+                    {have.has(c) ? `✓ ${providerName(c)}` : `Needs ${providerName(c)}`}
+                  </Badge>
+                ))}
+              </div>
+              <details className="text-sm">
+                <summary className="cursor-pointer text-muted-foreground">
+                  What {t.name} is told{t.setup ? ' and installs' : ''}
+                </summary>
+                <pre className="mt-2 max-h-52 overflow-auto rounded-md bg-field p-2 text-xs whitespace-pre-wrap">{t.role}</pre>
+                {t.setup && (
+                  <div className="setup mt-2 flex flex-col gap-1 text-xs">
+                    <span className="text-muted-foreground">Runs once when hired:</span>
+                    <code className="rounded-md bg-field p-2 break-all">$ {t.setup}</code>
+                  </div>
+                )}
+              </details>
+            </CardContent>
+            <CardFooter className="px-5">
+              <Button variant="secondary" className="w-full" disabled={!!busy} onClick={() => add(t)}>
+                {busy === t.id ? 'Hiring…' : hired.has(t.id) ? 'Hire another' : `Hire ${t.name}`}
+              </Button>
+            </CardFooter>
           </article>
         ))}
         {!embedded && items && (
-          <article className="card publish">
-            <h2 className="card-title">Publish yours</h2>
-            <p className="muted">
+          <Card className="card publish gap-3 border-dashed bg-transparent px-5 py-5 shadow-none">
+            <h2 className="card-title font-semibold">Publish yours</h2>
+            <p className="text-sm text-muted-foreground">
               Export a teammate from its settings (Profile › Export template) and share the file. Or host a list of them, and anyone can add it as a registry.
             </p>
             {onRegistries && (
-              <button className="link" onClick={onRegistries}>
+              <Button variant="outline" className="w-fit" onClick={onRegistries}>
                 Add a registry
-              </button>
+              </Button>
             )}
-          </article>
+          </Card>
         )}
       </div>
     </>
   );
   if (embedded) return grid;
   return (
-    <div className="market">
-      <h1 tabIndex={-1}>Marketplace</h1>
-      <p className="muted">Ready-made teammates. Templates carry no keys, and every write still waits for your OK.</p>
-      {grid}
+    <div className="market overflow-y-auto">
+      <div className="mx-auto flex max-w-6xl flex-col gap-4 px-6 py-8 phone:px-4 phone:pt-16">
+        <div className="flex flex-col gap-1">
+          <h1 tabIndex={-1} className="text-2xl font-semibold tracking-tight">
+            Marketplace
+          </h1>
+          <p className="text-muted-foreground">Ready-made teammates. Templates carry no keys, and every write still waits for your OK.</p>
+        </div>
+        {grid}
+      </div>
     </div>
   );
 }
 
 // Ctrl/Cmd+K: type a few letters of a teammate or group and press Enter. Waiting approvals sort first.
 function Switcher({ bots, groups, pendingIn, onClose, onGo }) {
-  const dlg = useRef(null);
   const [q, setQ] = useState('');
   const [pick, setPick] = useState(0);
-  useEffect(() => {
-    dlg.current?.showModal();
-  }, []);
   const all = [
     ...bots.map((b) => ({
       key: `t:${b.id}`,
@@ -2191,39 +2210,50 @@ function Switcher({ bots, groups, pendingIn, onClose, onGo }) {
   );
   const go = (x) => {
     if (!x) return;
-    dlg.current?.close();
+    onClose();
     onGo(x.view, x.id);
   };
+  // shadcn's Command look: a search field on top, then the matches.
   return (
-    <dialog ref={dlg} className="modal switcher" onClose={onClose} aria-label="Go to">
-      <Announcer />
-      <input
-        autoFocus
-        role="combobox"
-        aria-expanded="true"
-        aria-controls="switch-list"
-        aria-activedescendant={shown[pick] ? `switch-${pick}` : undefined}
-        aria-label="Go to a teammate or group"
-        placeholder="Go to a teammate or group…"
-        value={q}
-        onChange={(e) => {
-          setQ(e.target.value);
-          setPick(0);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-            e.preventDefault();
-            setPick((p) => (p + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % Math.max(1, shown.length));
-          }
-          if (e.key === 'Enter') {
-            e.preventDefault();
-            go(shown[pick]);
-          }
-        }}
-      />
-      <ul id="switch-list" role="listbox" aria-label="Matches" className="switch-list">
+    <Modal onClose={onClose} showClose={false} className="switcher top-[20%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-lg">
+      <Title className="sr-only">Go to</Title>
+      <div className="flex items-center border-b px-3">
+        <input
+          autoFocus
+          className="h-12 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="switch-list"
+          aria-activedescendant={shown[pick] ? `switch-${pick}` : undefined}
+          aria-label="Go to a teammate or group"
+          placeholder="Go to a teammate or group…"
+          value={q}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setPick(0);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault();
+              setPick((p) => (p + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % Math.max(1, shown.length));
+            }
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              go(shown[pick]);
+            }
+          }}
+        />
+      </div>
+      <ul id="switch-list" role="listbox" aria-label="Matches" className="switch-list max-h-80 overflow-y-auto p-1">
         {shown.map((x, i) => (
-          <li key={x.key} id={`switch-${i}`} role="option" aria-selected={i === pick} className={i === pick ? 'on' : ''} onClick={() => go(x)}>
+          <li
+            key={x.key}
+            id={`switch-${i}`}
+            role="option"
+            aria-selected={i === pick}
+            className={cn('flex cursor-pointer items-center gap-2.5 rounded-sm px-2 py-2 text-sm', i === pick ? 'on bg-accent' : 'hover:bg-accent/50')}
+            onClick={() => go(x)}
+          >
             {x.bot ? (
               <span className="avatar tiny" style={avatarStyle(x.bot)} aria-hidden>
                 {initial(x.bot.name)}
@@ -2233,15 +2263,15 @@ function Switcher({ bots, groups, pendingIn, onClose, onGo }) {
                 #
               </span>
             )}
-            <span className="switch-name">{x.name}</span>
-            <span className={`small ${x.waiting ? 'warn' : 'muted'}`}>{x.note}</span>
+            <span className="switch-name min-w-0 flex-1 truncate">{x.name}</span>
+            <span className={cn('text-xs', x.waiting ? 'warn' : 'text-muted-foreground')}>{x.note}</span>
           </li>
         ))}
       </ul>
-      <p className="muted small switch-status" role="status">
+      <p className="switch-status px-4 pb-3 text-sm text-muted-foreground empty:hidden" role="status">
         {!shown.length ? `Nothing matches “${q}”.` : q.trim() ? `${shown.length} ${shown.length === 1 ? 'match' : 'matches'}` : ''}
       </p>
-    </dialog>
+    </Modal>
   );
 }
 
@@ -2258,29 +2288,19 @@ const SHORTCUTS = [
   ['?', 'This list'],
 ];
 function Shortcuts({ onClose }) {
-  const dlg = useRef(null);
-  useEffect(() => {
-    dlg.current?.showModal();
-  }, []);
   return (
-    <dialog ref={dlg} className="modal" onClose={onClose} aria-labelledby="keys-title">
-      <Announcer />
-      <h2 id="keys-title">Keyboard shortcuts</h2>
-      <form method="dialog" className="modal-x">
-        <button aria-label="Close">
-          <Icon name="close" />
-        </button>
-      </form>
-      <dl className="facts keys">
+    <Modal onClose={onClose} className="sm:max-w-md">
+      <Title>Keyboard shortcuts</Title>
+      <dl className="facts keys flex flex-col">
         {SHORTCUTS.filter(([k]) => singleKeysOn() || (k !== '/' && k !== '?')).map(([k, what]) => (
-          <div key={k} className="key-row">
+          <div key={k} className="key-row flex flex-row-reverse items-center justify-between gap-4 border-b py-2 last:border-0">
             <dt>
-              <kbd>{k}</kbd>
+              <Kbd className="h-6 px-1.5">{k}</Kbd>
             </dt>
-            <dd>{what}</dd>
+            <dd className="text-sm">{what}</dd>
           </div>
         ))}
       </dl>
-    </dialog>
+    </Modal>
   );
 }

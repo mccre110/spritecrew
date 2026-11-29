@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Checkbox } from '@/components/ui/checkbox';
 import { api } from './api.js';
 import { when } from './time.js';
 import { ConfirmButton, refocusAfterRemove, toast } from './Confirm.jsx';
@@ -10,68 +13,67 @@ export function Rules({ bot }) {
   const rules = bot.rules || [];
   const [err, setErr] = useState('');
   return (
-    <div className="routines-pane">
-      <div className="column">
-        <p className="muted small">
-          Things {bot.name} may do without asking. Add one from an approval card with <strong>Always allow</strong>.
-        </p>
-        {rules.length === 0 ? (
-          <p className="muted small">No rules yet.</p>
-        ) : (
-          <ul className="routine-list" aria-label="Rules">
-            {rules.map((r) => (
-              <li key={r.id} className="routine">
-                <div className="routine-main">
-                  <strong>{r.label}</strong>
-                  <span className="muted small">
-                    <code>
-                      {r.method} {r.provider} {r.path}
-                    </code>
-                    {Object.keys(r.pins || {}).length ? (
-                      <>
-                        {' '}
-                        where{' '}
-                        {Object.entries(r.pins).map(([k, v]) => (
-                          <code key={k}>
-                            {' '}
-                            {k}={String(v)}
-                          </code>
-                        ))}
-                      </>
-                    ) : (
-                      ' (any body)'
-                    )}
-                  </span>
-                  <span className="muted small">
-                    Used {r.uses || 0} time{r.uses === 1 ? '' : 's'}
-                    {r.lastUsed ? `, last ${when(r.lastUsed)}` : ''} · added {when(r.created)}
-                  </span>
-                </div>
-                <div className="routine-actions">
-                  <ConfirmButton
-                    label="Remove"
-                    name={`Remove rule: ${r.label || 'this rule'}`}
-                    question="Ask every time again?"
-                    yes="Yes, remove"
-                    onConfirm={() => {
-                      refocusAfterRemove(() => document.querySelector('dialog[open] [role="tab"][aria-selected="true"]'));
-                      return api
-                        .deleteRule(bot.id, r.id)
-                        .then(() => toast(`Removed the rule “${r.label}”.`))
-                        .catch((x) => setErr(x.message));
-                    }}
-                  />
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-        {err && (
-          <div className="err" role="alert">
-            {err}
-          </div>
-        )}
-      </div>
+    <div className="routines-pane flex flex-col gap-3">
+      <p className="text-sm text-muted-foreground">
+        Things {bot.name} may do without asking. Add one from an approval card with <strong className="text-foreground">Always allow</strong>.
+      </p>
+      {rules.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No rules yet.</p>
+      ) : (
+        <ul className="routine-list flex flex-col gap-2" aria-label="Rules">
+          {rules.map((r) => (
+            <li key={r.id} className="routine flex flex-wrap items-start justify-between gap-3 rounded-lg border bg-card p-3">
+              <div className="routine-main flex min-w-0 flex-1 flex-col gap-1">
+                <strong className="text-sm font-semibold">{r.label}</strong>
+                <span className="text-sm break-all text-muted-foreground">
+                  <code>
+                    {r.method} {r.provider} {r.path}
+                  </code>
+                  {Object.keys(r.pins || {}).length ? (
+                    <>
+                      {' '}
+                      where{' '}
+                      {Object.entries(r.pins).map(([k, v]) => (
+                        <code key={k}>
+                          {' '}
+                          {k}={String(v)}
+                        </code>
+                      ))}
+                    </>
+                  ) : (
+                    ' (any body)'
+                  )}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  Used {r.uses || 0} time{r.uses === 1 ? '' : 's'}
+                  {r.lastUsed ? `, last ${when(r.lastUsed)}` : ''} · added {when(r.created)}
+                </span>
+              </div>
+              <div className="routine-actions">
+                <ConfirmButton
+                  small
+                  label="Remove"
+                  name={`Remove rule: ${r.label || 'this rule'}`}
+                  question="Ask every time again?"
+                  yes="Yes, remove"
+                  onConfirm={() => {
+                    refocusAfterRemove(() => document.querySelector('[data-crew-modal] [role="tab"][aria-selected="true"]'));
+                    return api
+                      .deleteRule(bot.id, r.id)
+                      .then(() => toast(`Removed the rule “${r.label}”.`))
+                      .catch((x) => setErr(x.message));
+                  }}
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {err && (
+        <div className="err" role="alert">
+          {err}
+        </div>
+      )}
     </div>
   );
 }
@@ -150,6 +152,7 @@ export function AllowForm({ bot, m, onCancel }) {
       role="group"
       aria-label="Always allow"
       ref={box}
+      data-esc-local
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return;
         e.preventDefault();
@@ -157,9 +160,9 @@ export function AllowForm({ bot, m, onCancel }) {
         onCancel();
       }}
     >
-      <label className="small">
-        Rule path
-        <input
+      <label className="flex flex-col gap-2 text-sm">
+        <span className="font-medium">Rule path</span>
+        <Input
           ref={pathRef}
           value={path}
           onChange={(e) => {
@@ -170,26 +173,28 @@ export function AllowForm({ bot, m, onCancel }) {
           aria-describedby={`path-hint-${m.id}${pathErr ? ` path-err-${m.id}` : ''}`}
         />
       </label>
-      <span className="muted small" id={`path-hint-${m.id}`}>
+      <span className="text-sm text-muted-foreground" id={`path-hint-${m.id}`}>
         * matches one part, ** at the end matches the rest. For example /repos/acme/*/issues.
       </span>
       {pathErr && (
-        <div className="err small" role="alert" id={`path-err-${m.id}`}>
+        <div className="err" role="alert" id={`path-err-${m.id}`}>
           {err}
         </div>
       )}
       {fields.length > 0 && (
         <fieldset>
-          <legend className="small">Only if</legend>
+          <legend className="mb-1 text-sm font-medium">Only if</legend>
           {fields.map(([k, v]) => (
-            <label key={k} className="toggle">
-              <input type="checkbox" checked={!!pins[k]} onChange={(e) => setPins({ ...pins, [k]: e.target.checked })} />
-              <code>{k}</code> = <code className="pin-val">{String(v).slice(0, 60)}</code>
+            <label key={k} className="flex cursor-pointer items-center gap-2 text-sm">
+              <Checkbox checked={!!pins[k]} onCheckedChange={(on) => setPins({ ...pins, [k]: on === true })} />
+              <span className="min-w-0">
+                <code>{k}</code> = <code className="pin-val">{String(v).slice(0, 60)}</code>
+              </span>
             </label>
           ))}
         </fieldset>
       )}
-      <div className="small">
+      <div className="text-sm break-all">
         {bot.name} may always: <code>{summary}</code>
       </div>
       {err && !pathErr && (
@@ -198,12 +203,12 @@ export function AllowForm({ bot, m, onCancel }) {
         </div>
       )}
       <div className="buttons">
-        <button className="primary" disabled={busy} onClick={go}>
+        <Button disabled={busy} onClick={go}>
           Approve and always allow
-        </button>
-        <button className="ghost" disabled={busy} onClick={onCancel}>
+        </Button>
+        <Button variant="outline" disabled={busy} onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       </div>
     </div>
   );
