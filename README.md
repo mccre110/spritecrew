@@ -67,11 +67,11 @@ Each teammate has a **Terminal** tab: a real shell on its Sprite (Docker contain
 
 ### Routines
 
-The **Routines** tab schedules messages to a bot: every day, weekdays, once a week, or every few hours, in your time zone (DST-aware). The server fires them, so when the crew runs on its home Sprite they keep going with your laptop closed; while any routine is on, the server holds a Sprite task so the machine isn't suspended between runs. A run missed while the server was down fires once on restart, then goes back on schedule. Routine messages are tagged in the thread, and anything with side effects still waits for your approval. **Run now** tries one immediately.
+**Routines** (in a teammate's settings) schedules messages to a bot: every day, weekdays, once a week, or every few hours, in your time zone (DST-aware). The server fires them, so when the crew runs on its home Sprite they keep going with your laptop closed; while any routine is on, the server holds a Sprite task so the machine isn't suspended between runs. A run missed while the server was down fires once on restart, then goes back on schedule. Routine messages are tagged in the thread, and anything with side effects still waits for your approval. **Run now** tries one immediately.
 
 ### Memory and checkpoints
 
-Each bot keeps long-term notes in `~/work/MEMORY.md`: its role doc tells it to read the file every turn and add what it learns (Claude Code also imports it via `@MEMORY.md` in `CLAUDE.md`). The **Memory** tab shows the file so you can correct or teach it. **Checkpoints** snapshot the bot's whole machine (files, installs, memory) using Sprite checkpoints, or a copy of the bot's folder in local/Docker mode. **Roll back** restores one, after first saving the current state so the roll back can be undone. Chat history is left as it is.
+Each bot keeps long-term notes in `~/work/MEMORY.md`: its role doc tells it to read the file every turn and add what it learns (Claude Code also imports it via `@MEMORY.md` in `CLAUDE.md`). **Memory** in its settings shows the file so you can correct or teach it. **Checkpoints** snapshot the bot's whole machine (files, installs, memory) using Sprite checkpoints, or a copy of the bot's folder in local/Docker mode. **Roll back** restores one, after first saving the current state so the roll back can be undone. Chat history is left as it is.
 
 ### Handoffs between teammates
 
@@ -85,7 +85,7 @@ Every prompt opens with where it came from (`[Direct message]`, `[Group chat "Op
 
 ### Routines, rules and memory from chat
 
-Ask a bot in chat ("send me the weather every day at 9") and it asks to add a routine with `sbot crew POST /routines`; you get a plain-language approval card, and once you approve it the routine shows in the **Routines** tab. Bots can list, change, pause and remove their own routines the same way, and propose always-allow rules (`sbot crew POST /rules`), which always need a card: a rule can never cover changes to rules. Routines use your time zone, which the app reports when you send a message. Memory is the bot's own `MEMORY.md`, which it edits directly when you ask it to remember or forget something. Claude Code's in-session cron tools are turned off for bots, since those jobs vanish when the session ends.
+Ask a bot in chat ("send me the weather every day at 9") and it asks to add a routine with `sbot crew POST /routines`; you get a plain-language approval card, and once you approve it the routine shows under **Routines** in its settings. Bots can list, change, pause and remove their own routines the same way, and propose always-allow rules (`sbot crew POST /rules`), which always need a card: a rule can never cover changes to rules. Routines use your time zone (see below). Memory is the bot's own `MEMORY.md`, which it edits directly when you ask it to remember or forget something. Claude Code's in-session cron tools are turned off for bots, since those jobs vanish when the session ends.
 
 ### Live preview
 
@@ -93,23 +93,35 @@ Bots are told to serve anything with a web UI on `$PORT` (8080 on a Sprite) in t
 
 ### Picking connectors
 
-When you hire a teammate you tick its connectors (a marketplace template ticks its own list, among the ones you've connected). Reads from those run without asking. Every write and delete, on every connector, still gets an approval card; **Always allow…** on a card pre-approves that one kind of write (see below). The bot can still ask for unpicked connectors, and you approve each request. Slack performs writes over `GET`, so Slack GETs only skip the card for its read methods. Change the picks at the top of the **Rules** tab.
+When you hire a teammate you tick its connectors (a marketplace template ticks its own list, among the ones you've connected). Reads from those run without asking. Every write and delete, on every connector, still gets an approval card; **Always allow…** on a card pre-approves that one kind of write (see below). The bot can still ask for unpicked connectors, and you approve each request. Slack performs writes over `GET`, so Slack GETs only skip the card for its read methods. Change the picks under **Access** in its settings.
 
 ### Always-allow rules
 
-On any approval card, **Always allow…** turns your yes into a rule for that bot: same provider, method and path (with `*` for one path part, or a trailing `**`), optionally pinned to body fields such as `channel=#standup`. Where-it-goes fields are pinned by default; what-it-says fields are not. Matching requests then run without a card, marked "Allowed by your rule". Anything already waiting that the rule covers is approved at once. Rules are per bot and only exist once you approve them (a bot can propose one, but always with a card), refuse wildcard-only paths, and are listed with usage counts in the **Rules** tab, where you can remove them.
+On any approval card, **Always allow…** turns your yes into a rule for that bot: same provider, method and path (with `*` for one path part, or a trailing `**`), optionally pinned to body fields such as `channel=#standup`. Where-it-goes fields are pinned by default; what-it-says fields are not. Matching requests then run without a card, marked "Allowed by your rule". Anything already waiting that the rule covers is approved at once. Rules are per bot and only exist once you approve them (a bot can propose one, but always with a card), refuse wildcard-only paths, and are listed with usage counts under **Access** in its settings, where you can remove them.
 
 ### Chat, sidebar and colors
 
-Bot replies render Markdown (lists, bold, code, tables). Tool calls fold into one "N steps" line you can open. Each teammate has a profile color: pick one when you hire it (a random one is preselected), or click its avatar in the thread header to change it. Drag the sidebar's right edge to resize it (double-click resets). **+** beside **Teammates** hires a new one (the big **+ New teammate** button only shows while the crew is empty). The **☰** menu at the bottom left holds Agent keys, Activity & cost, notifications and help.
+Bot replies render Markdown (lists, bold, code, tables). Tool calls fold into one "N steps" line you can open. Each teammate has a profile color: pick one when you hire it (a random one is preselected), or change it later in its settings. Drag the sidebar's right edge to resize it (double-click resets). **+** beside **Teammates** hires a new one (the big **+ New teammate** button only shows while the crew is empty). **⚙** at the bottom left (or Ctrl/Cmd+,) opens **Settings** as a window over whatever you were doing: **General** (time zone, notifications), **Agent keys**, **Usage & cost** and **About** (version and changelog).
+
+### Teammate settings
+
+A thread has three tabs: **Chat**, **Preview** and **Terminal**. Everything you change less often is behind **⚙** in the thread header (or click the teammate's avatar), in a panel on the right so the chat stays in view:
+
+- **Profile**: rename, pick a color, edit the role prompt (it applies from the next message), export as a template, or delete.
+- **Access**: the connectors it may read from without asking, and its always-allow rules.
+- **Routines** and **Memory** (with checkpoints), described below.
+
+### Time zone
+
+Routines and teammates use your time zone. Until you pick one in **Settings › General**, it follows the browser you last messaged from; once picked, it stays put. If another browser changed it, General says so and offers yours.
 
 ### Activity and cost
 
-**Activity & cost** in the **☰** menu shows, per teammate over 7, 14 or 30 days: turns, average turn time, tokens, cost, connector calls (and how many you denied), and when it last worked, plus crew totals. Tokens and cost come from the agent CLI's own report: Claude Code gives both, Codex gives tokens, Gemini neither. Counts are kept on the bot as running totals plus 30 days of daily buckets.
+**Settings › Usage & cost** shows, per teammate over 7, 14 or 30 days: turns, average turn time, tokens, cost, connector calls (and how many you denied), and when it last worked, plus crew totals. Tokens and cost come from the agent CLI's own report: Claude Code gives both, Codex gives tokens, Gemini neither. Counts are kept on the bot as running totals plus 30 days of daily buckets.
 
 ### Versions and releases
 
-The **☰** menu shows the running version and commit; **What's new** lists the changelog. If the server is updated while a tab is open, the sidebar offers **Reload**. `npm run deploy` only deploys a clean `main` that matches GitHub. Release steps are in [RELEASING.md](RELEASING.md), and changes are listed in [CHANGELOG.md](CHANGELOG.md).
+**Settings › About** shows the running version and commit, and the changelog. If the server is updated while a tab is open, the sidebar offers **Reload**. `npm run deploy` only deploys a clean `main` that matches GitHub. Release steps are in [RELEASING.md](RELEASING.md), and changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Security model
 

@@ -1,6 +1,6 @@
 # Releasing Spritecrew
 
-The version lives in `package.json` (the server, web and desktop packages follow it). The app shows it in the ☰ menu and in **Settings › About**, with the commit it was built from, so you can always tell what's running.
+The version lives in `package.json` (the server, web and desktop packages follow it). The app shows it in **Settings › About** (and the ⚙ button's tooltip), with the commit it was built from, so you can always tell what's running.
 
 ## Every pull request
 

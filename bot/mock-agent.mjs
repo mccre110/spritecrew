@@ -99,7 +99,7 @@ if (/^[^\n]{1,60} replied:/.test(prompt)) {
   ]);
   say(
     r.code === 0
-      ? `Done. **${r.json?.name}** runs ${r.json?.when?.toLowerCase()} (${r.json?.schedule?.tz}). You'll find it in the Routines tab.`
+      ? `Done. **${r.json?.name}** runs ${r.json?.when?.toLowerCase()} (${r.json?.schedule?.tz}). You'll find it under ⚙ › Routines.`
       : `I didn't add the routine. ${r.out}`,
   );
 } else if (p.includes('markdown')) {

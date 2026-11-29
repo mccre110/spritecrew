@@ -11,12 +11,11 @@ export function Rules({ bot }) {
   return (
     <div className="routines-pane">
       <div className="column">
-        <p className="muted">
-          Rules let {bot.name} do specific things without asking each time, like posting to one channel. Make one from an approval card with{' '}
-          <strong>Always allow…</strong>. Everything else still waits for you.
+        <p className="muted small">
+          Things {bot.name} may do without asking. Add one from an approval card with <strong>Always allow</strong>.
         </p>
         {rules.length === 0 ? (
-          <p className="muted small">No rules yet. {bot.name} asks before every write.</p>
+          <p className="muted small">No rules yet.</p>
         ) : (
           <ul className="routine-list" aria-label="Rules">
             {rules.map((r) => (

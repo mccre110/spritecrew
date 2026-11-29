@@ -25,14 +25,23 @@ export function describe(s) {
   if (s.kind === 'weekdays') return `Weekdays ${at}`;
   return `Every ${DAYS.find(([k]) => k === s.day)?.[1] || s.day} ${at}`;
 }
-const when = (ms) => (ms ? new Date(ms).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—');
+const when = (ms, timeZone) => {
+  if (!ms) return '—';
+  const o = { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' };
+  try {
+    return new Date(ms).toLocaleString([], { ...o, timeZone });
+  } catch {
+    return new Date(ms).toLocaleString([], o);
+  }
+};
 
-export function Routines({ bot, onRan }) {
+export function Routines({ bot, onRan, tz: crewTz }) {
   const list = bot.routines || [];
   const [form, setForm] = useState({ name: '', prompt: '', kind: 'weekdays', time: '09:00', day: 'mon', every: 4 });
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const zone = crewTz || localTz();
 
   const add = async (e) => {
     e.preventDefault();
@@ -41,8 +50,8 @@ export function Routines({ bot, onRan }) {
     setErr('');
     const schedule =
       form.kind === 'hourly'
-        ? { kind: 'hourly', every: Number(form.every), tz: localTz() }
-        : { kind: form.kind, time: form.time, ...(form.kind === 'weekly' ? { day: form.day } : {}), tz: localTz() };
+        ? { kind: 'hourly', every: Number(form.every), tz: zone }
+        : { kind: form.kind, time: form.time, ...(form.kind === 'weekly' ? { day: form.day } : {}), tz: zone };
     try {
       await api.addRoutine(bot.id, { name: form.name, prompt: form.prompt, schedule });
       setForm({ ...form, name: '', prompt: '' });
@@ -57,10 +66,7 @@ export function Routines({ bot, onRan }) {
   return (
     <div className="routines-pane">
       <div className="column">
-        <p className="muted">
-          Routines send {bot.name} a message on a schedule. They run on the server, so with Sprites they keep going when your laptop is closed. Anything with
-          side effects still waits for your approval.
-        </p>
+        <p className="muted small">Scheduled messages to {bot.name}. They run even when your laptop is closed.</p>
         {list.length === 0 && <p className="muted small">No routines yet.</p>}
         <ul className="routine-list" aria-label="Routines">
           {list.map((r) => (
@@ -69,17 +75,17 @@ export function Routines({ bot, onRan }) {
                 <strong>{r.name}</strong>
                 <span className="muted small">
                   {describe(r.schedule)}
-                  {r.schedule.tz && r.schedule.tz !== localTz() ? ` (${r.schedule.tz})` : ''}
+                  {r.schedule.tz && r.schedule.tz !== zone ? ` (${r.schedule.tz})` : ''}
                 </span>
                 <span className="small">
                   {r.enabled ? (
                     <>
-                      Next: <time dateTime={new Date(r.nextRun).toISOString()}>{when(r.nextRun)}</time>
+                      Next: <time dateTime={new Date(r.nextRun).toISOString()}>{when(r.nextRun, zone)}</time>
                     </>
                   ) : (
                     'Paused'
                   )}
-                  {r.lastRun ? <span className="muted"> · last ran {when(r.lastRun)}</span> : null}
+                  {r.lastRun ? <span className="muted"> · last ran {when(r.lastRun, zone)}</span> : null}
                 </span>
                 <span className="muted small routine-prompt">{r.prompt}</span>
               </div>
@@ -166,12 +172,11 @@ export function Routines({ bot, onRan }) {
               </label>
             ) : (
               <label>
-                Time
+                Time ({zone.replaceAll('_', ' ')})
                 <input aria-label="Time" type="time" value={form.time} onChange={set('time')} required />
               </label>
             )}
           </div>
-          <span className="muted small">Times are in {localTz()}.</span>
           {err && (
             <div className="err" role="alert">
               {err}

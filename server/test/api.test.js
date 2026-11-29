@@ -146,3 +146,33 @@ test('preview: nothing served at first, then the bot serves a page on its port',
   const share = await fetch(url, { method: 'POST', headers: auth, body: JSON.stringify({ public: true }) });
   assert.equal(share.status, 400); // public links are a Sprites feature
 });
+
+test('time zone: browsers report it until you pick one, then it stays pinned', async () => {
+  const put = (body) => fetch(base + '/api/prefs', { method: 'PUT', headers: auth, body: JSON.stringify(body) }).then((r) => r.json());
+  const prefs = () => fetch(base + '/api/prefs', { headers: auth }).then((r) => r.json());
+  const bot = await (await fetch(base + '/api/bots', { method: 'POST', headers: auth, body: JSON.stringify({ name: 'Tz', agent: 'mock' }) })).json();
+  const say = (tz) => fetch(base + `/api/bots/${bot.id}/messages`, { method: 'POST', headers: auth, body: JSON.stringify({ text: 'hi', tz }) });
+  await say('America/Denver');
+  assert.deepEqual(await prefs(), { tz: 'America/Denver', tzPinned: false });
+  assert.deepEqual(await put({ tz: 'America/Los_Angeles' }), { tz: 'America/Los_Angeles', tzPinned: true });
+  await say('America/Denver');
+  assert.equal((await prefs()).tz, 'America/Los_Angeles');
+  assert.equal((await fetch(base + '/api/prefs', { method: 'PUT', headers: auth, body: JSON.stringify({ tz: 'Mars/Base' }) })).status, 400);
+  assert.deepEqual(await put({ tz: null }), { tz: 'America/Los_Angeles', tzPinned: false });
+  await say('Europe/Paris');
+  assert.equal((await prefs()).tz, 'Europe/Paris');
+});
+
+test('PATCH a teammate renames it, edits its role and color, and rejects bad values', async () => {
+  const bot = await (await fetch(base + '/api/bots', { method: 'POST', headers: auth, body: JSON.stringify({ name: 'Before', agent: 'mock' }) })).json();
+  const patch = (b) => fetch(base + `/api/bots/${bot.id}`, { method: 'PATCH', headers: auth, body: JSON.stringify(b) });
+  const r = await (await patch({ name: '  After  ', role: 'New role', color: '#ABCDEF' })).json();
+  assert.equal(r.name, 'After');
+  assert.equal(r.role, 'New role');
+  assert.equal(r.color, '#abcdef');
+  assert.equal(r.id, bot.id);
+  assert.equal((await patch({ name: '   ' })).status, 400);
+  assert.equal((await patch({ color: 'red' })).status, 400);
+  const msgs = await (await fetch(base + `/api/bots/${bot.id}/messages`, { headers: auth })).json();
+  assert.ok(msgs.some((m) => m.role === 'system' && m.text.includes('Renamed from Before to After')));
+});

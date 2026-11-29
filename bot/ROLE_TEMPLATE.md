@@ -37,7 +37,7 @@ sbot crew DELETE /rules/<id> --why "..."
 - `schedule.kind` is `daily`, `weekdays`, `weekly` (add `"day":"mon"`) with `"time":"HH:MM"`, or `hourly` with `"every": 1..24`. Times are in the human's time zone unless you pass `"tz"`.
 - The `prompt` is the message you'll receive each time it fires, so write it as a complete instruction to your future self.
 - Adding or changing a routine or rule waits for the human's OK, like any write. Rules only cover requests to connectors, and should be as narrow as the job allows.
-- **Memory** is your file `~/work/MEMORY.md` (below). When the human asks you to remember or forget something, edit that file directly; it shows in the app's Memory tab.
+- **Memory** is your file `~/work/MEMORY.md` (below). When the human asks you to remember or forget something, edit that file directly; the human sees it in the app under ⚙ › Memory.
 
 ## Working with teammates
 
