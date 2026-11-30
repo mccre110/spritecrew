@@ -1,5 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Icon } from './Icon.jsx';
+import { Download } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Switch } from '@/components/ui/switch';
+import { Separator } from '@/components/ui/separator';
+import { cn } from '@/lib/utils';
+import { SidePanel, Title, CloseX } from './Modal.jsx';
 import { api } from './api.js';
 import { Routines } from './Routines.jsx';
 import { Memory } from './Memory.jsx';
@@ -7,9 +14,10 @@ import { Rules } from './Rules.jsx';
 import { BotPicks } from './ConnectorPicks.jsx';
 import { Swatches } from './Swatches.jsx';
 import { Tabs, panelId, tabId } from './Tabs.jsx';
-import { Announcer, ConfirmButton, toast } from './Confirm.jsx';
+import { ConfirmButton, toast } from './Confirm.jsx';
 import { colorOf, avatarStyle } from './colors.js';
 import { day } from './time.js';
+import { avatar } from '@/lib/styles';
 
 const AGENT_LABEL = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', mock: 'Mock agent' };
 const initial = (name) => (name || '?').trim().charAt(0).toUpperCase() || '?';
@@ -21,11 +29,10 @@ export const TEAMMATE_SECTIONS = [
   ['memory', 'Memory'],
 ];
 
-// One teammate's less-often-changed settings, in a drawer on the right so the chat stays in view.
+// One teammate's less-often-changed settings, in a panel on the right (shadcn Sheet) so the chat stays in view.
 export function TeammateSettings({ bot, config, tz, section, onSection, onClose, onDeleted, onRan }) {
-  const dlg = useRef(null);
   const tab = useRef(null);
-  // Unsaved edits (profile, memory, a routine draft) aren't thrown away by Esc or ✕: you're asked first.
+  // Unsaved edits (profile, memory, a routine draft) aren't thrown away by Esc, ✕ or a click beside the panel: you're asked first.
   const [dirtyBy, setDirtyBy] = useState({});
   // The ref is read by the close handlers, so they never see a stale render.
   const dirtyNow = useRef({});
@@ -47,30 +54,31 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
   const [leaving, setLeaving] = useState(false);
   const keep = useRef(null);
   const lastField = useRef(null);
+  const discarding = useRef(false);
   const [seen, setSeen] = useState(() => new Set([section]));
   useEffect(() => {
     setSeen((s) => (s.has(section) ? s : new Set([...s, section])));
   }, [section]);
+  const ask = () => {
+    setLeaving(true);
+    setTimeout(() => keep.current?.focus(), 0);
+  };
   // While edits are unsaved, Back, links and shortcuts ask first too (App checks this before it navigates).
   useEffect(() => {
     window.crewGuard = () => {
       if (discarding.current || !anyUnsaved()) return false;
-      setLeaving(true);
-      setTimeout(() => keep.current?.focus(), 0);
+      ask();
       return true;
     };
     return () => {
       window.crewGuard = null;
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const tryClose = (e) => {
-    if (anyUnsaved()) {
-      e?.preventDefault();
-      setLeaving(true);
-    } else if (!e) dlg.current?.close();
+  const tryClose = () => {
+    if (anyUnsaved() && !discarding.current) return ask();
+    onClose();
   };
   useEffect(() => {
-    dlg.current?.showModal();
     tab.current?.focus();
   }, []);
   // Focus "Keep editing" once when the bar appears; drop the bar once nothing is unsaved.
@@ -85,71 +93,56 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
   const ready = bot.status !== 'provisioning';
   const count = { routines: (bot.routines || []).length, access: (bot.rules || []).length };
   const base = 'mate';
-  // Chrome can close a modal on Esc without a cancelable cancel event (a second Esc with no click between),
-  // so a close with unsaved edits reopens the drawer and asks instead.
-  const discarding = useRef(false);
-  const downOutside = useRef(false);
-  const outside = (e) => {
-    if (e.target !== dlg.current) return false;
-    const r = dlg.current.getBoundingClientRect();
-    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-  };
-  const closed = () => {
-    if (anyUnsaved() && !discarding.current) {
-      dlg.current?.showModal();
-      setLeaving(true);
-      setTimeout(() => keep.current?.focus(), 0);
-      return;
-    }
-    onClose();
-  };
   return (
-    <dialog
-      ref={dlg}
-      className="drawer"
-      onClose={closed}
-      onCancel={tryClose}
-      // A click on the dimmed page beside the drawer closes it (or asks, with unsaved edits).
-      // Only when the press started there too, so a text selection dragged out of the drawer doesn't close it.
-      onPointerDown={(e) => (downOutside.current = outside(e))}
-      onClick={(e) => {
-        if (downOutside.current && outside(e)) tryClose();
-        downOutside.current = false;
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape' && !e.defaultPrevented && anyUnsaved()) {
+    <SidePanel
+      onClose={tryClose}
+      // With unsaved edits, Esc and a click on the dimmed page beside the panel ask instead of closing.
+      onEscapeKeyDown={(e) => {
+        if (anyUnsaved()) {
           e.preventDefault();
-          setLeaving(true);
+          ask();
         }
       }}
-      aria-labelledby="mate-title"
+      onPointerDownOutside={(e) => {
+        if (anyUnsaved()) {
+          e.preventDefault();
+          ask();
+        }
+      }}
+      className="drawer"
     >
-      <Announcer />
-      <div className="drawer-head">
-        <span className="avatar" style={avatarStyle(bot)} aria-hidden>
+      <div className="drawer-head flex items-center gap-3 px-4 pt-4 pb-3">
+        <span className={avatar()} style={avatarStyle(bot)} aria-hidden>
           {initial(bot.name)}
         </span>
-        <h2 id="mate-title">{bot.name} settings</h2>
-        <button className="icon-btn close-x" aria-label="Close" onClick={() => tryClose()}>
-          <Icon name="close" />
-        </button>
+        <Title className="min-w-0 flex-1 truncate">{bot.name} settings</Title>
+        <CloseX className="static" label="Close" onClick={tryClose} />
       </div>
       {leaving && (
-        <div className="leave-bar" role="alertdialog" aria-label="Unsaved changes" aria-describedby="leave-msg">
-          <span id="leave-msg">
+        <div
+          className="leave-bar mx-4 mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-warn/45 bg-warn/8 px-3 py-2 text-sm"
+          role="alertdialog"
+          aria-label="Unsaved changes"
+          aria-describedby="leave-msg"
+          data-esc-local
+        >
+          <span id="leave-msg" className="flex-[1_1_200px]">
             You have unsaved changes to {bot.name}'s {whatText}.
           </span>
-          <button
-            className="ghost danger small"
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-destructive hover:text-destructive"
             onClick={() => {
               discarding.current = true;
-              dlg.current?.close();
+              onClose();
             }}
           >
             Discard and close
-          </button>
-          <button
-            className="ghost small"
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
             data-autofocus
             onClick={() => {
               setLeaving(false);
@@ -165,11 +158,11 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
             ref={keep}
           >
             Keep editing
-          </button>
+          </Button>
         </div>
       )}
       <Tabs
-        className="tabs drawer-tabs"
+        className="drawer-tabs mx-4 flex-none"
         base={base}
         label="Sections"
         value={section}
@@ -183,7 +176,10 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
               {`${name}${count[k] ? ` · ${count[k]}` : ''}`}
               {dirtyBy[k] && (
                 <>
-                  <span aria-hidden> •</span>
+                  <span aria-hidden className="text-warn">
+                    {' '}
+                    •
+                  </span>
                   <span className="sr-only"> (unsaved)</span>
                 </>
               )}
@@ -198,7 +194,7 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
         seen.has(k) ? (
           <div
             key={k}
-            className="drawer-body"
+            className="drawer-body flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-4 pb-6 [&[hidden]]:hidden"
             role="tabpanel"
             id={panelId(base, k)}
             aria-labelledby={tabId(base, k)}
@@ -209,16 +205,17 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
           >
             {k === 'profile' && <Profile bot={bot} config={config} onDeleted={onDeleted} onDirty={onDirty.profile} />}
             {k === 'access' && (
-              <>
-                <div className="drawer-section">
-                  <h3>Connectors</h3>
+              <div className="flex flex-col gap-6">
+                <section className="drawer-section flex flex-col gap-2">
+                  <h3 className="font-semibold">Connectors</h3>
                   <BotPicks key={bot.id} bot={bot} config={config} />
-                </div>
-                <div className="drawer-section">
-                  <h3>Always-allow rules</h3>
+                </section>
+                <Separator />
+                <section className="drawer-section flex flex-col gap-2">
+                  <h3 className="font-semibold">Always-allow rules</h3>
                   <Rules bot={bot} />
-                </div>
-              </>
+                </section>
+              </div>
             )}
             {k === 'routines' && (
               <Routines
@@ -227,9 +224,9 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
                 tz={tz}
                 onDirty={onDirty.routines}
                 onRan={() => {
-                  // With edits still unsaved elsewhere in the drawer, stay here and just say it started.
+                  // With edits still unsaved elsewhere in the panel, stay here and just say it started.
                   if (anyUnsaved()) return toast('Started. Its reply shows up in the chat.');
-                  dlg.current?.close();
+                  onClose();
                   onRan?.();
                 }}
               />
@@ -238,7 +235,7 @@ export function TeammateSettings({ bot, config, tz, section, onSection, onClose,
           </div>
         ) : null,
       )}
-    </dialog>
+    </SidePanel>
   );
 }
 
@@ -316,58 +313,60 @@ function Profile({ bot, config, onDeleted, onDirty }) {
     .filter(Boolean)
     .join(', ');
   return (
-    <div className="stack drawer-section">
-      <form className="stack" onSubmit={save} noValidate>
-        <label>
-          Name
-          <input
-            ref={nameRef}
-            value={name}
-            maxLength={40}
-            onChange={(e) => {
-              setName(e.target.value);
-              if (nameErr) setErr('');
-            }}
-            aria-invalid={nameErr || undefined}
-            aria-describedby={nameErr ? 'profile-err' : undefined}
-          />
-        </label>
-        {nameErr && (
-          <div className="err" role="alert" id="profile-err">
-            {err}
-          </div>
-        )}
-        <fieldset className="color-field">
-          <legend>Color</legend>
-          <div className="row">
-            <span className="avatar" style={avatarStyle({ color })} aria-hidden>
+    <div className="drawer-section flex flex-col gap-5">
+      <form className="flex flex-col gap-4" onSubmit={save} noValidate>
+        <div className="flex flex-col gap-1.5">
+          <label className="flex flex-col gap-2 text-sm">
+            <span className="font-medium">Name</span>
+            <Input
+              ref={nameRef}
+              value={name}
+              maxLength={40}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (nameErr) setErr('');
+              }}
+              aria-invalid={nameErr || undefined}
+              aria-describedby={nameErr ? 'profile-err' : undefined}
+            />
+          </label>
+          {nameErr && (
+            <div className="err text-sm text-destructive" role="alert" id="profile-err">
+              {err}
+            </div>
+          )}
+        </div>
+        <fieldset className="color-field flex flex-col">
+          <legend className="mb-2 text-sm font-medium">Color</legend>
+          <div className="flex items-start gap-3">
+            <span className={cn(avatar(), 'size-12 text-lg')} style={avatarStyle({ color })} aria-hidden>
               {initial(name || bot.name)}
             </span>
-            <div className="color-pop inline">
-              <Swatches value={color} onChange={setColor} />
-            </div>
+            <Swatches value={color} onChange={setColor} />
           </div>
         </fieldset>
-        <label>
-          Role
-          <textarea rows={7} value={role} maxLength={8000} onChange={(e) => setRole(e.target.value)} aria-describedby="role-hint" />
-        </label>
-        <span className="muted small field-hint" id="role-hint">
-          What {bot.name} owns and how it should work. Changes apply from the next message.
-        </span>
+        <div className="flex flex-col gap-1.5">
+          <label className="flex flex-col gap-2 text-sm">
+            <span className="font-medium">Role</span>
+            <Textarea rows={7} className="min-h-36" value={role} maxLength={8000} onChange={(e) => setRole(e.target.value)} aria-describedby="role-hint" />
+          </label>
+          <span className="field-hint text-sm text-muted-foreground" id="role-hint">
+            What {bot.name} owns and how it should work. Changes apply from the next message.
+          </span>
+        </div>
         {err && !nameErr && (
-          <div className="err" role="alert" id="profile-err">
+          <div className="err text-sm text-destructive" role="alert" id="profile-err">
             {err}
           </div>
         )}
-        <div className="row">
-          <button className="primary" type="submit" disabled={!dirty || saving}>
+        <div className="flex gap-2">
+          <Button type="submit" disabled={!dirty || saving}>
             {saving ? 'Saving…' : 'Save changes'}
-          </button>
+          </Button>
           {dirty && (
-            <button
+            <Button
               type="button"
-              className="ghost"
+              variant="outline"
               onClick={() => {
                 setName(bot.name);
                 setColor(colorOf(bot));
@@ -376,30 +375,33 @@ function Profile({ bot, config, onDeleted, onDirty }) {
               }}
             >
               Discard
-            </button>
+            </Button>
           )}
         </div>
       </form>
-      <dl className="facts">
-        <dt>Agent</dt>
+      <Separator />
+      <dl className="facts grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
+        <dt className="text-muted-foreground">Agent</dt>
         <dd>{AGENT_LABEL[bot.agent] || bot.agent}</dd>
-        <dt>Computer</dt>
+        <dt className="text-muted-foreground">Computer</dt>
         <dd>
           <code>{bot.spriteName?.replace(/^(local|docker):/, '') || '…'}</code>
         </dd>
         {bot.created && (
           <>
-            <dt>Hired</dt>
+            <dt className="text-muted-foreground">Hired</dt>
             <dd>{day(bot.created)}</dd>
           </>
         )}
       </dl>
-      {config?.previewPort && <PreviewPortSetting bot={bot} sprites={config.mode === 'sprites'} />}
-      <DesktopSetting bot={bot} />
-      <div className="danger-zone">
-        <button className="ghost" onClick={exportIt} title="Download as a marketplace template">
-          Export template
-        </button>
+      <div className="flex flex-col divide-y rounded-lg border px-4">
+        {config?.previewPort && <PreviewPortSetting bot={bot} sprites={config.mode === 'sprites'} />}
+        <DesktopSetting bot={bot} />
+      </div>
+      <div className="danger-zone flex flex-wrap gap-2">
+        <Button variant="outline" onClick={exportIt} title="Download as a marketplace template">
+          <Download aria-hidden /> Export template
+        </Button>
         <ConfirmButton
           label={`Delete ${bot.name}…`}
           question={`Delete ${bot.name} and its computer${lose ? `, with ${lose}` : ''}? This can't be undone.`}
@@ -435,18 +437,25 @@ function PreviewPortSetting({ bot, sprites }) {
     }
   };
   return (
-    <form className="desktop-field preview-port-field" onSubmit={save} noValidate>
-      <div className="setting-line">
-        <div className="setting-text">
-          <label htmlFor="preview-port">Preview port</label>
-          <span className="small muted" id="port-hint">
+    <form className="desktop-field preview-port-field flex flex-col gap-1 py-3" onSubmit={save} noValidate>
+      <div className="setting-line flex items-center justify-between gap-4">
+        <div className="setting-text flex min-w-0 flex-col gap-0.5">
+          <label htmlFor="preview-port" className="text-sm font-medium">
+            Preview port
+          </label>
+          <span className="text-sm text-muted-foreground" id="port-hint">
             Where {bot.name}'s app listens. Empty means {sprites ? '8080' : 'the default'}.
           </span>
         </div>
-        <div className="row">
-          <input
+        <div className="flex flex-none items-center gap-2">
+          {dirty && (
+            <Button variant="secondary" size="sm" type="submit" disabled={busy || !ready}>
+              {busy ? 'Saving…' : 'Save'}
+            </Button>
+          )}
+          <Input
             id="preview-port"
-            className="port-input"
+            className="port-input h-8 w-20"
             inputMode="numeric"
             value={port}
             placeholder={sprites ? '8080' : 'Default'}
@@ -459,15 +468,10 @@ function PreviewPortSetting({ bot, sprites }) {
             aria-invalid={!!err || undefined}
             aria-describedby={err ? 'port-hint port-err' : 'port-hint'}
           />
-          {dirty && (
-            <button className="secondary small" type="submit" disabled={busy || !ready}>
-              {busy ? 'Saving…' : 'Save'}
-            </button>
-          )}
         </div>
       </div>
       {err && (
-        <div className="err small" role="alert" id="port-err">
+        <div className="err text-sm text-destructive" role="alert" id="port-err">
           {err}
         </div>
       )}
@@ -513,46 +517,49 @@ function DesktopSetting({ bot }) {
           ? `It didn't work: ${d.error || 'unknown error'}`
           : '';
   return (
-    <div className="desktop-field">
-      <div className="setting-line">
-        <div className="setting-text">
-          <span id="desktop-label">Desktop</span>
-          <span className="small muted" id="desktop-hint">
+    <div className="desktop-field flex flex-col gap-2 py-3">
+      <div className="setting-line flex items-center justify-between gap-4">
+        <div className="setting-text flex min-w-0 flex-col gap-0.5">
+          <span id="desktop-label" className="text-sm font-medium">
+            Desktop
+          </span>
+          <span className="text-sm text-muted-foreground" id="desktop-hint">
             Watch or take over a browser on {bot.name}'s computer.
           </span>
         </div>
-        <button
+        <Switch
           ref={sw}
-          type="button"
-          role="switch"
           className="switch"
-          aria-checked={on || d?.state === 'installing'}
+          checked={on || d?.state === 'installing'}
           aria-labelledby="desktop-label"
           aria-describedby={['desktop-hint', status && 'desktop-state', err && 'desktop-err'].filter(Boolean).join(' ')}
           // Stays focusable while it works (a disabled button drops focus); clicks wait until it's done.
           disabled={!ready}
           aria-disabled={busy || working || asking || undefined}
-          onClick={() => {
+          onCheckedChange={() => {
             if (busy || working || asking) return;
             on ? setAsking(true) : set(true);
           }}
-        >
-          <span className="knob" aria-hidden />
-        </button>
+        />
       </div>
-      <div id="desktop-state" className={`small desktop-state${d?.state === 'error' ? ' err' : ''}`} aria-live="polite">
+      <div
+        id="desktop-state"
+        className={cn('desktop-state flex items-center gap-2 text-sm empty:hidden', d?.state === 'error' && 'err text-destructive')}
+        aria-live="polite"
+      >
         {status}
         {d?.state === 'error' && d.on && (
-          <button type="button" className="ghost small" disabled={busy} onClick={() => set(false)}>
+          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => set(false)}>
             Turn off
-          </button>
+          </Button>
         )}
       </div>
       {asking && (
         <div
-          className="confirm"
+          className="confirm inline-flex flex-wrap items-center gap-2"
           role="group"
           aria-label={`Close everything open on ${bot.name}'s screen and turn the desktop off?`}
+          data-esc-local
           onKeyDown={(e) => {
             if (e.key !== 'Escape') return;
             e.preventDefault();
@@ -561,25 +568,26 @@ function DesktopSetting({ bot }) {
             setTimeout(() => sw.current?.focus(), 0);
           }}
         >
-          <span className="small">Close everything open on {bot.name}'s screen and turn the desktop off?</span>
-          <button type="button" className="ghost danger small" onClick={() => set(false)}>
+          <span className="text-sm">Close everything open on {bot.name}'s screen and turn the desktop off?</span>
+          <Button type="button" variant="destructive" size="sm" onClick={() => set(false)}>
             Yes, turn off
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             ref={keep}
-            className="ghost small"
             onClick={() => {
               setAsking(false);
               setTimeout(() => sw.current?.focus(), 0);
             }}
           >
             Keep
-          </button>
+          </Button>
         </div>
       )}
       {err && (
-        <div className="err small" role="alert" id="desktop-err">
+        <div className="err text-sm text-destructive" role="alert" id="desktop-err">
           {err}
         </div>
       )}

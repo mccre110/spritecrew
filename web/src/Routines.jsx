@@ -1,4 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Play } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Switch } from '@/components/ui/switch';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { cn } from '@/lib/utils';
 import { api } from './api.js';
 import { whenDay, hhmm } from './time.js';
 import { ConfirmButton, refocusAfterRemove, toast } from './Confirm.jsx';
@@ -89,155 +96,157 @@ export function Routines({ bot, onRan, tz: crewTz, onDirty, config }) {
   };
   const act = (fn) => fn().catch((x) => fail(x.message));
 
+  const field = 'flex flex-col gap-2 text-sm';
   return (
-    <div className="routines-pane">
-      <div className="column">
-        <p className="muted small">
-          Scheduled messages to {bot.name}.{config?.mode === 'local' ? ' They run while Spritecrew is running.' : ' They run even when your laptop is closed.'}
-        </p>
-        {list.length === 0 && <p className="muted small">No routines yet.</p>}
-        <ul className="routine-list" aria-label="Routines">
-          {list.map((r) => (
-            <li key={r.id} className={`routine ${r.enabled ? '' : 'off'}`}>
-              <div className="routine-main">
-                <strong>{r.name}</strong>
-                <span className="muted small">
-                  {describe(r.schedule)}
-                  {r.schedule.tz && r.schedule.tz !== zone ? ` (${r.schedule.tz})` : ''}
-                </span>
-                <span className="small">
-                  {r.enabled ? (
-                    <>
-                      Next: <time dateTime={new Date(r.nextRun).toISOString()}>{when(r.nextRun)}</time>
-                    </>
-                  ) : (
-                    'Paused'
-                  )}
-                  {r.lastRun ? <span className="muted"> · last ran {when(r.lastRun)}</span> : null}
-                </span>
-                <span className="muted small routine-prompt">{r.prompt}</span>
-              </div>
-              <div className="routine-actions">
-                <label className="toggle">
-                  <input
-                    type="checkbox"
-                    checked={r.enabled}
-                    onChange={(e) => act(() => api.updateRoutine(bot.id, r.id, { enabled: e.target.checked }))}
-                    aria-label={`${r.name} enabled`}
-                  />
-                  {r.enabled ? 'On' : 'Off'}
-                </label>
-                <button
-                  className="ghost"
-                  aria-label={`Run now: ${r.name}`}
-                  disabled={bot.status === 'provisioning'}
-                  onClick={() =>
-                    act(async () => {
-                      await api.runRoutine(bot.id, r.id);
-                      onRan?.();
-                    })
-                  }
-                >
-                  Run now
-                </button>
-                <ConfirmButton
-                  label="Delete"
-                  name={`Delete “${r.name}”`}
-                  question={`Delete “${r.name}”?`}
-                  yes="Yes, delete"
-                  onConfirm={() => {
-                    refocusAfterRemove(() => prompt.current);
-                    return act(() => api.deleteRoutine(bot.id, r.id).then(() => toast(`Deleted the routine “${r.name}”.`)));
-                  }}
-                />
-              </div>
-            </li>
-          ))}
-        </ul>
-
-        <form className="routine-form" onSubmit={add} aria-label="New routine" noValidate>
-          <h3>New routine</h3>
-          <label>
-            What should {bot.name} do?
-            <textarea
-              ref={prompt}
-              rows={3}
-              aria-invalid={errAt === 'prompt' || undefined}
-              aria-describedby={errAt === 'prompt' ? 'routine-err' : undefined}
-              value={form.prompt}
-              maxLength={4000}
-              onChange={set('prompt')}
-              placeholder="e.g. Post yesterday's merged PRs to the team as a standup summary."
-            />
-          </label>
-          <label>
-            <span>
-              Name <span className="small">(optional)</span>
-            </span>
-            <input value={form.name} maxLength={60} onChange={set('name')} placeholder="e.g. Morning standup" />
-          </label>
-          <div className="routine-when">
-            <label>
-              How often
-              <select aria-label="How often" value={form.kind} onChange={set('kind')}>
-                <option value="daily">Every day</option>
-                <option value="weekdays">Weekdays</option>
-                <option value="weekly">Once a week</option>
-                <option value="hourly">Every few hours</option>
-              </select>
-            </label>
-            {form.kind === 'weekly' && (
-              <label>
-                Day
-                <select aria-label="Day" value={form.day} onChange={set('day')}>
-                  {DAYS.map(([k, n]) => (
-                    <option key={k} value={k}>
-                      {n}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {form.kind === 'hourly' ? (
-              <label>
-                Every how many hours (1–24)
-                <input
-                  ref={every}
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={24}
-                  value={form.every}
-                  onChange={set('every')}
-                  aria-invalid={errAt === 'every' || undefined}
-                  aria-describedby={errAt === 'every' ? 'routine-err' : undefined}
-                />
-              </label>
-            ) : (
-              <label>
-                Time ({zone.replaceAll('_', ' ')})
-                <input
-                  ref={time}
-                  type="time"
-                  value={form.time}
-                  onChange={set('time')}
-                  required
-                  aria-invalid={errAt === 'time' || undefined}
-                  aria-describedby={errAt === 'time' ? 'routine-err' : undefined}
-                />
-              </label>
-            )}
-          </div>
-          {err && (
-            <div className="err" role="alert" id="routine-err">
-              {err}
+    <div className="routines-pane flex flex-col gap-5">
+      <p className="text-sm text-muted-foreground">
+        Scheduled messages to {bot.name}.{config?.mode === 'local' ? ' They run while Spritecrew is running.' : ' They run even when your laptop is closed.'}
+      </p>
+      {list.length === 0 && <p className="text-sm text-muted-foreground">No routines yet.</p>}
+      <ul className="routine-list flex flex-col gap-2 empty:hidden" aria-label="Routines">
+        {list.map((r) => (
+          <li key={r.id} className={cn('routine flex flex-col gap-3 rounded-lg border bg-card p-3', !r.enabled && 'off')}>
+            <div className="routine-main flex min-w-0 flex-col gap-0.5">
+              <strong className={cn('text-sm font-semibold', !r.enabled && 'text-muted-foreground')}>{r.name}</strong>
+              <span className="text-sm text-muted-foreground">
+                {describe(r.schedule)}
+                {r.schedule.tz && r.schedule.tz !== zone ? ` (${r.schedule.tz})` : ''}
+              </span>
+              <span className="text-sm">
+                {r.enabled ? (
+                  <>
+                    Next: <time dateTime={new Date(r.nextRun).toISOString()}>{when(r.nextRun)}</time>
+                  </>
+                ) : (
+                  'Paused'
+                )}
+                {r.lastRun ? <span className="text-muted-foreground"> · last ran {when(r.lastRun)}</span> : null}
+              </span>
+              <span className="routine-prompt line-clamp-2 text-sm text-muted-foreground">{r.prompt}</span>
             </div>
+            <div className="routine-actions flex flex-wrap items-center gap-2">
+              <label className="mr-auto flex items-center gap-2 text-sm">
+                <Switch
+                  checked={r.enabled}
+                  onCheckedChange={(v) => act(() => api.updateRoutine(bot.id, r.id, { enabled: v }))}
+                  aria-label={`${r.name} enabled`}
+                />
+                {r.enabled ? 'On' : 'Off'}
+              </label>
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={`Run now: ${r.name}`}
+                disabled={bot.status === 'provisioning'}
+                onClick={() =>
+                  act(async () => {
+                    await api.runRoutine(bot.id, r.id);
+                    onRan?.();
+                  })
+                }
+              >
+                <Play aria-hidden /> Run now
+              </Button>
+              <ConfirmButton
+                small
+                label="Delete"
+                name={`Delete “${r.name}”`}
+                question={`Delete “${r.name}”?`}
+                yes="Yes, delete"
+                onConfirm={() => {
+                  refocusAfterRemove(() => prompt.current);
+                  return act(() => api.deleteRoutine(bot.id, r.id).then(() => toast(`Deleted the routine “${r.name}”.`)));
+                }}
+              />
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <form className="routine-form flex flex-col gap-4 rounded-lg border p-4" onSubmit={add} aria-label="New routine" noValidate>
+        <h3 className="font-semibold">New routine</h3>
+        <label className={field}>
+          <span className="font-medium">What should {bot.name} do?</span>
+          <Textarea
+            ref={prompt}
+            rows={3}
+            aria-invalid={errAt === 'prompt' || undefined}
+            aria-describedby={errAt === 'prompt' ? 'routine-err' : undefined}
+            value={form.prompt}
+            maxLength={4000}
+            onChange={set('prompt')}
+            placeholder="e.g. Post yesterday's merged PRs to the team as a standup summary."
+          />
+        </label>
+        <label className={field}>
+          <span className="font-medium">
+            Name <span className="font-normal text-muted-foreground">(optional)</span>
+          </span>
+          <Input value={form.name} maxLength={60} onChange={set('name')} placeholder="e.g. Morning standup" />
+        </label>
+        <div className="routine-when grid gap-3 sm:grid-cols-2">
+          <label className={field}>
+            <span className="font-medium">How often</span>
+            <NativeSelect aria-label="How often" className="w-full" value={form.kind} onChange={set('kind')}>
+              <NativeSelectOption value="daily">Every day</NativeSelectOption>
+              <NativeSelectOption value="weekdays">Weekdays</NativeSelectOption>
+              <NativeSelectOption value="weekly">Once a week</NativeSelectOption>
+              <NativeSelectOption value="hourly">Every few hours</NativeSelectOption>
+            </NativeSelect>
+          </label>
+          {form.kind === 'weekly' && (
+            <label className={field}>
+              <span className="font-medium">Day</span>
+              <NativeSelect aria-label="Day" className="w-full" value={form.day} onChange={set('day')}>
+                {DAYS.map(([k, n]) => (
+                  <NativeSelectOption key={k} value={k}>
+                    {n}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </label>
           )}
-          <button className="primary" type="submit" disabled={saving}>
+          {form.kind === 'hourly' ? (
+            <label className={field}>
+              <span className="font-medium">Every how many hours (1–24)</span>
+              <Input
+                ref={every}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={24}
+                value={form.every}
+                onChange={set('every')}
+                aria-invalid={errAt === 'every' || undefined}
+                aria-describedby={errAt === 'every' ? 'routine-err' : undefined}
+              />
+            </label>
+          ) : (
+            <label className={field}>
+              <span className="font-medium">Time ({zone.replaceAll('_', ' ')})</span>
+              <Input
+                ref={time}
+                type="time"
+                value={form.time}
+                onChange={set('time')}
+                required
+                aria-invalid={errAt === 'time' || undefined}
+                aria-describedby={errAt === 'time' ? 'routine-err' : undefined}
+              />
+            </label>
+          )}
+        </div>
+        {err && (
+          <div className="err text-sm text-destructive" role="alert" id="routine-err">
+            {err}
+          </div>
+        )}
+        <div>
+          <Button type="submit" disabled={saving}>
             {saving ? 'Adding…' : 'Add routine'}
-          </button>
-        </form>
-      </div>
+          </Button>
+        </div>
+      </form>
     </div>
   );
 }

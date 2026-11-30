@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import RFB from '@novnc/novnc';
+import { Maximize, RotateCw } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { dot } from '@/lib/styles';
+import { cn } from '@/lib/utils';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Kbd } from '@/components/ui/kbd';
 import { api } from './api.js';
 
 // A teammate's screen, over VNC through the crew server (token-guarded, never the Sprite's public URL).
@@ -76,32 +82,32 @@ export default function Desktop({ bot, active, onLeave }) {
 
   if (bot.desktop?.state === 'installing')
     return (
-      <div className="desktop-pane">
-        <div className="empty muted" role="status">
-          <p>Setting up {bot.name}'s desktop…</p>
-          <p className="small">This installs a screen and a browser on {bot.name}'s computer. It can take a couple of minutes.</p>
+      <div className="desktop-pane flex min-h-0 flex-1 flex-col bg-background">
+        <div className="empty mx-auto flex max-w-lg flex-col gap-2 px-6 py-12 text-center text-muted-foreground" role="status">
+          <p className="text-foreground">Setting up {bot.name}'s desktop…</p>
+          <p className="text-sm">This installs a screen and a browser on {bot.name}'s computer. It can take a couple of minutes.</p>
         </div>
       </div>
     );
   if (bot.desktop?.state === 'error')
     return (
-      <div className="desktop-pane">
-        <div className="empty">
-          <p className="err" role="alert">
+      <div className="desktop-pane flex min-h-0 flex-1 flex-col bg-background">
+        <div className="empty mx-auto flex max-w-lg flex-col items-center gap-3 px-6 py-12 text-center">
+          <p className="err text-sm text-destructive" role="alert">
             {bot.name}'s desktop isn't working: {err || bot.desktop.error || 'unknown error'}
           </p>
-          <button className="secondary" onClick={() => api.setDesktop(bot.id, true).catch((x) => setErr(x.message))}>
+          <Button variant="secondary" onClick={() => api.setDesktop(bot.id, true).catch((x) => setErr(x.message))}>
             Try again
-          </button>
+          </Button>
         </div>
       </div>
     );
 
   return (
-    <div className="desktop-pane" ref={box}>
-      <div className="preview-bar">
-        <span className={`dot ${state === 'open' ? 'ok' : state === 'closed' ? 'bad' : 'idle'}`} aria-hidden />
-        <span className="small" role="status" id={`desk-status-${bot.id}`}>
+    <div className="desktop-pane flex min-h-0 flex-1 flex-col bg-background" ref={box}>
+      <div className="preview-bar flex min-w-0 flex-wrap items-center gap-2 border-b px-4 py-2 text-sm">
+        <span className={dot({ tone: state === 'open' ? 'ok' : state === 'closed' ? 'bad' : 'idle' })} aria-hidden />
+        <span role="status" id={`desk-status-${bot.id}`}>
           {state === 'open'
             ? control
               ? `You're in control of ${bot.name}'s screen`
@@ -110,40 +116,48 @@ export default function Desktop({ bot, active, onLeave }) {
               ? `Disconnected${reason ? `: ${reason}` : ''}`
               : 'Connecting…'}
           {control && state === 'open' && (
-            <span className="muted">
+            <span className="text-muted-foreground">
               {' '}
-              <span className="fine-only">
-                · Press <kbd>F6</kbd> to leave the desktop.
+              <span className="fine-only coarse:hidden">
+                · Press <Kbd>F6</Kbd> to leave the desktop.
               </span>
             </span>
           )}
         </span>
-        <span className="spacer" />
-        <div className="seg" role="group" aria-label="Desktop mode">
-          <button className={!control ? 'on' : ''} aria-pressed={!control} onClick={() => setControl(false)}>
+        <span className="flex-1" />
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          size="sm"
+          className="seg"
+          aria-label="Desktop mode"
+          value={control ? 'control' : 'watch'}
+          onValueChange={(v) => v && setControl(v === 'control')}
+        >
+          <ToggleGroupItem value="watch" className="text-xs">
             Watch
-          </button>
-          <button className={control ? 'on' : ''} aria-pressed={control} onClick={() => setControl(true)} disabled={state !== 'open'}>
+          </ToggleGroupItem>
+          <ToggleGroupItem value="control" className="text-xs" disabled={state !== 'open'}>
             Take control
-          </button>
-        </div>
+          </ToggleGroupItem>
+        </ToggleGroup>
         {state === 'closed' ? (
-          <button className="ghost" onClick={() => setAttempt((n) => n + 1)}>
-            Reconnect
-          </button>
+          <Button variant="outline" size="sm" onClick={() => setAttempt((n) => n + 1)}>
+            <RotateCw aria-hidden /> Reconnect
+          </Button>
         ) : (
-          <button className="ghost" onClick={() => box.current?.requestFullscreen?.()} disabled={state !== 'open'} title="Full screen (Esc to leave)">
-            Full screen
-          </button>
+          <Button variant="outline" size="sm" onClick={() => box.current?.requestFullscreen?.()} disabled={state !== 'open'} title="Full screen (Esc to leave)">
+            <Maximize aria-hidden /> Full screen
+          </Button>
         )}
       </div>
       {control && state === 'open' && (
-        <div className="control-banner" aria-hidden>
-          You're in control of {bot.name}'s screen · <kbd>F6</kbd> to leave
+        <div className="control-banner bg-primary px-3 py-1 text-center text-xs text-primary-foreground" aria-hidden>
+          You're in control of {bot.name}'s screen · <Kbd className="bg-primary-foreground/20 text-primary-foreground">F6</Kbd> to leave
         </div>
       )}
       <div
-        className={`desktop-host${control ? ' in-control' : ''}`}
+        className={cn('desktop-host relative min-h-0 flex-1 overflow-hidden bg-black', control && 'in-control shadow-[inset_0_0_0_2px_var(--primary)]')}
         ref={host}
         role={control ? 'application' : 'img'}
         aria-label={control ? `${bot.name}'s desktop. You're in control; press F6 to leave.` : `${bot.name}'s desktop, watching`}
