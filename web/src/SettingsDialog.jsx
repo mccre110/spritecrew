@@ -1,9 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { Icon } from './Icon.jsx';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { Switch } from '@/components/ui/switch';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { cn } from '@/lib/utils';
+import { inlineLink } from '@/lib/styles';
+import { Modal, Title, CloseX } from './Modal.jsx';
 import { api } from './api.js';
 import { Activity } from './Activity.jsx';
 import { Inline } from './Markdown.jsx';
-import { Announcer, ConfirmButton, toast } from './Confirm.jsx';
+import { ConfirmButton, toast } from './Confirm.jsx';
 import { when } from './time.js';
 
 export const SECTIONS = [
@@ -24,59 +31,83 @@ export const browserTz = () => {
 
 // Global settings in one modal, so the thread you were in stays put behind it.
 export function SettingsDialog({ section, onSection, onClose, config, bots, prefs, onPrefs, onOpenBot }) {
-  const dlg = useRef(null);
   const nav = useRef(null);
   useEffect(() => {
-    dlg.current?.showModal();
     nav.current?.querySelector('[aria-current]')?.focus();
   }, []);
   const label = SECTIONS.find(([k]) => k === section)?.[1] || 'General';
   const seenKeys = useRef(false);
   if (section === 'keys') seenKeys.current = true;
   return (
-    <dialog ref={dlg} className="modal settings-modal" onClose={onClose} aria-labelledby="settings-title">
-      <Announcer />
-      <h2 id="settings-title" className="sr-only">
-        Settings
-      </h2>
-      <nav className="settings-nav" aria-label="Settings sections" ref={nav}>
-        <div className="settings-nav-title">Settings</div>
+    <Modal
+      onClose={onClose}
+      showClose={false}
+      className="settings-modal flex h-[min(640px,calc(100dvh-2rem))] flex-row gap-0 overflow-hidden p-0 sm:max-w-3xl phone:h-[calc(100dvh-1rem)] phone:max-w-[calc(100%-1rem)] phone:flex-col"
+    >
+      <Title className="sr-only">Settings</Title>
+      <nav
+        className="settings-nav flex w-48 flex-none flex-col gap-0.5 border-r bg-sidebar p-2 phone:w-auto phone:flex-row phone:overflow-x-auto phone:border-r-0 phone:border-b"
+        aria-label="Settings sections"
+        ref={nav}
+      >
+        <div className="px-2 py-2 text-sm font-semibold phone:hidden">Settings</div>
         {SECTIONS.map(([k, name]) => (
-          <button key={k} className={section === k ? 'on' : ''} aria-current={section === k ? 'page' : undefined} onClick={() => onSection(k)}>
+          <Button
+            key={k}
+            variant="ghost"
+            size="sm"
+            className={cn(
+              'flex-none justify-start px-2 font-normal hover:bg-sidebar-accent',
+              section === k ? 'on bg-sidebar-accent font-medium' : 'text-muted-foreground hover:text-foreground',
+            )}
+            aria-current={section === k ? 'page' : undefined}
+            onClick={() => onSection(k)}
+          >
             {name}
-          </button>
+          </Button>
         ))}
       </nav>
-      <div className="settings-pane">
-        <div className="settings-head">
-          <h3>{label}</h3>
-          <form method="dialog">
-            <button className="icon-btn close-x" aria-label="Close settings">
-              <Icon name="close" />
-            </button>
-          </form>
+      <div className="settings-pane flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="settings-head flex h-14 flex-none items-center justify-between border-b px-5">
+          <h3 className="font-semibold">{label}</h3>
+          <CloseX className="static" label="Close settings" />
         </div>
-        {section === 'general' && <General prefs={prefs} onPrefs={onPrefs} />}
-        {/* Kept mounted once opened, so a key you typed survives a look at another section. */}
-        {(section === 'keys' || seenKeys.current) && (
-          <div hidden={section !== 'keys'}>
-            <AgentKeys allMock={bots.length > 0 && bots.every((b) => b.agent === 'mock')} />
-          </div>
-        )}
-        {section === 'marketplace' && <Registries />}
-        {section === 'usage' && (
-          <Activity
-            embedded
-            bots={bots}
-            onOpenBot={(id) => {
-              dlg.current?.close();
-              onOpenBot(id);
-            }}
-          />
-        )}
-        {section === 'about' && <About config={config} />}
+        <div className="min-h-0 flex-1 overflow-y-auto p-5">
+          {section === 'general' && <General prefs={prefs} onPrefs={onPrefs} />}
+          {/* Kept mounted once opened, so a key you typed survives a look at another section. */}
+          {(section === 'keys' || seenKeys.current) && (
+            <div hidden={section !== 'keys'}>
+              <AgentKeys allMock={bots.length > 0 && bots.every((b) => b.agent === 'mock')} />
+            </div>
+          )}
+          {section === 'marketplace' && <Registries />}
+          {section === 'usage' && (
+            <Activity
+              embedded
+              bots={bots}
+              onOpenBot={(id) => {
+                onClose();
+                onOpenBot(id);
+              }}
+            />
+          )}
+          {section === 'about' && <About config={config} />}
+        </div>
       </div>
-    </dialog>
+    </Modal>
+  );
+}
+
+// One line of a settings list: what it is on the left, its control on the right.
+function Row({ title, hint, children, className }) {
+  return (
+    <div className={cn('setting-row flex items-center justify-between gap-4 py-3 [&>:last-child:not(:first-child)]:flex-none', className)}>
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <div className="text-sm font-medium">{title}</div>
+        {hint && <span className="text-sm text-muted-foreground">{hint}</span>}
+      </div>
+      {children}
+    </div>
   );
 }
 
@@ -116,53 +147,57 @@ function General({ prefs, onPrefs }) {
   const value = prefs?.tzPinned ? prefs.tz : '';
   const list = zones();
   return (
-    <div className="stack settings-section">
-      <label>
-        Time zone
-        <select
-          aria-label="Time zone"
-          value={shown ?? value}
-          onChange={(e) => {
-            // Arrowing through a closed select fires a change per step; save once the person settles.
-            const v = e.target.value;
-            setShown(v);
-            tzPending.current = v;
-            clearTimeout(tzTimer.current);
-            tzTimer.current = setTimeout(() => {
-              tzPending.current = undefined;
-              setTz(v || null).finally(() => setShown(null));
-            }, 900);
-          }}
-        >
-          <option value="">Automatic ({prefs?.tz && !prefs.tzPinned ? prefs.tz : here})</option>
-          {(list.includes(value) || !value ? list : [value, ...list]).map((z) => (
-            <option key={z} value={z}>
-              {z.replaceAll('_', ' ')}
-            </option>
-          ))}
-        </select>
-        <span className="muted small">
-          Used for routines and to tell teammates your local time.
-          {!prefs?.tzPinned && ' Automatic follows the browser you last messaged from.'}
-        </span>
-      </label>
-      {!prefs?.tzPinned && prefs?.tz && prefs.tz !== here && (
-        <div className="warn small tz-fix">
-          Another browser set it to {prefs.tz}, but this one is in {here}.{' '}
-          <button className="link" onClick={() => setTz(here)}>
-            Use {here}
-          </button>
-        </div>
-      )}
-      <div className="setting-row">
-        <div>
-          <div>Browser alerts</div>
-          <span className="muted small">When a teammate needs your OK and this tab isn't in front.</span>
-        </div>
-        {notif === 'granted' && <span className="ok-chip">On</span>}
+    <div className="settings-section flex flex-col divide-y">
+      <div className="flex flex-col gap-2 pb-4">
+        <label className="flex flex-col gap-2 text-sm">
+          <span className="font-medium">Time zone</span>
+          <NativeSelect
+            aria-label="Time zone"
+            className="w-full"
+            value={shown ?? value}
+            onChange={(e) => {
+              // Arrowing through a closed select fires a change per step; save once the person settles.
+              const v = e.target.value;
+              setShown(v);
+              tzPending.current = v;
+              clearTimeout(tzTimer.current);
+              tzTimer.current = setTimeout(() => {
+                tzPending.current = undefined;
+                setTz(v || null).finally(() => setShown(null));
+              }, 900);
+            }}
+          >
+            <NativeSelectOption value="">Automatic ({prefs?.tz && !prefs.tzPinned ? prefs.tz : here})</NativeSelectOption>
+            {(list.includes(value) || !value ? list : [value, ...list]).map((z) => (
+              <NativeSelectOption key={z} value={z}>
+                {z.replaceAll('_', ' ')}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+          <span className="text-muted-foreground">
+            Used for routines and to tell teammates your local time.
+            {!prefs?.tzPinned && ' Automatic follows the browser you last messaged from.'}
+          </span>
+        </label>
+        {!prefs?.tzPinned && prefs?.tz && prefs.tz !== here && (
+          <div className="text-warn tz-fix text-sm">
+            Another browser set it to {prefs.tz}, but this one is in {here}.{' '}
+            <Button variant="link" className={cn(inlineLink, 'text-sm')} onClick={() => setTz(here)}>
+              Use {here}
+            </Button>
+          </div>
+        )}
+      </div>
+      <Row title="Browser alerts" hint="When a teammate needs your OK and this tab isn't in front.">
+        {notif === 'granted' && (
+          <Badge variant="outline" className="ok-chip text-ok">
+            On
+          </Badge>
+        )}
         {notif === 'default' && (
-          <button
-            className="ghost"
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() =>
               Notification.requestPermission()
                 .then(setNotif)
@@ -170,23 +205,19 @@ function General({ prefs, onPrefs }) {
             }
           >
             Turn on
-          </button>
+          </Button>
         )}
-        {notif === 'denied' && <span className="muted small">Blocked by the browser</span>}
-        {notif === 'unsupported' && <span className="muted small">Not supported here</span>}
-      </div>
-      <div className="setting-row">
-        <div>
-          <div>Keyboard shortcuts</div>
-          <ShortcutsHint />
-        </div>
-        <button className="ghost" onClick={() => window.dispatchEvent(new Event('crew:shortcuts'))}>
+        {notif === 'denied' && <span className="text-sm text-muted-foreground">Blocked by the browser</span>}
+        {notif === 'unsupported' && <span className="text-sm text-muted-foreground">Not supported here</span>}
+      </Row>
+      <Row title="Keyboard shortcuts" hint={<ShortcutsHint />}>
+        <Button variant="outline" size="sm" onClick={() => window.dispatchEvent(new Event('crew:shortcuts'))}>
           Show
-        </button>
-      </div>
+        </Button>
+      </Row>
       <SingleKeys />
       {err && (
-        <div className="err" role="alert">
+        <div className="err text-sm text-destructive pt-3" role="alert">
           {err}
         </div>
       )}
@@ -228,20 +259,26 @@ function AgentKeys({ allMock }) {
     if (Object.keys(patch).length) save(patch);
   };
   return (
-    <form className="stack settings-section" onSubmit={submit}>
-      <p className="muted">Shared by every teammate. Saved on your server and never shown again.</p>
-      {allMock && <p className="muted small">Your teammates all use the mock agent, which doesn't need keys.</p>}
-      {!keys && !err && <div className="muted">Loading…</div>}
+    <form className="settings-section flex flex-col gap-4" onSubmit={submit}>
+      <p className="text-sm text-muted-foreground">Shared by every teammate. Saved on your server and never shown again.</p>
+      {allMock && <p className="text-sm text-muted-foreground">Your teammates all use the mock agent, which doesn't need keys.</p>}
+      {!keys && !err && <div className="text-sm text-muted-foreground">Loading…</div>}
       {(keys || []).map((k) => (
-        <div key={k.key} className="stack key-field">
-          <label>
-            <span>
+        <div key={k.key} className="key-field flex flex-col gap-2">
+          <label className="flex flex-col gap-2 text-sm">
+            <span className="flex items-center gap-2 font-medium">
               {k.label}{' '}
-              <span id={`state-${k.key}`} className={k.set ? 'ok-chip' : 'muted small'}>
-                {k.set ? 'set' : 'not set'}
-              </span>
+              {k.set ? (
+                <Badge id={`state-${k.key}`} variant="outline" className="ok-chip text-ok">
+                  set
+                </Badge>
+              ) : (
+                <span id={`state-${k.key}`} className="text-xs font-normal text-muted-foreground">
+                  not set
+                </span>
+              )}
             </span>
-            <input
+            <Input
               id={`key-${k.key}`}
               type="password"
               autoComplete="off"
@@ -253,8 +290,10 @@ function AgentKeys({ allMock }) {
               aria-describedby={`state-${k.key} hint-${k.key}${errKey === k.key ? ' keys-err' : ''}`}
             />
           </label>
-          <span className="muted small" id={`hint-${k.key}`}>
-            <Inline text={k.hint || ''} />{' '}
+          <span className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" id={`hint-${k.key}`}>
+            <span>
+              <Inline text={k.hint || ''} />
+            </span>
             {k.set && (
               <ConfirmButton small label={`Remove ${k.label}`} question={`Remove the ${k.label}?`} yes="Yes, remove" onConfirm={() => save({ [k.key]: '' })} />
             )}
@@ -262,19 +301,19 @@ function AgentKeys({ allMock }) {
         </div>
       ))}
       {err && (
-        <div className="err" role="alert" id="keys-err">
+        <div className="err text-sm text-destructive" role="alert" id="keys-err">
           {err}
         </div>
       )}
       {msg && (
-        <div className="ok small" role="status">
+        <div className="text-ok text-sm" role="status">
           {msg}
         </div>
       )}
-      <div className="row">
-        <button className="primary" type="submit" disabled={!Object.values(draft).some((v) => v.trim())}>
+      <div>
+        <Button type="submit" disabled={!Object.values(draft).some((v) => v.trim())}>
           Save
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -343,32 +382,32 @@ function Registries() {
     }
   };
   return (
-    <div className="stack settings-section">
-      <p className="muted">Add teammates from other registries to your Marketplace.</p>
-      {!list && !loadErr && <div className="muted">Loading…</div>}
+    <div className="settings-section flex flex-col gap-4">
+      <p className="text-sm text-muted-foreground">Add teammates from other registries to your Marketplace.</p>
+      {!list && !loadErr && <div className="text-sm text-muted-foreground">Loading…</div>}
       {loadErr && (
-        <div className="err" role="alert">
+        <div className="err text-sm text-destructive" role="alert">
           {loadErr}
         </div>
       )}
       {list && (
-        <ul className="registries" aria-label="Registries">
-          <li className="setting-row">
-            <div>
-              <div>Built-in</div>
-              <span className="muted small">Ships with Spritecrew</span>
+        <ul className="registries flex flex-col divide-y rounded-lg border px-4" aria-label="Registries">
+          <li className="setting-row flex items-center justify-between gap-4 py-3">
+            <div className="flex flex-col">
+              <div className="text-sm font-medium">Built-in</div>
+              <span className="text-sm text-muted-foreground">Ships with Spritecrew</span>
             </div>
           </li>
           {list.map((r) => (
-            <li key={r.url} className="setting-row">
-              <div className="registry-url">
-                <div>{r.url}</div>
-                <span className={`small ${r.error ? 'warn' : 'muted'}`}>
+            <li key={r.url} className="setting-row flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+              <div className="registry-url flex min-w-0 flex-col">
+                <div className="text-sm font-medium break-all">{r.url}</div>
+                <span className={cn('text-sm', r.error ? 'warn' : 'text-muted-foreground')}>
                   {r.error ? `Can't load: ${r.error}` : `${r.count} teammate${r.count === 1 ? '' : 's'}`}
                 </span>
               </div>
               {r.from === 'env' ? (
-                <span className="muted small" title="Set on the server in CREW_REGISTRY_URLS">
+                <span className="text-sm text-muted-foreground" title="Set on the server in CREW_REGISTRY_URLS">
                   Set on server
                 </span>
               ) : (
@@ -385,10 +424,10 @@ function Registries() {
           ))}
         </ul>
       )}
-      <form className="stack" onSubmit={add} noValidate>
-        <label>
-          Add a registry
-          <input
+      <form className="flex flex-col gap-2" onSubmit={add} noValidate>
+        <label className="flex flex-col gap-2 text-sm">
+          <span className="font-medium">Add a registry</span>
+          <Input
             ref={input}
             type="url"
             inputMode="url"
@@ -404,13 +443,13 @@ function Registries() {
             aria-describedby="registry-hint"
           />
         </label>
-        <span id="registry-hint" className={err ? 'err small' : 'muted small'} role={err ? 'alert' : undefined}>
+        <span id="registry-hint" className={err ? 'err' : 'text-sm text-muted-foreground'} role={err ? 'alert' : undefined}>
           {err || 'A link to a JSON list of teammate templates.'}
         </span>
-        <div className="row">
-          <button className="primary" type="submit" disabled={busy || !url.trim()}>
+        <div className="pt-1">
+          <Button type="submit" disabled={busy || !url.trim()}>
             {busy ? 'Checking…' : 'Add'}
-          </button>
+          </Button>
         </div>
       </form>
     </div>
@@ -429,47 +468,49 @@ function About({ config }) {
       .catch((x) => setErr(x.message));
   }, []);
   return (
-    <div className="settings-section about">
-      <dl className="facts">
-        <dt>Version</dt>
+    <div className="settings-section about flex flex-col gap-5">
+      <dl className="facts grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
+        <dt className="text-muted-foreground">Version</dt>
         <dd>{versionLabel(config) || '—'}</dd>
         {config?.built && (
           <>
-            <dt>Deployed</dt>
+            <dt className="text-muted-foreground">Deployed</dt>
             <dd>{when(config.built)}</dd>
           </>
         )}
-        <dt>Running on</dt>
+        <dt className="text-muted-foreground">Running on</dt>
         <dd>{MODE[config?.mode] || config?.mode}</dd>
-        <dt>Help</dt>
+        <dt className="text-muted-foreground">Help</dt>
         <dd>
           <a href="https://github.com/mccre110/spritecrew#readme" target="_blank" rel="noreferrer">
             README ↗
           </a>
         </dd>
       </dl>
-      <h4>What's new</h4>
-      {err && <div className="err">{err}</div>}
-      {!log && !err && <div className="muted">Loading…</div>}
-      {(log || [])
-        .map((r) => ({ ...r, items: r.items.filter((t) => !/^For developers:/i.test(t)) }))
-        .filter((r) => r.items.length)
-        .map((r) => (
-          <section key={r.version} className="release" aria-label={r.version === 'Unreleased' ? 'Next release' : `v${r.version}`}>
-            <h5>
-              {r.version === 'Unreleased' ? 'Next release' : `v${r.version}`}
-              {r.date && <span className="muted small"> · {r.date}</span>}
-              {r.version === config?.version && <span className="chip ok">running</span>}
-            </h5>
-            <ul>
-              {r.items.map((t, i) => (
-                <li key={i}>
-                  <Inline text={t} />
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
+      <div className="flex flex-col gap-1">
+        <h4 className="mb-2 font-semibold">What's new</h4>
+        {err && <div className="err text-sm text-destructive">{err}</div>}
+        {!log && !err && <div className="text-sm text-muted-foreground">Loading…</div>}
+        {(log || [])
+          .map((r) => ({ ...r, items: r.items.filter((t) => !/^For developers:/i.test(t)) }))
+          .filter((r) => r.items.length)
+          .map((r) => (
+            <section key={r.version} className="release" aria-label={r.version === 'Unreleased' ? 'Next release' : `v${r.version}`}>
+              <h5 className="flex items-center gap-2 text-sm font-semibold">
+                {r.version === 'Unreleased' ? 'Next release' : `v${r.version}`}
+                {r.date && <span className="text-xs font-normal text-muted-foreground">{r.date}</span>}
+                {r.version === config?.version && <Badge variant="secondary">running</Badge>}
+              </h5>
+              <ul className="mt-1 mb-3 flex list-disc flex-col gap-1 pl-5 text-sm">
+                {r.items.map((t, i) => (
+                  <li key={i}>
+                    <Inline text={t} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+      </div>
     </div>
   );
 }
@@ -489,29 +530,34 @@ function ShortcutsHint() {
     window.addEventListener('crew:singlekeys', f);
     return () => window.removeEventListener('crew:singlekeys', f);
   }, []);
-  return <span className="muted small">Jump between teammates, approvals and settings.{on ? ' Press ? anywhere to see them.' : ''}</span>;
+  return <span>Jump between teammates, approvals and settings.{on ? ' Press ? anywhere to see them.' : ''}</span>;
 }
 function SingleKeys() {
   const [on, setOn] = useState(singleKeysOn);
   return (
-    <label className="setting-row single-keys">
-      <input
-        type="checkbox"
+    <div className="setting-row single-keys flex items-center justify-between gap-4 py-3">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <label htmlFor="single-keys" className="text-sm font-medium">
+          Single-key shortcuts
+        </label>
+        <span className="text-sm text-muted-foreground" id="single-keys-hint">
+          / to write and ? for the list. Turn off if they get in the way of speech input.
+        </span>
+      </div>
+      <Switch
+        id="single-keys"
+        aria-describedby="single-keys-hint"
         checked={on}
-        onChange={(e) => {
-          setOn(e.target.checked);
+        onCheckedChange={(v) => {
+          setOn(v);
           try {
-            localStorage.setItem('crewSingleKeys', e.target.checked ? 'on' : 'off');
+            localStorage.setItem('crewSingleKeys', v ? 'on' : 'off');
           } catch {
             /* private window: on for this visit only */
           }
           window.dispatchEvent(new Event('crew:singlekeys'));
         }}
       />
-      <span>
-        Single-key shortcuts
-        <span className="muted small block"> / to write and ? for the list. Turn off if they get in the way of speech input.</span>
-      </span>
-    </label>
+    </div>
   );
 }

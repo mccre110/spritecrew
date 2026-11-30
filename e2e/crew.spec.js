@@ -239,7 +239,7 @@ test('delete a teammate selects another one', async ({ page }) => {
   await d.getByRole('button', { name: 'Yes, delete' }).click();
   await expect(page.locator('.sidebar')).not.toContainText(name);
   await expect(page.locator('.thread h1')).toBeVisible();
-  await expect(page.getByRole('status').filter({ hasText: `Deleted ${name}.` })).toBeVisible();
+  await expect(page.getByRole('region', { name: /^Notifications/ })).toContainText(`Deleted ${name}.`);
 });
 
 test('Kagi research runs as a read, with no approval card', async ({ page }) => {
@@ -277,7 +277,7 @@ test('connectors: compact sub-menu, add one from it', async ({ page }) => {
   await expect(menu).toHaveCount(0);
   await toggle.click();
   await page.getByRole('button', { name: '+ Add connector' }).click();
-  const dlg = page.locator('dialog.modal');
+  const dlg = page.locator('[role="dialog"].modal');
   await expect(page.getByRole('dialog', { name: 'Add a connector' })).toBeVisible();
   await expect(dlg).toBeVisible();
   await expect(dlg.locator('.catalog-item', { hasText: 'GitHub' })).toContainText('Connected');
@@ -301,18 +301,18 @@ test('connectors: compact sub-menu, add one from it', async ({ page }) => {
 test('connector catalog: search, key-with-URL, dashboard-only and managed options', async ({ page }) => {
   await page.getByRole('button', { name: /^Connectors/ }).click();
   await page.getByRole('button', { name: '+ Add connector' }).click();
-  const dlg = page.locator('dialog.modal');
+  const dlg = page.locator('[role="dialog"].modal');
   const search = dlg.getByRole('searchbox', { name: 'Search connectors' });
   await expect(search).toHaveAttribute('placeholder', /Search \d+ connectors/);
   await search.fill('redis');
   await expect(dlg.locator('.catalog-item')).toHaveCount(1);
   await dlg.getByRole('button', { name: /Upstash Redis/ }).click();
   await expect(dlg.getByLabel('REST URL')).toBeVisible();
-  await dlg.getByRole('button', { name: '← All connectors' }).click();
+  await dlg.getByRole('button', { name: 'All connectors' }).click();
   await search.fill('s3');
   await dlg.getByRole('button', { name: /S3-compatible/ }).click();
   await expect(dlg.getByRole('link', { name: /Sprites dashboard/ })).toHaveAttribute('href', /^https:\/\/sprites\.dev\//);
-  await dlg.getByRole('button', { name: '← All connectors' }).click();
+  await dlg.getByRole('button', { name: 'All connectors' }).click();
   await search.fill('openrouter');
   await dlg.getByRole('button', { name: /OpenRouter/ }).click();
   await dlg.getByRole('button', { name: /Let Fly manage it/ }).click();
@@ -498,7 +498,7 @@ test('activity: turns, cost and calls show up per teammate', async ({ page }) =>
   await expect(row.getByRole('cell').nth(0)).toHaveText('1'); // turns
   await expect(row.getByRole('cell').nth(3)).toHaveText('$0.012');
   await expect(row.getByRole('cell').nth(4)).toHaveText('1'); // the Kagi search
-  await page.getByRole('button', { name: '7 days' }).click();
+  await page.getByRole('radio', { name: '7 days' }).click();
   await expect(row).toBeVisible();
   await row.getByRole('button', { name }).click();
   await expect(page.getByRole('heading', { name })).toBeVisible();
@@ -541,7 +541,7 @@ test('sidebar: + on Teammates opens the form, the color is picked at hire', asyn
   await page.getByRole('menuitem', { name: 'Build from scratch' }).click();
   const name = uniq('Tess');
   await page.getByLabel('Name').fill(name);
-  await page.getByRole('button', { name: 'Teal' }).click();
+  await page.getByRole('radio', { name: 'Teal' }).click();
   await page.getByRole('button', { name: /^Hire/ }).click();
   await expect(page.getByRole('heading', { name })).toBeVisible();
   await expect(page.getByRole('button', { name: `${name}'s profile` })).toHaveCSS('background-image', /13, 148, 136/);
@@ -583,7 +583,7 @@ test('profile: the avatar opens it, pick a color, rename, edit the role; the sid
   await hire(page, name);
   await page.getByRole('button', { name: `${name}'s profile` }).click();
   const d = page.getByRole('dialog', { name: `${name} settings` });
-  await d.getByRole('button', { name: 'Green' }).click();
+  await d.getByRole('radio', { name: 'Green' }).click();
   const renamed = uniq('Nina');
   await d.getByLabel('Name').fill(renamed);
   await d.getByLabel('Role').fill('Writes release notes');
@@ -727,7 +727,9 @@ test('keyboard: F6 leaves the terminal', async ({ page }) => {
   await expect(page.locator('.xterm-helper-textarea')).toBeFocused();
   await page.keyboard.press('F6');
   await expect(page.getByRole('tab', { name: 'Terminal' })).toBeFocused();
+  // Radix moves focus a tick after the key, so wait for each step like a person would.
   await page.keyboard.press('ArrowLeft');
+  await expect(page.getByRole('tab', { name: 'Preview' })).toBeFocused();
   await page.keyboard.press('ArrowLeft');
   await expect(page.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
 });
@@ -852,7 +854,7 @@ test('desktop: off by default, switch it on in settings, watch, take control, F6
   await page.waitForTimeout(300);
   expect(await deskPixel(page)).toEqual([241, 233, 225]);
   // Take control, click, and the stand-in desktop paints a dot where you clicked.
-  await page.getByRole('button', { name: 'Take control' }).click();
+  await page.getByRole('radio', { name: 'Take control' }).click();
   await expect(page.getByRole('status').filter({ hasText: `You're in control of ${name}'s screen` })).toContainText('Press F6');
   await canvas.click();
   await expect.poll(() => deskPixel(page)).toEqual([219, 39, 119]);
@@ -860,7 +862,7 @@ test('desktop: off by default, switch it on in settings, watch, take control, F6
   await page.keyboard.press('F6');
   await expect(page.getByRole('tab', { name: 'Desktop' })).toBeFocused();
   // Leaving hands control back.
-  await expect(page.getByRole('button', { name: 'Watch' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('radio', { name: 'Watch' })).toHaveAttribute('aria-checked', 'true');
   // The link keeps the tab across a reload.
   await page.reload();
   await expect(page.getByRole('tab', { name: 'Desktop' })).toHaveAttribute('aria-selected', 'true');
@@ -894,7 +896,7 @@ test('desktop: the hire form can turn it on, and it fits a phone', async ({ page
   ]) {
     await page.setViewportSize({ width, height });
     await expect(page.locator('.desktop-host canvas')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Take control' })).toBeInViewport();
+    await expect(page.getByRole('radio', { name: 'Take control' })).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
 });
@@ -938,9 +940,12 @@ test('a half-written message waits for you when you come back to a teammate', as
 test('single-key shortcuts can be turned off in Settings', async ({ page }) => {
   // Out of the composer (it may have focus), where ? is just a character.
   const away = () => page.evaluate(() => document.activeElement?.blur());
-  await away();
-  await page.keyboard.press('?');
-  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+  // The composer can take focus while the page is still settling, so try again until ? lands on the page.
+  await expect(async () => {
+    await away();
+    await page.keyboard.press('?');
+    await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible({ timeout: 1000 });
+  }).toPass();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Control+,');
   const dlg = page.getByRole('dialog', { name: 'Settings', exact: true });
@@ -1038,7 +1043,7 @@ test('a new group with no members points at the members, not the name', async ({
   await expect(dlg.getByRole('alert')).toHaveText('Pick at least one teammate.');
   await expect(dlg.getByLabel('Name')).not.toHaveAttribute('aria-describedby', 'group-err');
   await expect(dlg.getByRole('group', { name: 'Members' })).toHaveAccessibleDescription('Pick at least one teammate.');
-  await expect(dlg.locator('.member-picks input').first()).toBeFocused();
+  await expect(dlg.locator('.member-picks [role="checkbox"]').first()).toBeFocused();
   await page.keyboard.press('Escape');
 });
 

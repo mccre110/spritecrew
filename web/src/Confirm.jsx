@@ -1,9 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Button } from '@/components/ui/button';
+import { Toaster } from '@/components/ui/sonner';
+import { cn } from '@/lib/utils';
+import { toast as sonnerToast } from 'sonner';
 
 // The one way to confirm something you can't undo: the button turns into a question with
 // "Yes, …" and "Keep", in place. Focus moves to Keep so Enter never deletes by accident.
-export function ConfirmButton({ label, name, question, yes, onConfirm, disabled, className = 'ghost danger', small }) {
+export function ConfirmButton({ label, name, question, yes, onConfirm, disabled, danger = true, small, className }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const keep = useRef(null);
@@ -23,74 +27,81 @@ export function ConfirmButton({ label, name, question, yes, onConfirm, disabled,
       setAsking(false);
     }
   };
-  const size = small ? ' small' : '';
+  const size = small ? 'sm' : 'default';
+  const red = 'text-destructive hover:text-destructive';
   if (!asking)
     return (
-      <button type="button" ref={first} className={className + size} disabled={disabled} aria-label={name} onClick={() => setAsking(true)}>
+      <Button
+        type="button"
+        variant="outline"
+        size={size}
+        ref={first}
+        className={cn(danger && red, className)}
+        disabled={disabled}
+        aria-label={name}
+        onClick={() => setAsking(true)}
+      >
         {label}
-      </button>
+      </Button>
     );
   return (
     <span
-      className="confirm"
+      className="confirm inline-flex flex-wrap items-center gap-2"
       role="group"
       aria-label={question}
+      // Esc means Keep here, not "close the whole window" (open dialogs leave this to us).
+      data-esc-local
       onKeyDown={(e) => {
-        // Esc means Keep here, not "close the whole window".
         if (e.key !== 'Escape') return;
         e.preventDefault();
         e.stopPropagation();
         setAsking(false);
       }}
     >
-      <span className={small ? 'small' : ''}>{question}</span>
-      <button type="button" className={'ghost danger' + size} disabled={busy} onClick={go}>
+      <span className="text-sm">{question}</span>
+      <Button type="button" variant="destructive" size={size} disabled={busy} onClick={go}>
         {yes}
-      </button>
-      <button type="button" ref={keep} className={'ghost' + size} onClick={() => setAsking(false)}>
+      </Button>
+      <Button type="button" variant="outline" size={size} ref={keep} onClick={() => setAsking(false)}>
         Keep
-      </button>
+      </Button>
     </span>
   );
 }
 
-// A short-lived status line at the bottom of the screen: "Deleted Ada." Anyone can raise one.
-// The modal in front: the last one opened that is still open. DOM order isn't top-layer order, so keep our own stack.
-const modals = [];
-if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.showModal.crewTracked) {
-  const show = HTMLDialogElement.prototype.showModal;
-  HTMLDialogElement.prototype.showModal = function (...a) {
-    show.apply(this, a);
-    const i = modals.indexOf(this);
-    if (i >= 0) modals.splice(i, 1);
-    modals.push(this);
-  };
-  HTMLDialogElement.prototype.showModal.crewTracked = true;
-}
+// The modal in front: the last open dialog or sheet (Radix portals them to the end of <body> in the order they open).
 export function topModal() {
-  for (let i = modals.length - 1; i >= 0; i--) {
-    const d = modals[i];
-    if (d.isConnected && d.open && d.matches(':modal')) return d;
-    modals.splice(i, 1);
-  }
-  return null;
+  const all = document.querySelectorAll('[data-crew-modal][data-state="open"]');
+  return all.length ? all[all.length - 1] : null;
 }
+
+// A short-lived status line at the bottom of the screen: "Deleted Ada." Anyone can raise one.
 // A toast goes after a few seconds; { sticky: true } keeps it (with a Dismiss button) for something the person must act on.
 export const toast = (text, { sticky = false } = {}) => window.dispatchEvent(new CustomEvent('crew:toast', { detail: { text, sticky } }));
+
+// Sonner draws the toasts. They come in through the crew:toast event, so code that can't import this module can raise one too.
 export function Toasts() {
-  const [list, setList] = useState([]);
-  // An open modal makes the rest of the page inert, so a toast raised under one goes inside it to be seen and heard.
+  // An open modal makes the rest of the page inert, so the toaster moves inside the one in front to be seen and heard.
   const [host, setHost] = useState(null);
+  const [dodge, setDodge] = useState(false);
+  const boxRef = useRef(null);
   useEffect(() => {
+    const unreachable = new Set();
     const on = (e) => {
-      const id = Math.random();
-      setHost(topModal() || null);
+      setHost(topModal());
       const { text, sticky } = typeof e.detail === 'string' ? { text: e.detail } : e.detail;
-      setList((l) => [...l.slice(-2), { id, text, sticky }]);
-      if (!sticky) setTimeout(() => setList((l) => l.filter((t) => t.id !== id)), 4000);
+      const id = sonnerToast(text, {
+        duration: sticky ? Infinity : 4000,
+        className: sticky ? 'sticky' : undefined,
+        cancel: sticky ? { label: 'Dismiss', onClick: () => {} } : undefined,
+      });
+      if (/^Can't reach Spritecrew/.test(text)) unreachable.add(id);
     };
     // Once the server answers again, drop the "can't reach" toasts; they no longer apply.
-    const back = () => setList((l) => l.filter((t) => !/^Can't reach Spritecrew/.test(t.text)));
+    const back = () => {
+      unreachable.forEach((id) => sonnerToast.dismiss(id));
+      unreachable.clear();
+    };
     window.addEventListener('crew:toast', on);
     window.addEventListener('crew:online', back);
     return () => {
@@ -98,49 +109,68 @@ export function Toasts() {
       window.removeEventListener('crew:online', back);
     };
   }, []);
+  // When the dialog holding them closes, the toasts move to the next one in front (or back to the page).
   useEffect(() => {
     if (!host) return;
-    const gone = () => setHost(topModal());
-    host.addEventListener('close', gone);
-    return () => host.removeEventListener('close', gone);
+    const mo = new MutationObserver(() => {
+      if (!host.isConnected || host.dataset.state !== 'open') setHost(topModal());
+    });
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-state'] });
+    return () => mo.disconnect();
   }, [host]);
-  const live = host?.isConnected && host.open ? host : null;
-  // Never sit on top of what has keyboard focus (WCAG 2.4.11): if the toasts would cover it, move them to the top edge.
-  const boxRef = useRef(null);
-  const [dodge, setDodge] = useState(false);
-  useLayoutEffect(() => {
+  const live = host?.isConnected && host.dataset.state === 'open' ? host : null;
+  // Never sit on top of what has keyboard focus (WCAG 2.4.11): if the bottom stack would cover it, the toasts go to the top edge.
+  useEffect(() => {
+    if (live) return setDodge(false);
     const check = () => {
-      const b = boxRef.current;
       const a = document.activeElement;
-      if (!b || !a || a === document.body || !list.length) return setDodge(false);
-      if (b.contains(a)) return; // its own Dismiss button
-      b.classList.remove('dodge');
-      const r = b.getBoundingClientRect();
+      const items = [...(boxRef.current?.querySelectorAll('[data-sonner-toast]') || [])];
+      if (!a || a === document.body || !items.length || boxRef.current.contains(a)) return items.length || setDodge(false);
       const f = a.getBoundingClientRect();
-      const hit = r.left < f.right && f.left < r.right && r.top < f.bottom && f.top < r.bottom;
-      b.classList.toggle('dodge', hit);
-      setDodge(hit);
+      // Where the stack sits when it's at the bottom: its own offset, the tallest toast, and room for the ones peeking behind.
+      const phone = innerWidth <= 600;
+      const width = phone ? innerWidth : 356;
+      const left = (innerWidth - width) / 2;
+      const bottom = innerHeight - (phone ? 80 : 96);
+      const top = bottom - Math.max(...items.map((t) => t.offsetHeight)) - 32;
+      setDodge(left < f.right && f.left < left + width && top < f.bottom && f.top < bottom);
     };
     check();
+    // Toasts coming and going change the stack too.
+    const mo = new MutationObserver(check);
+    if (boxRef.current) mo.observe(boxRef.current, { childList: true, subtree: true });
     document.addEventListener('focusin', check);
-    return () => document.removeEventListener('focusin', check);
-  }, [list, live]);
-  // Inside a dialog its own Announcer (always there, so screen readers notice the change) reads the toast out.
-  const box = (
-    <div ref={boxRef} className={`toasts${dodge ? ' dodge' : ''}`} {...(live ? { 'aria-hidden': true } : { role: 'status', 'aria-live': 'polite' })}>
-      {list.map((t) => (
-        <div key={t.id} className={`toast${t.sticky ? ' sticky' : ''}`}>
-          {t.text}
-          {t.sticky && (
-            <button className="ghost small" onClick={() => setList((l) => l.filter((x) => x.id !== t.id))}>
-              Dismiss
-            </button>
-          )}
-        </div>
-      ))}
+    return () => {
+      mo.disconnect();
+      document.removeEventListener('focusin', check);
+    };
+  }, [live]);
+  const toaster = (
+    <Toaster
+      className="toasts"
+      position={live ? 'bottom-center' : dodge ? 'top-center' : 'bottom-center'}
+      visibleToasts={3}
+      // Above the composer, as before.
+      offset={live ? 16 : { bottom: 96, top: 16 }}
+      mobileOffset={{ bottom: 80, top: 16 }}
+      toastOptions={{ classNames: { toast: 'toast', cancelButton: 'toast-dismiss' } }}
+    />
+  );
+  // Inside a dialog its own Announcer (always there, so screen readers notice the change) reads the toast out,
+  // so the copy Sonner draws there is for the eyes only.
+  return live ? (
+    createPortal(
+      <div ref={boxRef} className="contents" aria-hidden>
+        {toaster}
+      </div>,
+      live,
+    )
+  ) : (
+    // Fixed and empty, so the wrapper never takes a cell in the app's grid; Sonner places the stack itself.
+    <div ref={boxRef} className="fixed top-0 left-0 z-[1000]">
+      {toaster}
     </div>
   );
-  return live ? createPortal(box, live) : box;
 }
 
 // A screen-reader-only live region that sits in a dialog from the moment it opens, and speaks
@@ -150,9 +180,8 @@ export function Announcer() {
   const [text, setText] = useState('');
   useEffect(() => {
     const on = (e) => {
-      const mine = ref.current?.closest('dialog');
-      const top = topModal();
-      if (mine && mine === top) {
+      const mine = ref.current?.closest('[data-crew-modal]');
+      if (mine && mine === topModal()) {
         // Clear first, so the same words twice in a row are still a change and get read out.
         setText('');
         setTimeout(() => setText(typeof e.detail === 'string' ? e.detail : e.detail.text), 50);

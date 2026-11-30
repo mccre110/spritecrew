@@ -1,3 +1,5 @@
+import { cn } from '@/lib/utils';
+
 // A small Markdown renderer for bot replies. It builds React elements (never HTML strings),
 // so a bot can't inject markup. Links are only clickable for hosts safeUrl() trusts.
 
@@ -52,7 +54,7 @@ export function Inline({ text }) {
           </a>
         ) : (
           <span key={key}>
-            {m[8]} <span className="muted">({m[9]})</span>
+            {m[8]} <span className="text-muted-foreground">({m[9]})</span>
           </span>
         ),
       );
@@ -87,6 +89,15 @@ const cells = (line) =>
     .split('|')
     .map((c) => c.trim());
 
+const cellClass = 'border px-2 py-1 text-left';
+const listClass = 'flex flex-col gap-1 pl-[1.4em] [li>&]:mt-1';
+// Inline code gets a chip; code inside a fenced block doesn't.
+const mdClass = cn(
+  'md flex flex-col gap-2 whitespace-normal',
+  '[&_code]:rounded-[5px] [&_code]:border [&_code]:bg-field [&_code]:px-1 [&_code]:text-[0.9em]',
+  '[&_pre_code]:border-0 [&_pre_code]:bg-transparent [&_pre_code]:p-0',
+);
+
 // Block structure: paragraphs, headings, lists (one level of nesting), quotes, code fences, tables, rules.
 export function Markdown({ text }) {
   const lines = String(text ?? '')
@@ -107,7 +118,7 @@ export function Markdown({ text }) {
       while (i < lines.length && !lines[i].trim().startsWith(fence[1])) body.push(lines[i++]);
       i++;
       blocks.push(
-        <pre key={blocks.length} className="md-code">
+        <pre key={blocks.length} className="md-code overflow-x-auto rounded-lg border bg-field px-3 py-2 text-xs whitespace-pre">
           <code>{body.join('\n')}</code>
         </pre>,
       );
@@ -117,7 +128,7 @@ export function Markdown({ text }) {
     if (h) {
       const Tag = `h${Math.min(6, h[1].length + 2)}`;
       blocks.push(
-        <Tag key={blocks.length} className="md-h">
+        <Tag key={blocks.length} className="md-h mt-1 text-base font-bold">
           <Inline text={h[2]} />
         </Tag>,
       );
@@ -125,7 +136,7 @@ export function Markdown({ text }) {
       continue;
     }
     if (RULE.test(line)) {
-      blocks.push(<hr key={blocks.length} />);
+      blocks.push(<hr key={blocks.length} className="border-t" />);
       i++;
       continue;
     }
@@ -135,12 +146,12 @@ export function Markdown({ text }) {
       i += 2;
       while (i < lines.length && lines[i].includes('|') && lines[i].trim()) rows.push(cells(lines[i++]));
       blocks.push(
-        <div key={blocks.length} className="md-table">
-          <table>
+        <div key={blocks.length} className="md-table overflow-x-auto">
+          <table className="border-collapse text-sm">
             <thead>
               <tr>
                 {head.map((c, j) => (
-                  <th key={j}>
+                  <th key={j} className={cellClass}>
                     <Inline text={c} />
                   </th>
                 ))}
@@ -150,7 +161,7 @@ export function Markdown({ text }) {
               {rows.map((r, n) => (
                 <tr key={n}>
                   {head.map((_, j) => (
-                    <td key={j}>
+                    <td key={j} className={cellClass}>
                       <Inline text={r[j] || ''} />
                     </td>
                   ))}
@@ -166,7 +177,7 @@ export function Markdown({ text }) {
       const body = [];
       while (i < lines.length && QUOTE.test(lines[i])) body.push(QUOTE.exec(lines[i++])[1]);
       blocks.push(
-        <blockquote key={blocks.length}>
+        <blockquote key={blocks.length} className="border-l-[3px] border-input pl-2 text-muted-foreground">
           <Markdown text={body.join('\n')} />
         </blockquote>,
       );
@@ -200,7 +211,7 @@ export function Markdown({ text }) {
       </p>,
     );
   }
-  return <div className="md">{blocks}</div>;
+  return <div className={mdClass}>{blocks}</div>;
 }
 
 function list(lines, start) {
@@ -251,6 +262,12 @@ function list(lines, start) {
       {it.sub}
     </li>
   ));
-  const node = ordered ? <ol start={items[0]?.n || 1}>{kids}</ol> : <ul>{kids}</ul>;
+  const node = ordered ? (
+    <ol start={items[0]?.n || 1} className={cn(listClass, 'list-decimal')}>
+      {kids}
+    </ol>
+  ) : (
+    <ul className={cn(listClass, 'list-disc')}>{kids}</ul>
+  );
   return { node, next: i };
 }

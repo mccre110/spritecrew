@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { api } from './api.js';
+import { cn } from '@/lib/utils';
+import { column, inlineLink } from '@/lib/styles';
+import { Button } from '@/components/ui/button';
 
 const n = (x) => (x >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : x >= 1e3 ? `${(x / 1e3).toFixed(1)}k` : String(x || 0));
 const usd = (x) => (x ? `$${x < 0.01 ? x.toFixed(4) : x < 1 ? x.toFixed(3) : x.toFixed(2)}` : '—');
@@ -22,50 +26,59 @@ export function Activity({ bots, onOpenBot, embedded }) {
   }, [days, stamp]);
 
   if (err) return <div className="empty err">{err}</div>;
-  if (!data) return <div className="empty muted">Loading…</div>;
+  if (!data) return <div className="empty text-muted-foreground">Loading…</div>;
   const t = data.totals;
   const rows = [...data.bots].sort((a, b) => b.recent.cost - a.recent.cost || b.recent.turns - a.recent.turns);
   const range = (
-    <div className="tabs" role="group" aria-label="Range">
+    <ToggleGroup type="single" variant="outline" size="sm" aria-label="Range" value={String(days)} onValueChange={(v) => v && setDays(Number(v))}>
       {[7, 14, 30].map((d) => (
-        <button key={d} aria-pressed={days === d} className={days === d ? 'on' : ''} onClick={() => setDays(d)}>
+        <ToggleGroupItem key={d} value={String(d)} className="text-xs">
           {d} days
-        </button>
+        </ToggleGroupItem>
       ))}
-    </div>
+    </ToggleGroup>
   );
+  const stat = 'stat flex flex-col gap-0.5 rounded-lg border bg-card p-3';
   const body = (
-    <div className="column wide">
+    <div className={cn(column, 'wide flex w-full max-w-[960px] flex-col gap-4')}>
       {embedded && (
-        <div className="row activity-range">
-          <span className="muted small">Cost as each agent reports it. Codex and Gemini report tokens only.</span>
+        <div className="activity-range flex flex-wrap items-center justify-between gap-2">
+          <span className="text-sm text-muted-foreground">Cost as each agent reports it. Codex and Gemini report tokens only.</span>
           {range}
         </div>
       )}
-      <div className="stat-row" aria-label="Crew totals">
-        <div className="stat">
-          <span className="muted small">Turns</span>
-          <strong>{n(t.turns)}</strong>
+      <div className="stat-row grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Crew totals">
+        <div className={stat}>
+          <span className="text-xs text-muted-foreground">Turns</span>
+          <strong className="text-xl font-semibold">{n(t.turns)}</strong>
         </div>
-        <div className="stat">
-          <span className="muted small">Tokens</span>
-          <strong>{n(t.input + t.output)}</strong>
-          <span className="muted small">
+        <div className={stat}>
+          <span className="text-xs text-muted-foreground">Tokens</span>
+          <strong className="text-xl font-semibold">{n(t.input + t.output)}</strong>
+          <span className="text-xs text-muted-foreground">
             {n(t.input)} in · {n(t.output)} out
           </span>
         </div>
-        <div className="stat">
-          <span className="muted small">Cost</span>
-          <strong>{usd(t.cost)}</strong>
+        <div className={stat}>
+          <span className="text-xs text-muted-foreground">Cost</span>
+          <strong className="text-xl font-semibold">{usd(t.cost)}</strong>
         </div>
-        <div className="stat">
-          <span className="muted small">Connector calls</span>
-          <strong>{n(t.calls)}</strong>
-          <span className="muted small">{t.denied} denied</span>
+        <div className={stat}>
+          <span className="text-xs text-muted-foreground">Connector calls</span>
+          <strong className="text-xl font-semibold">{n(t.calls)}</strong>
+          <span className="text-xs text-muted-foreground">{t.denied} denied</span>
         </div>
       </div>
-      <div className="table-wrap" tabIndex={0} role="region" aria-label="Activity per teammate, scrolls sideways on small screens">
-        <table className="activity" aria-label="Activity per teammate">
+      <div
+        className="table-wrap overflow-x-auto rounded-lg border"
+        tabIndex={0}
+        role="region"
+        aria-label="Activity per teammate, scrolls sideways on small screens"
+      >
+        <table
+          className="activity w-full [&_td]:border-b [&_td]:px-3 [&_td]:py-2 [&_td]:text-left [&_td]:text-sm [&_td]:whitespace-nowrap [&_th]:border-b [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:text-sm [&_th]:whitespace-nowrap [&_thead_th]:text-xs [&_thead_th]:font-medium [&_thead_th]:text-muted-foreground"
+          aria-label="Activity per teammate"
+        >
           <thead>
             <tr>
               <th scope="col">Teammate</th>
@@ -79,13 +92,13 @@ export function Activity({ bots, onOpenBot, embedded }) {
               <th scope="col">Last active</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="[&_tr:last-child>*]:border-b-0">
             {rows.map((b) => (
               <tr key={b.id}>
                 <th scope="row">
-                  <button className="linkish" onClick={() => onOpenBot(b.id)}>
+                  <Button variant="link" className={cn(inlineLink, 'text-sm')} onClick={() => onOpenBot(b.id)}>
                     {b.name}
-                  </button>
+                  </Button>
                 </th>
                 <td>{b.recent.turns}</td>
                 <td>{dur(b.recent.turns ? b.recent.seconds / b.recent.turns : 0, b.recent.turns)}</td>
@@ -97,17 +110,17 @@ export function Activity({ bots, onOpenBot, embedded }) {
                     .join('\n')}
                 >
                   {b.recent.calls}
-                  {b.recent.denied ? <span className="muted"> · {b.recent.denied} denied</span> : null}
+                  {b.recent.denied ? <span className="text-muted-foreground"> · {b.recent.denied} denied</span> : null}
                 </td>
-                <td className="muted">{ago(b.lastTurnAt)}</td>
+                <td className="text-muted-foreground">{ago(b.lastTurnAt)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {!rows.length && <p className="muted">No activity yet. Message a teammate to get started.</p>}
+      {!rows.length && <p className="text-sm text-muted-foreground">No activity yet. Message a teammate to get started.</p>}
       {data.bots.some((b) => b.totals.turns) && (
-        <p className="muted small">
+        <p className="text-sm text-muted-foreground">
           All time:{' '}
           {data.bots
             .filter((b) => b.totals.turns)
@@ -123,12 +136,12 @@ export function Activity({ bots, onOpenBot, embedded }) {
     <div className="thread">
       <header>
         <div className="title">
-          <h2>Activity</h2>
-          <div className="muted small">Cost as each agent reports it. Codex and Gemini report tokens only.</div>
+          <h2 className="text-lg font-semibold">Activity</h2>
+          <div className="text-sm text-muted-foreground">Cost as each agent reports it. Codex and Gemini report tokens only.</div>
         </div>
         {range}
       </header>
-      <div className="routines-pane">{body}</div>
+      <div className="overflow-y-auto p-5">{body}</div>
     </div>
   );
 }
