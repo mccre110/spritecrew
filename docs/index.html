@@ -20,18 +20,21 @@
     />
     <style>
       :root {
-        --bg: #14110f;
-        --panel: #1c1815;
-        --panel2: #231e1a;
-        --line: #2e2823;
-        --field: #100d0b;
-        --text: #f1e9e1;
-        --muted: #a39789;
-        --accent: #7c3aed;
-        --accent-hover: #6d28d9;
-        --accent2: #c4b5fd;
-        --ok: #34d399;
-        --warn: #fbbf24;
+        /* The app's shadcn/ui theme (stone base, violet primary), same values as web/src/styles.css. */
+        --bg: oklch(0.155 0.004 49.25);
+        --panel: oklch(0.2 0.006 56.043);
+        --panel2: oklch(0.268 0.007 34.298);
+        --line: oklch(1 0 0 / 11%);
+        --input: oklch(1 0 0 / 17%);
+        --field: oklch(0.13 0.004 49.25);
+        --text: oklch(0.97 0.004 75);
+        --muted: oklch(0.74 0.012 56.259);
+        --accent: oklch(0.541 0.247 293.009);
+        --accent-hover: oklch(0.541 0.247 293.009 / 90%);
+        --accent2: oklch(0.811 0.111 293.571);
+        --ring: oklch(0.702 0.183 293.541);
+        --ok: oklch(0.765 0.177 163.223);
+        --warn: oklch(0.828 0.189 84.429);
         --radius: 10px;
         color-scheme: dark;
         font-family:
@@ -56,6 +59,21 @@
       }
       a {
         color: var(--accent2);
+        text-underline-offset: 4px;
+      }
+      :focus-visible {
+        outline: 2px solid var(--ring);
+        outline-offset: 2px;
+      }
+      .i {
+        width: 16px;
+        height: 16px;
+        flex: none;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
       }
       img,
       video {
@@ -109,19 +127,30 @@
         width: 26px;
         height: 26px;
         border-radius: 7px;
-        background: linear-gradient(135deg, var(--accent), #db2777);
+        background: linear-gradient(135deg, var(--accent), oklch(0.592 0.249 0.584));
         display: grid;
         place-items: center;
         color: #fff;
         font-size: 14px;
       }
+      nav .wrap {
+        gap: 4px;
+      }
       nav a.link {
         color: var(--muted);
         text-decoration: none;
         font-size: 14px;
+        font-weight: 500;
+        padding: 6px 12px;
+        border-radius: 6px;
+        transition: background 0.15s;
       }
       nav a.link:hover {
         color: var(--text);
+        background: color-mix(in oklch, var(--panel2) 50%, transparent);
+      }
+      nav .btn.small {
+        margin-left: 8px;
       }
       @media (max-width: 640px) {
         nav a.link {
@@ -130,41 +159,56 @@
       }
 
       /* Buttons */
+      /* Buttons follow shadcn's default and outline variants. */
       .btn {
         display: inline-flex;
         align-items: center;
+        justify-content: center;
         gap: 8px;
-        padding: 10px 18px;
-        border-radius: var(--radius);
-        font-weight: 600;
+        height: 40px;
+        padding: 0 20px;
+        border-radius: 8px;
+        font-weight: 500;
         font-size: 15px;
+        white-space: nowrap;
         text-decoration: none;
-        border: 1px solid var(--line);
+        border: 1px solid var(--input);
         color: var(--text);
-        background: var(--panel2);
+        background: color-mix(in oklch, var(--input) 30%, transparent);
+        box-shadow: 0 1px 2px #0000000d;
         transition:
           background 0.15s,
           border-color 0.15s;
       }
       .btn:hover {
-        border-color: #4a3f36;
-        background: #2a241f;
+        background: color-mix(in oklch, var(--input) 50%, transparent);
       }
       .btn.primary {
         background: var(--accent);
-        border-color: var(--accent);
-        color: #fff;
+        border-color: transparent;
+        color: oklch(0.985 0.01 293.756);
       }
       .btn.primary:hover {
         background: var(--accent-hover);
       }
+      @media (max-width: 420px) {
+        .cta {
+          gap: 8px;
+        }
+        .cta .btn {
+          padding: 0 12px;
+          gap: 6px;
+          font-size: 14px;
+        }
+      }
       .btn.small {
-        padding: 6px 12px;
+        height: 32px;
+        padding: 0 12px;
         font-size: 14px;
       }
-      .btn svg {
-        width: 18px;
-        height: 18px;
+      .btn svg.gh {
+        width: 16px;
+        height: 16px;
         fill: currentColor;
       }
 
@@ -172,14 +216,17 @@
       .hero {
         padding: 72px 0 40px;
         text-align: center;
-        background: radial-gradient(60% 50% at 50% 0%, #7c3aed33, transparent 70%), radial-gradient(40% 40% at 80% 10%, #db277722, transparent 70%);
+        background:
+          radial-gradient(60% 50% at 50% 0%, oklch(0.541 0.247 293 / 0.22), transparent 70%),
+          radial-gradient(40% 40% at 80% 10%, oklch(0.59 0.22 1 / 0.14), transparent 70%);
       }
       .pill {
         display: inline-block;
+        font-weight: 500;
         font-size: 13px;
         color: var(--accent2);
-        border: 1px solid #7c3aed66;
-        background: #7c3aed1a;
+        border: 1px solid color-mix(in oklch, var(--accent) 40%, transparent);
+        background: color-mix(in oklch, var(--accent) 10%, transparent);
         padding: 4px 12px;
         border-radius: 999px;
         margin-bottom: 20px;
@@ -194,7 +241,7 @@
       }
       h1 em {
         font-style: normal;
-        background: linear-gradient(90deg, var(--accent2), #f0abfc);
+        background: linear-gradient(90deg, var(--accent2), oklch(0.833 0.145 321.434));
         -webkit-background-clip: text;
         background-clip: text;
         color: transparent;
@@ -254,17 +301,29 @@
       .grid {
         display: grid;
         gap: 16px;
-        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        grid-template-columns: repeat(3, 1fr);
+      }
+      @media (max-width: 960px) {
+        .grid {
+          grid-template-columns: repeat(2, 1fr);
+        }
+      }
+      @media (max-width: 600px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
       }
       .card {
         background: var(--panel);
         border: 1px solid var(--line);
-        border-radius: var(--radius);
-        padding: 22px;
+        border-radius: 14px;
+        padding: 24px;
+        box-shadow: 0 1px 2px #0000000d;
       }
       .card h3 {
-        margin: 0 0 8px;
-        font-size: 17px;
+        margin: 0 0 12px;
+        font-size: 16px;
+        font-weight: 600;
         display: flex;
         align-items: center;
         gap: 10px;
@@ -276,14 +335,13 @@
       }
       .icon {
         flex: none;
-        width: 30px;
-        height: 30px;
+        width: 32px;
+        height: 32px;
         border-radius: 8px;
         display: grid;
         place-items: center;
-        background: #7c3aed26;
+        background: color-mix(in oklch, var(--accent) 15%, transparent);
         color: var(--accent2);
-        font-size: 15px;
       }
 
       /* Flow diagram */
@@ -297,7 +355,7 @@
       .node {
         background: var(--panel);
         border: 1px solid var(--line);
-        border-radius: var(--radius);
+        border-radius: 14px;
         padding: 14px;
         text-align: center;
         font-size: 14px;
@@ -312,22 +370,26 @@
         font-size: 13px;
       }
       .node.desk {
-        border-color: #fbbf2466;
-        background: #2a2110;
+        border-color: color-mix(in oklch, var(--warn) 40%, transparent);
+        background: oklch(0.24 0.04 84);
       }
       .node.bot {
-        border-color: #7c3aed66;
+        border-color: color-mix(in oklch, var(--accent) 40%, transparent);
       }
       .arrow {
         color: var(--muted);
-        font-size: 20px;
+        display: grid;
+        place-items: center;
+      }
+      .arrow .i {
+        width: 20px;
+        height: 20px;
       }
       @media (max-width: 760px) {
         .flow {
           grid-template-columns: 1fr;
         }
         .arrow {
-          text-align: center;
           transform: rotate(90deg);
         }
       }
@@ -354,11 +416,72 @@
         margin: 0;
         background: var(--panel);
         border: 1px solid var(--line);
-        border-radius: 12px;
+        border-radius: 14px;
         overflow: hidden;
       }
       .gallery figure a {
         display: block;
+        position: relative;
+        cursor: zoom-in;
+      }
+      .gallery figure a::after {
+        content: '';
+        position: absolute;
+        top: 12px;
+        right: 12px;
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        background: color-mix(in oklch, var(--bg) 80%, transparent)
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f5f2ee' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21 21-6-6m6 6v-4.8m0 4.8h-4.8M3 16.2V21m0 0h4.8M3 21l6-6M21 7.8V3m0 0h-4.8M21 3l-6 6M3 7.8V3m0 0h4.8M3 3l6 6'/%3E%3C/svg%3E")
+          center / 16px no-repeat;
+        opacity: 0;
+        transition: opacity 0.15s;
+      }
+      .gallery figure a:hover::after,
+      .gallery figure a:focus-visible::after {
+        opacity: 1;
+      }
+      /* Lightbox, styled like shadcn's Dialog. */
+      dialog.lightbox {
+        width: min(92vw, 1400px);
+        max-width: none;
+        max-height: 92vh;
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: var(--bg);
+        color: var(--text);
+        box-shadow: 0 30px 80px -20px #000c;
+      }
+      dialog.lightbox::backdrop {
+        background: #00000080;
+      }
+      dialog.lightbox img {
+        border-radius: 8px;
+        width: 100%;
+      }
+      dialog.lightbox p {
+        margin: 12px 4px 4px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      dialog.lightbox p b {
+        color: var(--text);
+      }
+      dialog.lightbox button {
+        position: absolute;
+        top: 20px;
+        right: 20px;
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        border: 1px solid var(--input);
+        background: color-mix(in oklch, var(--bg) 85%, transparent);
+        color: var(--text);
+        cursor: pointer;
       }
       .gallery figcaption {
         padding: 12px 16px 14px;
@@ -427,24 +550,63 @@
         background: var(--panel);
       }
       .term-bar i {
-        width: 11px;
-        height: 11px;
+        width: 10px;
+        height: 10px;
         border-radius: 50%;
-        background: #3a322b;
+        background: var(--panel2);
       }
       .term-bar button {
         margin-left: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
         background: none;
-        border: 1px solid var(--line);
+        border: 0;
         color: var(--muted);
         border-radius: 6px;
         font: inherit;
         font-size: 12px;
-        padding: 3px 10px;
+        font-weight: 500;
+        height: 24px;
+        padding: 0 8px;
         cursor: pointer;
       }
       .term-bar button:hover {
         color: var(--text);
+        background: var(--panel2);
+      }
+      .term-bar .i {
+        width: 12px;
+        height: 12px;
+      }
+      /* Tabs, like shadcn's Tabs. */
+      .tabs {
+        display: inline-flex;
+        gap: 2px;
+        padding: 3px;
+        margin-bottom: 8px;
+        border-radius: 8px;
+        background: var(--panel2);
+      }
+      .tabs button {
+        font: inherit;
+        font-size: 14px;
+        font-weight: 500;
+        height: 30px;
+        padding: 0 10px;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        background: none;
+        color: var(--muted);
+        cursor: pointer;
+      }
+      .tabs button[aria-selected='true'] {
+        color: var(--text);
+        background: color-mix(in oklch, var(--input) 30%, transparent);
+        border-color: var(--input);
+      }
+      [role='tabpanel'][hidden] {
+        display: none;
       }
       .term pre {
         margin: 0;
@@ -454,7 +616,7 @@
         line-height: 1.7;
       }
       .term .c {
-        color: #7a6b5e;
+        color: var(--muted);
       }
       .term .p {
         color: var(--ok);
@@ -472,8 +634,12 @@
         counter-increment: s;
         display: grid;
         grid-template-columns: 32px 1fr;
-        gap: 12px;
+        gap: 16px;
         align-items: start;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 16px 20px;
       }
       ol.steps li::before {
         content: counter(s);
@@ -483,7 +649,7 @@
         display: grid;
         place-items: center;
         background: var(--accent);
-        color: #fff;
+        color: oklch(0.985 0.01 293.756);
         font-weight: 700;
         font-size: 14px;
       }
@@ -504,7 +670,7 @@
       .final {
         text-align: center;
         padding: 72px 0;
-        background: radial-gradient(50% 60% at 50% 100%, #7c3aed26, transparent 70%);
+        background: radial-gradient(50% 60% at 50% 100%, oklch(0.541 0.247 293 / 0.16), transparent 70%);
       }
       footer {
         border-top: 1px solid var(--line);
@@ -521,14 +687,81 @@
     </style>
   </head>
   <body>
+    <!-- Lucide icons (as used by the app's shadcn/ui components), referenced with <use href="#i-name">. -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-box" viewBox="0 0 24 24">
+        <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+        <path d="m3.3 7 8.7 5 8.7-5" />
+        <path d="M12 22V12" />
+      </symbol>
+      <symbol id="i-key" viewBox="0 0 24 24">
+        <path
+          d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"
+        />
+        <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />
+      </symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24">
+        <path
+          d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"
+        />
+        <path d="m9 12 2 2 4-4" />
+      </symbol>
+      <symbol id="i-history" viewBox="0 0 24 24">
+        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+        <path d="M3 3v5h5" />
+        <path d="M12 7v5l4 2" />
+      </symbol>
+      <symbol id="i-cog" viewBox="0 0 24 24">
+        <path d="M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16Z" />
+        <path d="M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" />
+        <path d="M12 2v2" />
+        <path d="M12 22v-2" />
+        <path d="m17 20.66-1-1.73" />
+        <path d="M11 10.27 7 3.34" />
+        <path d="m20.66 17-1.73-1" />
+        <path d="m3.34 7 1.73 1" />
+        <path d="M14 12h8" />
+        <path d="M2 12h2" />
+        <path d="m20.66 7-1.73 1" />
+        <path d="m3.34 17 1.73-1" />
+        <path d="m17 3.34-1 1.73" />
+        <path d="m11 13.73-4 6.93" />
+      </symbol>
+      <symbol id="i-link" viewBox="0 0 24 24">
+        <path d="M9 17H7A5 5 0 0 1 7 7h2" />
+        <path d="M15 7h2a5 5 0 1 1 0 10h-2" />
+        <line x1="8" x2="16" y1="12" y2="12" />
+      </symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24">
+        <path d="M5 12h14" />
+        <path d="m12 5 7 7-7 7" />
+      </symbol>
+      <symbol id="i-swap" viewBox="0 0 24 24">
+        <path d="M8 3 4 7l4 4" />
+        <path d="M4 7h16" />
+        <path d="m16 21 4-4-4-4" />
+        <path d="M20 17H4" />
+      </symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24">
+        <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+        <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3" /></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24">
+        <path d="M18 6 6 18" />
+        <path d="m6 6 12 12" />
+      </symbol>
+    </svg>
     <nav>
       <div class="wrap">
         <a class="brand" href="#"><span class="mark">✦</span>Spritecrew</a>
         <a class="link" href="#sprite-native">Sprite-native</a>
         <a class="link" href="#demo">Demo</a>
+        <a class="link" href="#tour">Tour</a>
         <a class="link" href="#deploy">Deploy</a>
         <a class="btn small" href="https://github.com/mccre110/spritecrew">
-          <svg viewBox="0 0 16 16" aria-hidden="true">
+          <svg class="gh" viewBox="0 0 16 16" aria-hidden="true">
             <path
               d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"
             /></svg
@@ -546,8 +779,12 @@
           for. It works in the background, keeps its files and memory, and asks before it touches the outside world.
         </p>
         <div class="cta">
-          <a class="btn primary" href="#deploy">Deploy your crew</a>
-          <a class="btn" href="#demo">Watch the demo</a>
+          <a class="btn primary" href="#deploy"
+            >Deploy your crew<svg class="i" aria-hidden="true"><use href="#i-arrow" /></svg
+          ></a>
+          <a class="btn" href="#demo"
+            ><svg class="i" aria-hidden="true"><use href="#i-play" /></svg>Watch the demo</a
+          >
         </div>
         <div class="shot">
           <img
@@ -572,52 +809,82 @@
 
           <div class="flow" aria-label="How a request reaches GitHub">
             <div class="node"><b>You</b><span>browser or phone</span></div>
-            <div class="arrow">→</div>
+            <div class="arrow">
+              <svg class="i" aria-hidden="true"><use href="#i-arrow" /></svg>
+            </div>
             <div class="node"><b>crew-home</b><span>server + approval queue</span></div>
-            <div class="arrow">⇄</div>
+            <div class="arrow">
+              <svg class="i" aria-hidden="true"><use href="#i-swap" /></svg>
+            </div>
             <div class="node bot"><b>crew-octo, crew-herald…</b><span>one Sprite per teammate</span></div>
-            <div class="arrow">→</div>
+            <div class="arrow">
+              <svg class="i" aria-hidden="true"><use href="#i-arrow" /></svg>
+            </div>
             <div class="node desk"><b>crew-desk</b><span>Connectors → GitHub, Slack</span></div>
           </div>
 
           <div class="grid">
             <div class="card">
-              <h3><span class="icon">▣</span>One Sprite per teammate</h3>
+              <h3>
+                <span class="icon"
+                  ><svg class="i" aria-hidden="true"><use href="#i-box" /></svg></span
+                >One Sprite per teammate
+              </h3>
               <p>
                 Hiring creates a Sprite, writes the role into its agent's instructions and installs <code>sbot</code>. Each bot clones repos, runs code and
                 keeps its work between messages.
               </p>
             </div>
             <div class="card">
-              <h3><span class="icon">⚿</span>Keyless bots</h3>
+              <h3>
+                <span class="icon"
+                  ><svg class="i" aria-hidden="true"><use href="#i-key" /></svg></span
+                >Keyless bots
+              </h3>
               <p>
                 GitHub, Slack and Kagi go through Sprites Connectors, and every Connector is locked to a separate approval desk Sprite. A bot holds no token and
                 can't reach a Connector except through you.
               </p>
             </div>
             <div class="card">
-              <h3><span class="icon">✓</span>An approval desk</h3>
+              <h3>
+                <span class="icon"
+                  ><svg class="i" aria-hidden="true"><use href="#i-shield" /></svg></span
+                >An approval desk
+              </h3>
               <p>
                 Reads run straight away. Every write shows you a card with the exact request. Approve, deny with a reason, or turn your yes into an always-allow
                 rule.
               </p>
             </div>
             <div class="card">
-              <h3><span class="icon">⟲</span>Checkpoints</h3>
+              <h3>
+                <span class="icon"
+                  ><svg class="i" aria-hidden="true"><use href="#i-history" /></svg></span
+                >Checkpoints
+              </h3>
               <p>
                 Snapshot a bot's whole machine (files, installs, memory) with Sprite checkpoints, and roll back. The current state is saved first, so a roll
                 back can be undone.
               </p>
             </div>
             <div class="card">
-              <h3><span class="icon">⚙</span>Services</h3>
+              <h3>
+                <span class="icon"
+                  ><svg class="i" aria-hidden="true"><use href="#i-cog" /></svg></span
+                >Services
+              </h3>
               <p>
                 The crew server, routines, live preview and an optional desktop (Xvfb, VNC, Chrome) all run as Sprite services, so they come back by themselves
                 when a Sprite wakes.
               </p>
             </div>
             <div class="card">
-              <h3><span class="icon">⌁</span>Private URLs</h3>
+              <h3>
+                <span class="icon"
+                  ><svg class="i" aria-hidden="true"><use href="#i-link" /></svg></span
+                >Private URLs
+              </h3>
               <p>
                 Each bot serves its work on its own Sprite URL, private to your Fly org until you choose <b>Make link public</b>. The Preview tab shows it live.
               </p>
@@ -711,18 +978,42 @@
             <p class="eyebrow">Deploy it</p>
             <h2>Your own crew in four commands</h2>
             <p class="sub">You need Node 24+ and a <a href="https://sprites.dev">Sprites</a> account.</p>
-            <div class="term">
-              <div class="term-bar"><i></i><i></i><i></i><button type="button" id="copy">Copy</button></div>
-              <pre id="cmds"><span class="p">$ </span>git clone https://github.com/mccre110/spritecrew && cd spritecrew
+            <div class="tabs" role="tablist" aria-label="Where to run it">
+              <button type="button" role="tab" id="tab-sprites" aria-controls="panel-sprites" aria-selected="true">On Sprites</button>
+              <button type="button" role="tab" id="tab-local" aria-controls="panel-local" aria-selected="false" tabindex="-1">Try it locally</button>
+            </div>
+            <div role="tabpanel" id="panel-sprites" aria-labelledby="tab-sprites">
+              <div class="term">
+                <div class="term-bar">
+                  <i></i><i></i><i></i
+                  ><button type="button" class="copy">
+                    <svg class="i" aria-hidden="true"><use href="#i-copy" /></svg><span>Copy</span>
+                  </button>
+                </div>
+                <pre><span class="p">$ </span>git clone https://github.com/mccre110/spritecrew && cd spritecrew
 <span class="p">$ </span>npm install
 <span class="p">$ </span>echo "SPRITES_TOKEN=&lt;your token&gt;" &gt; .env   <span class="c"># from sprites.dev/account, or `sprite org auth`</span>
 <span class="p">$ </span>npm run deploy -w server                   <span class="c"># add `-- --public` to open the URL beyond your Fly org</span></pre>
+              </div>
+              <p class="note">
+                The script creates the <code>crew-home</code> Sprite, uploads and builds the app, starts it as a Sprites service and prints your link (your
+                Sprite's URL plus <code>?token=…</code>). Keep it private: the token is what lets you approve your bots' actions. Re-run to update; the link
+                stays the same.
+              </p>
             </div>
-            <p class="note">
-              The script creates the <code>crew-home</code> Sprite, uploads and builds the app, starts it as a Sprites service and prints your link (your
-              Sprite's URL plus <code>?token=…</code>). Keep it private: the token is what lets you approve your bots' actions. Re-run to update; the link stays
-              the same.
-            </p>
+            <div role="tabpanel" id="panel-local" aria-labelledby="tab-local" hidden>
+              <div class="term">
+                <div class="term-bar">
+                  <i></i><i></i><i></i
+                  ><button type="button" class="copy">
+                    <svg class="i" aria-hidden="true"><use href="#i-copy" /></svg><span>Copy</span>
+                  </button>
+                </div>
+                <pre><span class="p">$ </span>git clone https://github.com/mccre110/spritecrew && cd spritecrew
+<span class="p">$ </span>npm install
+<span class="p">$ </span>npm run dev:mock   <span class="c"># mock agent, canned GitHub and Slack replies, no accounts needed</span></pre>
+              </div>
+            </div>
           </div>
           <div>
             <p class="eyebrow">Then, in the app</p>
@@ -750,8 +1041,8 @@
               </li>
             </ol>
             <p class="note">
-              No accounts yet? <code>npm run dev:mock</code> runs the whole thing locally with a mock agent and canned GitHub and Slack replies. See the
-              <a href="https://github.com/mccre110/spritecrew#run-it-locally">README</a>.
+              No accounts yet? The <b>Try it locally</b> tab runs the whole thing on your machine. See the
+              <a href="https://github.com/mccre110/spritecrew#run-it-locally">README</a> for Docker mode and the details.
             </p>
           </div>
         </div>
@@ -778,20 +1069,75 @@
       </div>
     </footer>
 
+    <dialog class="lightbox" aria-label="Screenshot">
+      <img alt="" />
+      <p></p>
+      <button type="button" aria-label="Close">
+        <svg class="i" aria-hidden="true"><use href="#i-x" /></svg>
+      </button>
+    </dialog>
+
     <script>
-      document.getElementById('copy').addEventListener('click', async (e) => {
-        const text = [...document.querySelectorAll('#cmds')][0].innerText
-          .split('\n')
-          .map((l) => l.replace(/^\$ /, ''))
-          .join('\n');
-        try {
-          await navigator.clipboard.writeText(text);
-          e.target.textContent = 'Copied';
-        } catch {
-          e.target.textContent = 'Select to copy';
+      // Copy: the commands without prompts or comments.
+      for (const button of document.querySelectorAll('.copy')) {
+        const label = button.querySelector('span');
+        const icon = button.querySelector('use');
+        button.addEventListener('click', async () => {
+          const text = button
+            .closest('.term')
+            .querySelector('pre')
+            .innerText.split('\n')
+            .map((l) => l.replace(/^\$ /, '').replace(/\s+#.*$/, ''))
+            .join('\n');
+          try {
+            await navigator.clipboard.writeText(text);
+            label.textContent = 'Copied';
+            icon.setAttribute('href', '#i-check');
+          } catch {
+            label.textContent = 'Select to copy';
+          }
+          setTimeout(() => {
+            label.textContent = 'Copy';
+            icon.setAttribute('href', '#i-copy');
+          }, 1600);
+        });
+      }
+
+      // Tabs: click or arrow keys.
+      const tabs = [...document.querySelectorAll('[role="tab"]')];
+      const select = (tab) => {
+        for (const t of tabs) {
+          const on = t === tab;
+          t.setAttribute('aria-selected', on);
+          t.tabIndex = on ? 0 : -1;
+          document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
         }
-        setTimeout(() => (e.target.textContent = 'Copy'), 1600);
-      });
+      };
+      for (const tab of tabs) {
+        tab.addEventListener('click', () => select(tab));
+        tab.addEventListener('keydown', (e) => {
+          const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+          if (!step) return;
+          const next = tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length];
+          select(next);
+          next.focus();
+        });
+      }
+
+      // Lightbox: tour screenshots open full size in place. Without JavaScript the links open the image.
+      const box = document.querySelector('dialog.lightbox');
+      box.querySelector('button').addEventListener('click', () => box.close());
+      box.addEventListener('click', (e) => e.target === box && box.close());
+      for (const link of document.querySelectorAll('.gallery figure > a')) {
+        link.setAttribute('aria-label', 'Enlarge: ' + link.querySelector('img').alt);
+        link.addEventListener('click', (e) => {
+          e.preventDefault();
+          const img = link.querySelector('img');
+          Object.assign(box.querySelector('img'), { src: img.src, alt: img.alt, width: img.getAttribute('width'), height: img.getAttribute('height') });
+          box.querySelector('p').innerHTML = link.parentElement.querySelector('figcaption').innerHTML;
+          box.showModal();
+        });
+      }
     </script>
   </body>
 </html>
