@@ -4,6 +4,8 @@ Spritecrew follows [semantic versioning](https://semver.org). Every pull request
 
 ## Unreleased
 
+- The landing page now has full Open Graph and Twitter card tags with an absolute 1200×627 PNG preview image, so LinkedIn, X and Slack show a link preview.
+
 ## 0.5.0 - 2026-11-30
 
 - The web app is rebuilt on [shadcn/ui](https://ui.shadcn.com) and Tailwind: the same features, screens and keyboard behavior, with shadcn's buttons, fields, switches, checkboxes, menus, dialogs and the teammate side panel, in a warm dark theme.
